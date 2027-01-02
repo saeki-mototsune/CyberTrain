@@ -117,7 +117,7 @@ test "an action that returns before mail answers a skipped message that sends no
   assert m.mail_skipped?
   assert_equal "reset", m.mail_action
   m.deliver_now
-  assert_equal 0, m.deliver_later
+  assert_equal 0, m.message.deliver_later
   assert_equal 0, Cybertrain::Mailer.deliveries.size
 end
 
@@ -143,7 +143,7 @@ test "body: \"\" is an empty text, no view read" do
 end
 
 test "a text view's partial must exist as .text.erb: the HTML one is not used" do
-  message = assert_raises("Cybertrain::Template::RuntimeError") { UserMailer.html_partial_only("bob@example.org") }
+  message = assert_raises("Cybertrain::Template::RuntimeError") { UserMailer.html_partial_only("bob@example.org").message }
   assert message.start_with?("user_mailer/html_partial_only.text.erb:1: Missing template ")
   assert message.end_with?("user_mailer/_html_only.text.erb")
 end
@@ -190,14 +190,14 @@ test "deliver_now over SMTP sends multipart/mixed with the files" do
   assert mail.message_data.include?("Content-Type: multipart/related;")
 end
 
-test "deliver_later queues the message, files included, and the job sends it" do
+test "a message that was read queues itself whole, files included, and the job sends it" do
   Cybertrain::DB.connect(":memory:")
   to_deliveries
-  id = UserMailer.with(user: ANN, url: "https://example.com/r/2").reset.deliver_later
+  id = UserMailer.with(user: ANN, url: "https://example.com/r/2").reset.message.deliver_later
   assert id > 0
-  assert_enqueued_jobs 1, "cybertrain mail"
+  assert_enqueued_jobs 1, only: "cybertrain mail"
   assert_emails 1 do
-    UserMailer.welcome(ANN).deliver_later(wait: 5.minutes)
+    UserMailer.welcome(ANN).message.deliver_later(wait: 5.minutes)
   end
   stored = Cybertrain::Mailer.deliveries.last
   assert_equal "welcome", stored.mail_action
@@ -213,21 +213,20 @@ end
 test "assert_enqueued_emails, assert_no_enqueued_emails and assert_enqueued_email_with" do
   Cybertrain::DB.connect(":memory:")
   assert_enqueued_emails 2 do
-    UserMailer.welcome(ANN).deliver_later
+    UserMailer.plain_note("ann@example.com").deliver_later
     Admin::NoticeMailer.report(2).deliver_later
   end
   assert_no_enqueued_emails do
-    UserMailer.with(user: MailUser.new("skip", "s@example.com")).reset.deliver_later
+    UserMailer.with(user: MailUser.new("skip", "s@example.com")).reset.message.deliver_later
   end
   assert_enqueued_emails 2
-  assert_enqueued_email_with UserMailer, :welcome
-  assert_enqueued_email_with Admin::NoticeMailer, :report, to: "admin@example.com"
-  assert_enqueued_email_with "UserMailer", "welcome", to: "ann@example.com"
+  assert_enqueued_email_with Admin::NoticeMailer, :report, args: [2]
+  assert_enqueued_email_with "UserMailer", "plain_note", args: "ann@example.com", queue: "default"
   failure = assert_raises("Cybertrain::Test::AssertionFailed") do
-    assert_enqueued_email_with UserMailer, :reset
+    assert_enqueued_email_with Admin::NoticeMailer, :report, args: [3]
   end
-  assert_equal "expected an enqueued email UserMailer#reset; queued: UserMailer#welcome to ann@example.com, " \
-               "Admin::NoticeMailer#report to admin@example.com", failure
+  assert_equal "No enqueued email found with Admin::NoticeMailer.report(3)\n\n" \
+               "Potential matches: UserMailer.plain_note(\"ann@example.com\")\nAdmin::NoticeMailer.report(2)", failure
   clear_enqueued_jobs
 end
 

@@ -1437,6 +1437,9 @@ Migrations:
   framework. Remove it, unless it is meant to differ.
 - Run `cybertrain spin run gen` and commit `gen/try.rb`, which gen writes once the
   application calls `try(:name)`.
+- `delegate`, `class_attribute`, `mattr_accessor` and their kin work in the
+  classes and concerns under `app/`. gen writes their methods out in a copy of
+  the file under `gen/lifted/`: commit it too.
 - A text that `truncate_bytes` cuts ends with "…", three of its bytes, as in
   Rails, and an emoji of several code points stays or goes as a whole. Write
   `omission: ""` for the cut without a mark that it was; `cybertrain check`
@@ -1484,6 +1487,54 @@ Migrations:
 - The messages of `TimeoutError`, `ConnectError` and `ProtocolError` name the
   step without the address too, and the step `AUTH (authentication)` is now
   `AUTH`.
+
+### From 0.6.1: mailer classes
+
+Mailers are written as in Rails: `class ApplicationMailer < ActionMailer::Base`,
+headers of their own, callbacks, `rescue_from`, `helper_method`, `default` with
+lambdas, `mail` with a block, concerns
+([Headers, defaults and callbacks](external-services.md#headers-defaults-and-callbacks)).
+`Cybertrain::Mailer::Base` is still the same class.
+
+<!-- list: points -->
+- `mail(subject: "")` sends an empty subject. In 0.6.1 it was the same as no
+  `subject:`. Leave the option out for the dictionary's.
+- `mail(from: nil)` is a mail without the class's `default from:`, sent from
+  `CYBERTRAIN_SMTP_FROM`.
+- A mailer action may not have the name of one of the new methods: `headers`,
+  `message`, `render`, `process`, `default_i18n_subject`, or a callback's. gen
+  names the line.
+- **A mail is rendered in the job.** `UserMailer.welcome(user).deliver_later`
+  stores the arguments, and the action runs in the job. Look for an action that
+  reads what only the request has, such as `Current.user`, and give it as an argument. An
+  argument has to be one a job takes: a record, a String, a number, and
+  Arrays and Hashes of these, not an object of your own. Mail that the release before
+  queued is still sent as it was.
+- **The action runs when the mail is read or sent**, so `UserMailer.welcome(user)`
+  alone raises nothing any more: a `rescue` belongs around `deliver_now`. A mail
+  that was read raises at `deliver_later`.
+- **A mail job that raises is `failed`**, not `discarded`, when the SMTP settings or
+  the message are at fault. Look at `./<app> jobs list failed`.
+- `deliver_later` takes `wait_until:`, `queue:` and `priority:`. `deliver_now` returns the
+  message; it was `nil`.
+
+### From 0.6.1: tests of jobs and mail
+
+The helpers take Rails' arguments
+([Testing jobs](testing.md#testing-jobs), [Testing mail](testing.md#testing-mail)).
+The forms of 0.6.1 raise `ArgumentError`:
+
+| 0.6.1 | Now |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+`perform_enqueued_jobs` without a block runs every queued job once, also one that is
+due later, and fails the test when a job fails. For a test of a failing job, call
+`Cybertrain::Job.work_due(Time.current.to_i)`, which runs what is due, as a worker does.
 
 ### From 0.6.1: deployment
 

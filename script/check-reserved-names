@@ -151,9 +151,9 @@ actions_missing = action_names - Cybertrain::CLI::Templates::ATTACHMENT_RESERVED
 require "cybertrain/generator/helper_scan"
 helpers_source = File.read(File.expand_path("../cybertrain/template/helpers.rb", __dir__))
 interpreter_source = File.read(File.expand_path("../cybertrain/template/interpreter.rb", __dir__))
-helper_names = HOTWIRE_HELPERS + helpers_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten
+helper_names = HOTWIRE_HELPERS + helpers_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten
 base = interpreter_source[/class HelperBase\b.*?\n    end\n/m].to_s
-helper_names.concat(base.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
+helper_names.concat(base.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
 # helper_call's arms.
 dispatch = helpers_source[/def helper_call\(.*?\n      end\n/m].to_s
 dispatch.scan(/^\s*when ((?:"[^"]+"(?:,\s*)?)+)/) { |(list)| helper_names.concat(list.scan(/"([^"]+)"/).flatten) }
@@ -177,20 +177,20 @@ relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb
   File.read(File.expand_path("../cybertrain/#{f}", __dir__)).sub(/^  class (?:CalculatedColumn|GroupedRelation)\n.*?^  end\n/m, "")
 end.join("\n")
 emitter_source = File.read(File.expand_path("../cybertrain/generator/models_emitter.rb", __dir__))
-scope_names = relation_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten
+scope_names = relation_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten
 scope_names.concat(relation_source.scan(/^\s*attr_reader\s+((?::\w+\s*,?\s*)+)/).flatten.join(" ").scan(/:(\w+)/).flatten)
 emitted_relation = emitter_source[/def self\.emit_relation\(.*?\n      end\n/m].to_s
 # The hooks TypedRelation calls, written into every Relation.
 emitted_relation += emitter_source[/def self\.emit_typed_relation_hooks\(.*?\n      end\n/m].to_s
-scope_names.concat(emitted_relation.scan(/src << "  def ([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
-scope_names.concat(emitter_source.scan(/src << "  def self\.([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
+scope_names.concat(emitted_relation.scan(/src << "  def ([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
+scope_names.concat(emitter_source.scan(/src << "  def self\.([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
 # association_emitter.rb writes Relation methods too: emit_includes
 # (includes, preload, preloaded) and emit_preload_association.
 association_source = File.read(File.expand_path("../cybertrain/generator/association_emitter.rb", __dir__))
 %w[emit_includes emit_preload_association].each do |m|
   body = association_source[/def self\.#{m}\(.*?\n      end\n/m].to_s
   abort "check-reserved-names: association_emitter.rb has no #{m}" if body.empty?
-  scope_names.concat(body.scan(/"(?:\\n)?  def ([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
+  scope_names.concat(body.scan(/"(?:\\n)?  def ([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
 end
 scope_names.concat(Cybertrain::Gen::ModelsEmitter::DELEGATED)
 # DELEGATED documents RelationDelegation's `(...)` forwarders: the two lists
@@ -212,7 +212,7 @@ scopes_missing = scope_names - Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES
 # answer its methods, so their names are a list of their own (LIST_NAMES),
 # which a class method may use and a scope may not.
 records_source = File.read(File.expand_path("../cybertrain/relation/records.rb", __dir__))
-list_names = records_source.scan(/^\s*def\s+([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten.uniq
+list_names = records_source.scan(/^\s*def\s+([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten.uniq
 abort "check-reserved-names: cybertrain/relation/records.rb defines no method" if list_names.empty?
 list_missing = list_names - Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES - Cybertrain::Gen::ModelScan::LIST_NAMES
 list_missing.concat(Cybertrain::Gen::ModelScan::LIST_NAMES - list_names)
@@ -240,7 +240,7 @@ jobs_missing = job_names - Cybertrain::Gen::JobScan::RESERVED_CLASS_METHODS
 # `def self.` mailers_emitter.rb emits by a fixed name.
 require "cybertrain/generator/mailer_scan"
 mailer_base_source = File.read(File.expand_path("../cybertrain/mailer/base.rb", __dir__))
-mailer_instance = mailer_base_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten.uniq.sort - ["initialize"]
+mailer_instance = mailer_base_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten.uniq.sort - ["initialize"]
 mailer_class = mailer_base_source.scan(/^\s*def\s+self\.([a-z_][A-Za-z0-9_]*[?!]?)/).flatten
 mailers_emitter_source = File.read(File.expand_path("../cybertrain/generator/mailers_emitter.rb", __dir__))
 mailer_class.concat(mailers_emitter_source.scan(/out << "  def self\.([a-z_][A-Za-z0-9_]*[?!]?)/).flatten)
@@ -325,14 +325,15 @@ NAME_HOMES = {
   # Controller's).
   "layout" => %w[cybertrain/cli/templates.rb cybertrain/controller.rb cybertrain/active_support.rb cybertrain/config.rb
                  cybertrain/mailer/base.rb],
-  "before_action" => %w[cybertrain/controller.rb cybertrain/active_support.rb],
-  "after_action" => %w[cybertrain/controller.rb cybertrain/active_support.rb],
-  "skip_before_action" => %w[cybertrain/controller.rb cybertrain/active_support.rb],
+  "before_action" => %w[cybertrain/controller.rb cybertrain/active_support.rb cybertrain/mailer/base.rb],
+  "after_action" => %w[cybertrain/controller.rb cybertrain/active_support.rb cybertrain/mailer/base.rb],
+  "skip_before_action" => %w[cybertrain/controller.rb cybertrain/active_support.rb cybertrain/mailer/base.rb],
   "rate_limit" => %w[cybertrain/rate_limit.rb cybertrain/active_support.rb],
   # Controller#rate_limit_key raises; gen/controllers.rb's answers the by: method's String.
   "rate_limit_key" => %w[cybertrain/controller.rb cybertrain/generator/controllers_emitter.rb],
-  "rescue_from" => %w[cybertrain/controller.rb cybertrain/active_support.rb cybertrain/job/base.rb],
-  "helper_method" => %w[cybertrain/controller.rb cybertrain/active_support.rb],
+  "rescue_from" => %w[cybertrain/controller.rb cybertrain/active_support.rb cybertrain/job/base.rb
+                      cybertrain/mailer/base.rb],
+  "helper_method" => %w[cybertrain/controller.rb cybertrain/active_support.rb cybertrain/mailer/base.rb],
   # What gen/concerns.rb calls around a model concern's spliced `included`
   # body; both return nil.
   "model_concern_insert_at" => %w[cybertrain/validated.rb],
@@ -354,7 +355,8 @@ NAME_HOMES = {
   # types apart (test programs such as gen_model_concerns.rb compile both).
   "encrypted" => %w[cybertrain/cookie_jar.rb cybertrain/generator/model_scan.rb],
   "permanent" => %w[cybertrain/cookie_jar.rb],
-  "html" => %w[cybertrain/format_collector.rb],
+  # mailer/formats.rb's are statements of `mail`'s block; both return nil.
+  "html" => %w[cybertrain/format_collector.rb cybertrain/mailer/formats.rb],
   # schema/table.rb's are the `t.json` and `t.text` column types.
   "json" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/migration/rails_table.rb],
   "turbo_stream" => %w[cybertrain/format_collector.rb],
@@ -371,6 +373,7 @@ NAME_HOMES = {
   # TextNode#text in test/system_test_case.rb (2026-12-21, Spinel
   # 2026.12.14.16721), which keeps it compiled.
   "text" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/migration/rails_table.rb
+               cybertrain/mailer/formats.rb
                cybertrain/template/ast.rb cybertrain/template/lexer.rb
                cybertrain/test/system.rb
                cybertrain/dev/indicator.rb cybertrain/cli/port/source.rb],
@@ -584,7 +587,7 @@ NAME_HOMES = {
   "node_attr" => %w[cybertrain/test/html_reader.rb],
   "node_text" => %w[cybertrain/test/html_reader.rb],
   "node_html" => %w[cybertrain/test/html_reader.rb],
-  "deliveries" => %w[cybertrain/mailer.rb],
+  "deliveries" => %w[cybertrain/mailer.rb cybertrain/mailer/base.rb],
   # The last Response everywhere: Test::Client's, the Context's, the
   # Controller's and IntegrationTest's.
   "response" => %w[cybertrain/test/client.rb cybertrain/context.rb cybertrain/controller.rb cybertrain/test/integration.rb],

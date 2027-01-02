@@ -18,10 +18,6 @@ module Cybertrain
         # The options gen reads (Gen::JobDeclarations).
         OPTIONS = { retry_on: %w[wait attempts queue priority jitter report], discard_on: %w[report],
                     rescue_from: %w[with], limits_concurrency: %w[to key group duration on_conflict] }.freeze
-        # Gen::JobScan::CORE_ERRORS.
-        CORE_ERRORS = %w[Exception NotImplementedError StandardError ArgumentError EncodingError EOFError
-                         FloatDomainError FrozenError IndexError IOError KeyError NameError NoMethodError RangeError
-                         RegexpError RuntimeError StopIteration ThreadError TypeError ZeroDivisionError].freeze
 
         private
 
@@ -49,22 +45,6 @@ module Cybertrain
           named && list.block.nil? && list.posts.empty? && list.requireds.all?(Prism::RequiredParameterNode)
         end
 
-        # The classes of a policy that no file here defines, unless CyberTrain
-        # has them: those of a gem, and of Ruby's own network library.
-        def scan_errors(path, call)
-          foreign = Ast.positional(call).select { |arg| constant?(arg) && !known_error?(arg.slice.delete_prefix("::")) }
-          hit("jobs.error_class", path, call, foreign.map(&:slice).join(", ")) unless foreign.empty?
-        end
-
-        def known_error?(name)
-          return true if CORE_ERRORS.include?(name) || name.match?(/\A(?:Cybertrain|ActiveJob|ActiveRecord)::/)
-
-          last = name.split("::").last
-          @source.files("app/**/*.rb", "lib/**/*.rb").any? do |path|
-            @source.text(path).match?(/^\s*(?:class\s+(?:\w+::)*#{last}\b|#{last}\s*=)/)
-          end
-        end
-
         def policy_rule(call)
           plain = Ast.positional(call).all? { |arg| constant?(arg) } && options_known?(call)
           "jobs.retry_options" unless plain && Ast.literal(Ast.keywords(call)["wait"]) != "exponentially_longer"
@@ -87,8 +67,6 @@ module Cybertrain
         def include_rule(call)
           Ast.positional(call).filter_map { |arg| INCLUDES[arg.slice.delete_prefix("::")] }.first
         end
-
-        def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
 
         # What gen refuses in config/recurring.yml, with its reason: each line
         # with ERB, or the first line that it cannot read, or each such task.

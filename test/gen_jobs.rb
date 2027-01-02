@@ -259,13 +259,13 @@ test "class Room::DestroyJob is written as the application writes it; gen/app.rb
   out = Cybertrain::Gen::JobsEmitter.emit(infos, ["Room"])
   assert_includes out, "class Room::DestroyJob < ApplicationJob\n"
   assert_includes out, "    when \"Room\" then ::Room.find(id)\n"
-  assert_equal ["Bot"], Cybertrain::Gen::JobScan.missing_namespaces(root)
+  assert_equal ["Bot"], Cybertrain::Gen::JobScan.missing_namespaces(root, Cybertrain::Gen::JobScan.class_names(root))
   assert_in_order(Cybertrain::Gen::Manifest.emit(root), ["module Bot\nend\n", "require_relative \"../app/models/room\"\n",
                                                          "require_relative \"../app/jobs/bot/ping_job\"\n"])
   # Room is no module gen could open before app/models/room.rb loads.
   File.write(File.join(root, "app/jobs/bot/ping_job.rb"), "class Room::Parts::PingJob < ApplicationJob\n" + job)
-  msg = assert_raises("Error") { Cybertrain::Gen::JobScan.missing_namespaces(root) }
-  assert_equal "a job under app/jobs is named in Room::Parts, which nothing defines; write `module Parts; end` in Room", msg
+  msg = assert_raises("Error") { Cybertrain::Gen::JobScan.missing_namespaces(root, Cybertrain::Gen::JobScan.class_names(root)) }
+  assert_equal "a job or a mailer is named in Room::Parts, which nothing defines; write `module Parts; end` in Room", msg
 end
 
 test "a base class without perform is no job: its policies reach the jobs under it by inheritance" do

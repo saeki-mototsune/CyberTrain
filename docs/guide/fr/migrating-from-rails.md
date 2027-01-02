@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: c0a7f708936217a904cef2faed67c69d6b8fcd68ff5f00fea40d81f8815af7d2
+source_sha256: 55621132d7c436e0acd1e967dd81038c2de2b563f6d687c7e920b2fea6aa95b5
 ---
 # Migrer depuis Rails
 
@@ -237,7 +237,7 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 <!-- list: points -->
 - Les méthodes d’Active Support sur les classes de Ruby&nbsp;: `present?`, `in?`, `index_by`, `try(:name)` et leurs semblables restent ([Les méthodes d’Active Support](#active-supports-methods)).
 - Les classes Active Job restent telles quelles dans `app/jobs`&nbsp;: `perform` et ses arguments, `queue_as`, `retry_on` et `discard_on` avec leurs blocs, les callbacks, `limits_concurrency` et les concerns. `config/recurring.yml` reste aussi. La file est une table de la base de l’application ([Travail en arrière-plan](background-and-operations.md#background-work)).
-- Les classes Action Mailer gardent leur forme&nbsp;: `mail(to:, subject:)`, les vues, `deliver_later` ([Classes de mailer](external-services.md#mailer-classes)).
+- Les classes Action Mailer restent telles quelles dans `app/mailers`&nbsp;: `mail` avec ses vues, ses en-têtes et ses blocs, `default`, les callbacks, `rescue_from`, `helper_method`, les concerns et `deliver_later`, avec leurs tests et leurs aperçus ([Classes de mailer](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` devient `Cybertrain::Cache.fetch`, avec des valeurs String ([Le magasin de cache](background-and-operations.md#the-cache-store)).
 - Les diffusions Action Cable et Turbo Streams gardent les noms de leurs helpers, dans le paquet cybertrain-hotwire, sur Server-Sent Events ou WebSocket ([Temps réel](realtime.md)).
 - Les appels `Net::HTTP` et Faraday deviennent `Cybertrain::HttpClient` ([HTTP sortant](external-services.md#outbound-http)).
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - `symbolize_keys!`, `stringify_keys!` et leurs formes deep n’existent pas&nbsp;: un Hash compilé garde la classe de ses clés. Écrivez `options = options.symbolize_keys`.
 - Sur une Time et une Date&nbsp;: `to_fs(:short)` et ses autres noms, dans `Time.zone` pour la Time UTC d’un enregistrement, `:db` en UTC. Une application ajoute un format par `Time::DATE_FORMATS[:clock] = "%H:%M"`&nbsp;; une lambda n’est pas acceptée.
 - Sur une Time et une Date&nbsp;: `past?`, `all_day`, `next_week` et leurs semblables, avec `1.month`, `1.year` et `Time.zone.now` ([Les heures et le fuseau horaire](models.md#times-and-the-time-zone)).
+- `delegate`, `class_attribute`, `mattr_accessor` et `cattr_accessor` restent tels quels dans les classes et les concerns de `app/`. gen écrit leurs méthodes dans une copie du fichier, `gen/lifted/`&nbsp;: les noms doivent donc figurer dans la ligne ou dans une constante du fichier, et gen signale la ligne qu’il ne peut pas lire. Une méthode déléguée à nil lève `Cybertrain::DelegationError`, sauf avec `allow_nil: true`.
+- Un fichier de `app/` que `gen/app.rb` ne charge pas, par exemple dans `app/services`, est pris dans sa copie quand un fichier de `app/` le requiert. Depuis `config/` ou `lib/`, requérez la copie&nbsp;: `require_relative "../gen/lifted/services/importer"`.
+- Dans `lib/`, et à la place de `delegate_missing_to` et de `thread_mattr_accessor`, écrivez les méthodes&nbsp;: `def name = user.name`.
 - `with_indifferent_access`, `extract_options!` et les autres n’existent pas. `cybertrain port --report` donne la liste des lignes qui les appellent.
 
 ## Porter le code

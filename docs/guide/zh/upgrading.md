@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 8d12453e3d99872f1901cce84e38eff2f0eed420532d9f7ca10bc96be7b452b8
+source_sha256: 89f6cba70794940c5916b8c6f0a4fe989fed6db5f06c7a3e50d993c7f0e41030
 ---
 # 升级
 
@@ -643,6 +643,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - `params` 的 `compact_blank` 与 Rails 一样会去掉 JSON 正文中的 `false`。`require` 和 `expect` 仍然接受它。
 - 如果应用在 `lib/` 中给 `Object`、`String` 或 `Hash` 加了同名方法，应答的仍是应用自己的方法，对框架也是如此。除非有意不同，请删除它。
 - 运行 `cybertrain spin run gen` 并提交 `gen/try.rb`：应用一旦调用 `try(:name)`，gen 就会写出这个文件。
+- `delegate`、`class_attribute`、`mattr_accessor` 等可以在 `app/` 下的类和 concern 中使用。gen 把它们的方法写进 `gen/lifted/` 下的文件副本，请一并提交。
 - 被 `truncate_bytes` 截断的文本与 Rails 一样以 "…" 结尾（占其中 3 个字节），由多个码点组成的表情符号不会被切开。若要像以前那样不加标记，请写 `omission: ""`；`cybertrain check` 会指出这些调用（`truncate-bytes-omission`）。
 - `date + 1.week` 与 Rails 一样是一周后的 Date。以前 Date 把 Integer 当作天数，而 `1.week` 是 604,800。因此 86,400 的倍数现在按秒数处理；要加这么大的天数，请用 `date.next_day(n)`。
 
@@ -660,6 +661,33 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - **`Mailer::RejectedError` 的消息不再包含收件人地址和服务器的应答。** 现在是 `smtp.example.com:465: RCPT TO rejected with 550`，而 0.6.1 写的是 `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`。请搜索拆分该消息或在其中查找应答的代码和测试，改为读取 `smtp_step`、`smtp_reply` 和 `smtp_recipient`（[发送电子邮件](external-services.md#sending-e-mail)）。
 - `deliver_later` 的作业留在 `last_error`、日志和错误报告中的也是这条消息：它们不再说明服务器拒绝的原因，只有步骤和代码。如果需要服务器的文本，请在自己的作业类中用 `deliver` 发送，rescue 该错误并保存 `smtp_reply`；其中常常引用地址。
 - `TimeoutError`、`ConnectError` 和 `ProtocolError` 的消息给出步骤时同样不带地址，步骤 `AUTH (authentication)` 现在写作 `AUTH`。
+
+### 从 0.6.1：邮件程序类
+
+邮件程序的写法与 Rails 相同：`class ApplicationMailer < ActionMailer::Base`、自己的邮件头、回调、`rescue_from`、`helper_method`、带 lambda 的 `default`、带块的 `mail`、concern（[邮件头、默认值与回调](external-services.md#headers-defaults-and-callbacks)）。`Cybertrain::Mailer::Base` 仍是同一个类。
+
+<!-- list: points -->
+- `mail(subject: "")` 以空主题发送。在 0.6.1 中它等同于没有 `subject:`。要使用词典中的主题，请省略该选项。
+- `mail(from: nil)` 是不使用该类 `default from:` 的邮件，从 `CYBERTRAIN_SMTP_FROM` 发送。
+- 邮件程序的动作不能使用新方法的名称：`headers`、`message`、`render`、`process`、`default_i18n_subject`，或回调的名称。gen 会指出所在的行。
+- **邮件在作业中渲染。** `UserMailer.welcome(user).deliver_later` 保存参数，动作在作业中运行。请查找读取只有请求才有的内容（例如 `Current.user`）的动作，并把它作为参数传入。参数必须是作业所接受的：记录、String、数字，以及由它们组成的 Array 和 Hash，而不能是您自己的对象。上一个版本排入队列的邮件仍按原样发送。
+- **动作在邮件被读取或发送时运行**，因此单独的 `UserMailer.welcome(user)` 不再抛出任何异常：`rescue` 应放在 `deliver_now` 周围。已读取的邮件在 `deliver_later` 时抛出异常。
+- **抛出异常的邮件作业为 `failed`**，而不是 `discarded`，当问题出在 SMTP 设置或邮件本身时就是如此。请查看 `./<app> jobs list failed`。
+- `deliver_later` 接受 `wait_until:`、`queue:` 和 `priority:`。`deliver_now` 返回邮件；以前是 `nil`。
+
+### 从 0.6.1：作业和邮件的测试
+
+这些辅助方法接受 Rails 的参数（[测试作业](testing.md#testing-jobs)、[测试邮件](testing.md#testing-mail)）。0.6.1 的写法会抛出 `ArgumentError`：
+
+| 0.6.1 | 现在 |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+不带块的 `perform_enqueued_jobs` 把队列中的每个作业运行一次，包括安排在以后的作业，并在作业失败时让测试失败。要测试会失败的作业，请调用 `Cybertrain::Job.work_due(Time.current.to_i)`，它像 worker 一样运行已到期的作业。
 
 ### 从 0.6.1：部署
 

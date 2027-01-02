@@ -106,7 +106,7 @@ test "previews: the scan, the registrations and the pages" do
   assert_equal "user_mailer", info.preview_mailer
   assert_equal ["welcome"], info.preview_actions
   assert_includes Cybertrain::Gen::MailerPreviewScan.registrations([info]),
-                  "Cybertrain::MailerPreviews.register(\"user_mailer\", \"welcome\") { UserMailerPreview.new.welcome }"
+                  "Cybertrain::MailerPreviews.register(\"user_mailer\", \"welcome\") { ::UserMailerPreview.new.welcome }"
   Cybertrain::MailerPreviews.register("welcome", "welcome") { WelcomePreview.new.welcome }
   index = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/cybertrain/mailers", {}, "", "127.0.0.1"))
   assert Cybertrain::MailerPreviews.serve(index)

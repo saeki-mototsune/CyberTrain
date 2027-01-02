@@ -128,11 +128,11 @@ test "jobs" do
   )
 end
 
-test "a base job or mailer that nothing inherits is one to delete" do
+test "a base job or mailer stands as it is" do
   assert_marks(
     "app/jobs/application_job.rb" => "class ApplicationJob < ActiveJob::Base\nend\n",
     "app/mailers/application_mailer.rb" => <<~RUBY,
-      class ApplicationMailer < ActionMailer::Base #! mailers.base_unused
+      class ApplicationMailer < ActionMailer::Base
         default from: "from@example.com"
         layout "mailer"
       end
@@ -144,17 +144,26 @@ end
 test "mailers and mailboxes" do
   assert_marks(
     "app/mailers/application_mailer.rb" => <<~RUBY,
-      class ApplicationMailer < ActionMailer::Base #! mailers.base
-        default from: "a@example.com", reply_to: "b@example.com" #! mailers.macro
-        layout :choose #! mailers.layout
-        helper RoomsHelper #! mailers.helper
+      class ApplicationMailer < ActionMailer::Base
+        default from: "a@example.com", reply_to: -> { @reply }, "X-Shop" => "main"
+        default HEADERS #! mailers.macro
+        layout :choose
+        layout NAME #! mailers.layout
+        helper RoomsHelper
+        helper { def a = 1 } #! mailers.helper
+        helper_method :a, NAME #! mailers.helper
+        append_view_path Rails.root.join("app/views/mail")
         append_view_path "app/mail" #! mailers.setting
         self.delivery_method = :letter_opener #! mailers.setting
       end
     RUBY
     "app/mailers/user_mailer.rb" => <<~RUBY,
       class UserMailer < ApplicationMailer
-        after_action :log #! mailers.callbacks
+        after_action :log, only: %i[welcome], if: -> { @user }
+        after_action Log.new #! mailers.callbacks
+        before_deliver :check, if: :held?
+        around_deliver :check, only: :welcome #! mailers.callbacks
+        rescue_from Redis::Down, with: :log #! jobs.error_class
 
         def welcome(user, name: nil)
           @path = user_path(user)
@@ -163,27 +172,32 @@ test "mailers and mailboxes" do
           mail to: user.email, subject: "Hello", cc: "a@example.com"
         end
 
-        def digest(*users) #! mailers.parameters
-          headers["List-Unsubscribe"] = "x" #! mailers.headers
-          mail to: ["a@example.com", "b@example.com"] #! mailers.mail_options
-          mail(to: "a@example.com") { |format| format.text } #! mailers.mail_options
-          mail to: "a@example.com", importance: "high" #! mailers.mail_options
+        def digest(*users, **options)
+          headers["List-Unsubscribe"] = "x"
+          mail to: ["a@example.com", "b@example.com"]
+          mail(to: "a@example.com", importance: "high") { |format| format.text }
+          mail to: "a@example.com", delivery_method: :test #! mailers.mail_options
         end
+
+        def each(&block) = nil #! mailers.parameters
+        def process(name) = nil #! mailers.reserved_name
       end
     RUBY
-    "app/mailers/user/digest_mailer.rb" => "class User::DigestMailer < ApplicationMailer #! mailers.nested_name\nend\n",
+    "app/mailers/user/digest_mailer.rb" => "class User::DigestMailer < ApplicationMailer\nend\n",
     "app/models/user.rb" => <<~RUBY,
       class User < ApplicationRecord
         def greet
           UserMailer.welcome(self).deliver_later
           UserMailer.welcome(self).deliver_later(wait: 1.hour)
-          UserMailer.welcome(self).deliver_later(queue: "low") #! mailers.wait_until
+          UserMailer.welcome(self).deliver_later(wait_until: Date.tomorrow.noon, queue: "low", priority: 5)
           deliver_later
         end
       end
     RUBY
-    "test/mailers/previews/user_mailer_preview.rb" => "class UserMailerPreview < ActionMailer::Preview #! mailers.preview\nend\n",
-    "config/initializers/mail.rb" => "ActionMailer::Base.register_interceptor(Staging) #! mailers.hook\n",
+    "test/mailers/previews/user_mailer_preview.rb" => "class UserMailerPreview < ActionMailer::Preview\nend\n",
+    "spec/mailers/previews/user_mailer_preview.rb" => "class UserMailerPreview < ActionMailer::Preview #! mailers.preview\nend\n",
+    "config/initializers/mail.rb" => "ActionMailer::Base.register_interceptor(Staging)\n" \
+                                   "ActionMailer::Base.register_observers(Seen) #! mailers.hook\n",
     "app/mailboxes/application_mailbox.rb" => <<~RUBY,
       class ApplicationMailbox < ActionMailbox::Base #! mailboxes.base
         routing(/support/i => :support) #! mailboxes.routing
@@ -384,7 +398,10 @@ test "tests" do
           file_fixture("a.txt").read #! tests.file_fixture
           skip "later" #! tests.skip
           list.skip(1)
-          assert_enqueued_with(job: DigestJob) { @room.digest } #! tests.job_helpers
+          assert_enqueued_with(job: DigestJob, queue: "low", at: 1.hour.from_now) { @room.digest }
+          assert_enqueued_jobs(1, only: ->(job) { job }) { @room.digest } #! tests.job_helpers
+          assert_equal 1, enqueued_jobs.size #! tests.job_helpers
+          assert_performed_jobs(1, only: DigestJob) { @room.digest }
           assert_enqueued_jobs(1) { @room.digest }
           assert_turbo_stream_broadcasts("rooms") { @room.touch } #! tests.turbo_broadcasts
         end

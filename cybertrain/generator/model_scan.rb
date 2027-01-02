@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/ident"
 require "cybertrain/generator/association_options"
+require "cybertrain/generator/class_macros"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/model_bases"
 require "cybertrain/generator/enum_scan"
@@ -1136,6 +1137,15 @@ module Cybertrain
                   concern_names << inner
                   concern_from << includes.size - 1
                 end
+              end
+            end
+          elsif def_indent < 0 && ClassMacros.in?(line)
+            ClassMacros.methods_at(view, lineno - 1, ControllerScan.app_path(file), source).each do |name|
+              defined << name unless defined.include?(name)
+              if name.end_with?("=")
+                writers << name.delete_suffix("=")
+              elsif !hidden_def && !methods.include?(name)
+                methods << name
               end
             end
           elsif def_indent < 0 && ModelBases.database_call?(line)

@@ -60,7 +60,7 @@ module Cybertrain
       # in its `included do` beside the declarations (`attr_reader :account`)
       # is the module's own, and its `class_methods do` the module
       # ClassMethods, which the generated half of a job extends.
-      def self.plain_module(file, text)
+      def self.plain_module(file, text, macros = MACROS)
         view = SourceView.of(file, text)
         out = +""
         closing = Array.new(0) { 0 }
@@ -83,7 +83,7 @@ module Cybertrain
             included = false
             closing.pop
             out << "\n"
-          elsif included && Unread.macro_at(code.strip, MACROS) != ""
+          elsif included && Unread.macro_at(code.strip, macros) != ""
             skip = view.statement_end(i)
             out << "\n"
           elsif (m = code.match(CLASS_METHODS))

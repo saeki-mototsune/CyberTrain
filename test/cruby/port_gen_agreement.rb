@@ -1,6 +1,7 @@
 require "cybertrain/test"
 require "cybertrain/cli/port/scan/leftovers"
 require "cybertrain/cli/port/scan/models"
+require "cybertrain/cli/port/scan/ruby"
 require "cybertrain/cli/port/scan/services"
 require "cybertrain/generator"
 require "cybertrain/generator/runner"
@@ -177,6 +178,57 @@ module Agreement
       Cybertrain::CLI::Port::ModelScan.new(application).run.map { |found| found.rule.id } -
         %w[database.adapter_unknown models.unknown_constant]
     end
+  end
+end
+
+# The class macros of Active Support, as ClassMacros writes them out.
+CLASS_MACROS = [
+  "delegate :a, :b?, to: :c", "delegate(:a, \"b\", to: \"c.d\", prefix: :e, allow_nil: true)", "delegate :[], :a=, to: :@c",
+  "delegate *%i[a b], to: Foo::Bar", "delegate(*NAMES, to: :class, private: true)", "private delegate :a, to: :c",
+  "delegate :a, to: :c, prefix: true", "delegate :a, to: Foo, prefix: true", "delegate :a, to: c(1)",
+  "delegate(*OTHERS, to: :c)", "delegate :a, to: :c if x", "delegate :a, to: :c, as: Foo", "delegate :a, to: :c, private: x",
+  "delegate :a, to: :@c, prefix: true",
+  "class_attribute :a, :b, default: {}, instance_writer: false", "class_attribute :a, other: 1", "class_attribute(*names)",
+  "mattr_accessor :a, default: 1, instance_accessor: false", "cattr_reader :a", "mattr_writer(:a) { 1 }",
+  "thread_mattr_accessor :a", "delegate_missing_to :a"
+].freeze
+
+test "a class macro is reported when gen does not write it out, and only then" do
+  CLASS_MACROS.each do |line|
+    source = "class Post\n  NAMES = %i[x y].freeze\n  #{line}\nend\n"
+    written = begin
+      Cybertrain::Gen::ClassMacros.expand("app/models/post.rb", source) != source
+    rescue ArgumentError
+      false
+    end
+    found = Dir.mktmpdir do |root|
+      FileUtils.mkdir_p("#{root}/app/models")
+      File.write("#{root}/app/models/post.rb", source)
+      scan = Cybertrain::CLI::Port::RubyScan.new(Cybertrain::CLI::Port::Source.new(root))
+      scan.run.map { |finding| finding.rule.id }.grep(/delegate|class_macro/)
+    end
+    assert_equal [line, written], [line, found.empty?]
+  end
+end
+
+test "in a concern of the jobs or the mailers gen writes delegate out alone, and the others are reported" do
+  lines = ["delegate :a, to: :c", "class_attribute :a", "cattr_reader :a"]
+  lines.product(%w[app/jobs/concerns app/mailers/concerns]).each do |line, dir|
+    source = "module Listed\n  #{line}\nend\n"
+    path = "#{dir}/listed.rb"
+    refused = begin
+      Cybertrain::Gen::ClassMacros.refuse_attributes(path, source)
+      false
+    rescue ArgumentError
+      true
+    end
+    found = Dir.mktmpdir do |root|
+      FileUtils.mkdir_p("#{root}/#{dir}")
+      File.write("#{root}/#{path}", source)
+      scan = Cybertrain::CLI::Port::RubyScan.new(Cybertrain::CLI::Port::Source.new(root))
+      scan.run.map { |finding| finding.rule.id }.grep(/delegate|class_macro/)
+    end
+    assert_equal [line, dir, refused], [line, dir, found.any?]
   end
 end
 

@@ -413,7 +413,10 @@ module Cybertrain
       end
 
       # The framework's classes by the names Rails gives them.
-      def rails_name?(name) = name == "ActiveSupport::Concern" || Gen::RailsErrors.ours?(name)
+      def rails_name?(name) = RAILS_NAMES.include?(name) || Gen::RailsErrors.ours?(name)
+
+      RAILS_NAMES = %w[ActiveSupport::Concern ActiveJob::Base ActionMailer::Base].freeze
+      private_constant :RAILS_NAMES
 
       # A superclass whose members are written out.
       MADE = /\A(::)?(Struct\.new|Data\.define)\b/

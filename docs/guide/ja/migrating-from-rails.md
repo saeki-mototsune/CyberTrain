@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: c0a7f708936217a904cef2faed67c69d6b8fcd68ff5f00fea40d81f8815af7d2
+source_sha256: 55621132d7c436e0acd1e967dd81038c2de2b563f6d687c7e920b2fea6aa95b5
 ---
 # Rails からの移行
 
@@ -237,7 +237,7 @@ cybertrain generate authentication
 <!-- list: points -->
 - Active Support が Ruby のクラスに加えるメソッド：`present?`、`in?`、`index_by`、`try(:name)` などはそのまま使えます（[Active Support のメソッド](#active-supports-methods)）。
 - Active Job のクラスは、そのまま `app/jobs` に置けます。`perform` とその引数、`queue_as`、ブロック付きも含む `retry_on` と `discard_on`、コールバック、`limits_concurrency`、concern です。`config/recurring.yml` もそのまま使えます。キューはアプリケーションのデータベースのテーブルです（[バックグラウンド処理](background-and-operations.md#background-work)）。
-- Action Mailer のクラスは同じ形のままです：`mail(to:, subject:)`、ビュー、`deliver_later`（[メーラークラス](external-services.md#mailer-classes)）。
+- Action Mailer のクラスは `app/mailers` にそのまま置けます：ビュー、ヘッダー、ブロックを使う `mail`、`default`、コールバック、`rescue_from`、`helper_method`、concern、`deliver_later`、そのテストとプレビュー（[メーラークラス](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` は `Cybertrain::Cache.fetch` になり、値は String です（[キャッシュストア](background-and-operations.md#the-cache-store)）。
 - Action Cable と Turbo Streams のブロードキャストは、パッケージ cybertrain-hotwire にあり、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。
 - `Net::HTTP` と Faraday の呼び出しは `Cybertrain::HttpClient` になります（[外向きの HTTP](external-services.md#outbound-http)）。
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - `symbolize_keys!`、`stringify_keys!` と、それぞれの deep 版はありません。コンパイルしたハッシュは、キーのクラスを変えられないためです。`options = options.symbolize_keys` と書きます。
 - Time と Date：`to_fs(:short)` などの書式。レコードの UTC の Time は `Time.zone` の時刻で、`:db` は UTC で書きます。書式は `Time::DATE_FORMATS[:clock] = "%H:%M"` で加えられます。ラムダは使えません。
 - Time と Date：`past?`、`all_day`、`next_week` など。`1.month`、`1.year`、`Time.zone.now` もあります（[時刻とタイムゾーン](models.md#times-and-the-time-zone)）。
+- `delegate`、`class_attribute`、`mattr_accessor`、`cattr_accessor` は、`app/` のクラスと concern ではそのまま使えます。gen がファイルのコピー（`gen/lifted/`）にメソッドを書き出すので、名前はその行か、同じファイルの定数に書いてください。読めない行は gen が知らせます。委譲先が nil のときは `Cybertrain::DelegationError` が発生します。`allow_nil: true` があれば nil を返します。
+- `app/services` のように `gen/app.rb` が読み込まないファイルは、`app/` のファイルから require するとコピーのほうが読み込まれます。`config/` や `lib/` からはコピーを require してください：`require_relative "../gen/lifted/services/importer"`。
+- `lib/` の中と、`delegate_missing_to`、`thread_mattr_accessor` の代わりには、メソッドを書いてください：`def name = user.name`。
 - `with_indifferent_access`、`extract_options!` などはありません。呼び出している行は `cybertrain port --report` が一覧にします。
 
 ## コードの移植

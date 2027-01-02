@@ -1,3 +1,5 @@
+ok   a class macro is reported when gen does not write it out, and only then
+ok   in a concern of the jobs or the mailers gen writes delegate out alone, and the others are reported
 ok   a declaration that gen refuses is reported under its rule, and one it reads is not
 ok   an association that gen refuses for the model at its other end is reported too
 ok   a concern's inverse_of: is judged for the models that include it
@@ -9,4 +11,4 @@ ok   a step that ActiveRecord::Migration refuses is reported, and one it takes i
 ok   the versions a migration may name are gen's
 ok   a job's declaration and a recurring task that gen refuses are reported, and the ones it reads are not
 ok   the exception classes the report knows are the ones gen does
-11 tests, 348 assertions, 0 failures
+13 tests, 376 assertions, 0 failures

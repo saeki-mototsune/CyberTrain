@@ -1,5 +1,5 @@
 # Mailer previews, as Rails' ActionMailer::Preview (docs/design.md D156):
-# classes in test/mailers/previews whose methods answer a MailMessage,
+# classes in test/mailers/previews whose methods answer a mail,
 # shown in development at /cybertrain/mailers. gen writes the
 # registrations at the end of gen/mailers.rb (Spinel cannot list a
 # class's methods at run time); the page is the MailerPreviewFeature's
@@ -12,7 +12,7 @@ module Cybertrain
   # The superclass of a preview class:
   #
   #     # test/mailers/previews/user_mailer_preview.rb
-  #     class UserMailerPreview < Cybertrain::MailerPreview
+  #     class UserMailerPreview < ActionMailer::Preview
   #       def welcome
   #         UserMailer.welcome(User.first)
   #       end
@@ -86,11 +86,8 @@ module Cybertrain
       out << "<p><a href=\"" << PATH << "\">All previews</a></p><table>"
       [["From", message.mail_from], ["To", message.mail_to], ["Cc", message.mail_cc],
        ["Bcc", message.mail_bcc], ["Reply-To", message.mail_reply_to],
-       ["Subject", message.mail_subject]].each do |pair|
-        next if pair[1].empty?
-
-        out << "<tr><th>" << pair[0] << "</th><td>" << Html.escape(pair[1]) << "</td></tr>"
-      end
+       ["Subject", message.mail_subject]].each { |pair| out << header_row(pair[0], pair[1]) }
+      message.mail_headers.each { |name, text| out << header_row(name, text) }
       names = Array.new(0) { "" }
       message.mail_attachments.each { |a| names << a.attachment_filename }
       out << "<tr><th>Attachments</th><td>" << Html.escape(names.join(", ")) << "</td></tr>" unless names.empty?
@@ -104,6 +101,12 @@ module Cybertrain
       end
       out << "</body></html>"
       out
+    end
+
+    def self.header_row(name, text)
+      return "" if text.empty?
+
+      "<tr><th>#{Html.escape(name)}</th><td>#{Html.escape(text)}</td></tr>"
     end
 
     # Answers a GET under PATH: true when it was one of the pages.
@@ -126,7 +129,7 @@ module Cybertrain
       i = MailerPreviews.find(mailer, action)
       return false if i < 0
 
-      message = @builders[i].call
+      message = @builders[i].call.message
       response.status = 200
       response.body = if request.query_value("part") == "html"
                         message.mail_html
@@ -168,5 +171,15 @@ module Cybertrain
 
       MailerPreviewEndpoint.new(app)
     end
+  end
+end
+
+# Rails' namespace of the mailers.
+# @api public
+module ActionMailer
+  # Rails' name of {Cybertrain::MailerPreview}, a class of its own to inherit
+  # from.
+  # @api public
+  class Preview < Cybertrain::MailerPreview
   end
 end

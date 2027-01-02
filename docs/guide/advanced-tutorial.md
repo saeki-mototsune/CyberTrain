@@ -394,7 +394,7 @@ checks `create` queues the job, and runs it:
 ```ruby test/controllers/comments_controller_test.rb (excerpt)
   test "a comment queues its notification" do
     post article_comments_path(articles(:one)), params: { comment: { commenter: "Dave", body: "First!" } }
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => Comment.last.id }
+    assert_enqueued_with(job: NotifyCommentJob, args: [Comment.last])
     assert_equal 1, perform_enqueued_jobs
   end
 ```

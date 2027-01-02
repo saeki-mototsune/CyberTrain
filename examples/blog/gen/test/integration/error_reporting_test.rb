@@ -132,7 +132,7 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest; def setup; super; se
     rename_table("articles_hidden", "articles") if hidden
   end
 
-  # perform_enqueued_jobs while the comments table is renamed away (the
+  # Runs the due jobs while the comments table is renamed away (the
   # job's comment cannot be read: a Cybertrain::DB::Error), with
   # Cybertrain.logger writing to `io`; the table and the logger are back
   # afterwards.
@@ -142,19 +142,19 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest; def setup; super; se
     Cybertrain.logger = Cybertrain::Logger.new(io)
     rename_table("comments", "comments_hidden")
     hidden = true
-    perform_enqueued_jobs
+    Cybertrain::Job.work_due(Time.current.to_i)
   ensure
     rename_table("comments_hidden", "comments") if hidden
     Cybertrain.logger = saved
   end
 
-  # perform_enqueued_jobs with Cybertrain.logger writing to `io` (a failed
+  # Runs the due jobs with Cybertrain.logger writing to `io` (a failed
   # attempt's ERROR line would otherwise print among the test lines),
   # restored afterwards (a method that does not yield: NOTES rules 32/45).
   def perform_jobs_logging_to(io)
     saved = Cybertrain.logger
     Cybertrain.logger = Cybertrain::Logger.new(io)
-    perform_enqueued_jobs
+    Cybertrain::Job.work_due(Time.current.to_i)
   ensure
     Cybertrain.logger = saved
   end

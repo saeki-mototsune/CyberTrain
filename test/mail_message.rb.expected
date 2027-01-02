@@ -2,4 +2,8 @@ ok   a mail message keeps its fields, html and from empty by default
 ok   deliver_later queues the mail and the job sends it
 ok   deliver_later refuses what the mailer would refuse, before anything is queued
 ok   deliver_now sends at once and queues nothing
-4 tests, 26 assertions, 0 failures
+ok   headers of its own: names, ids, Arrays, nil removes one, a second replaces the first
+ok   a header with a line break, a name no header has, or one the mailer writes is refused
+ok   a header is folded at a space, and encoded when it is not ASCII
+ok   the job sends the headers, its own Date, and the Return-Path as the envelope's sender
+8 tests, 51 assertions, 0 failures

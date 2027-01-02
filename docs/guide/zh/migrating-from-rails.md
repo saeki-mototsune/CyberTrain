@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: c0a7f708936217a904cef2faed67c69d6b8fcd68ff5f00fea40d81f8815af7d2
+source_sha256: 55621132d7c436e0acd1e967dd81038c2de2b563f6d687c7e920b2fea6aa95b5
 ---
 # 从 Rails 迁移
 
@@ -237,7 +237,7 @@ cybertrain generate authentication
 <!-- list: points -->
 - Active Support 加在 Ruby 类上的方法：`present?`、`in?`、`index_by`、`try(:name)` 等保持原样（[Active Support 的方法](#active-supports-methods)）。
 - Active Job 的类原样留在 `app/jobs` 中：`perform` 及其参数、`queue_as`、带块的 `retry_on` 和 `discard_on`、回调、`limits_concurrency` 以及 concern。`config/recurring.yml` 也可以保留。队列是应用数据库中的一张表（[后台任务](background-and-operations.md#background-work)）。
-- Action Mailer 的类保持原有形式：`mail(to:, subject:)`、视图、`deliver_later`（[邮件类](external-services.md#mailer-classes)）。
+- Action Mailer 的类原样留在 `app/mailers`：带视图、邮件头和块的 `mail`、`default`、回调、`rescue_from`、`helper_method`、concern 和 `deliver_later`，以及它们的测试和预览（[邮件类](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` 变成 `Cybertrain::Cache.fetch`，值为 String（[缓存存储](background-and-operations.md#the-cache-store)）。
 - Action Cable 和 Turbo Streams 的广播位于软件包 cybertrain-hotwire 中，保留辅助方法的名字，通过 Server-Sent Events 或 WebSocket 传送（[实时](realtime.md)）。
 - `Net::HTTP` 和 Faraday 的调用变成 `Cybertrain::HttpClient`（[出站 HTTP](external-services.md#outbound-http)）。
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - 没有 `symbolize_keys!`、`stringify_keys!` 及其 deep 形式：编译后的哈希会保持键的类。请写 `options = options.symbolize_keys`。
 - Time 和 Date：`to_fs(:short)` 及其他格式名。记录的 UTC 时间按 `Time.zone` 书写，`:db` 按 UTC 书写。应用可用 `Time::DATE_FORMATS[:clock] = "%H:%M"` 添加格式，但不接受 lambda。
 - Time 和 Date：`past?`、`all_day`、`next_week` 等，以及 `1.month`、`1.year` 和 `Time.zone.now`（[时间与时区](models.md#times-and-the-time-zone)）。
+- `delegate`、`class_attribute`、`mattr_accessor` 和 `cattr_accessor` 在 `app/` 下的类和 concern 中可以原样保留。gen 把它们的方法写进该文件的副本（`gen/lifted/`），因此名称必须写在这一行里，或写在同一文件的常量里；无法读取的行，gen 会指出来。委托目标为 nil 时会引发 `Cybertrain::DelegationError`，写了 `allow_nil: true` 则返回 nil。
+- `gen/app.rb` 不加载的文件（例如 `app/services` 中的文件），由 `app/` 下的文件 require 时会加载它的副本。从 `config/` 或 `lib/` 中请 require 副本：`require_relative "../gen/lifted/services/importer"`。
+- 在 `lib/` 中，以及代替 `delegate_missing_to` 和 `thread_mattr_accessor` 时，请直接写方法：`def name = user.name`。
 - 没有 `with_indifferent_access`、`extract_options!` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
 
 ## 移植代码
