@@ -1,5 +1,5 @@
 ---
-source_sha256: 98e9add180328c68cd749726878214191f20265e50ac1f962ee6ce4c4120dc9e
+source_sha256: c9264e291153ef56731bc51fc2db973ce3fb1cf16b5be598f7cfc4c2e3d2c865
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -348,8 +348,8 @@ gen (`build/bin/gen`, скомпилированный из `bin/gen.rb`) чит
 отладочном режиме spin), только если изменился файл, из которого он
 компилируется. Если установлен Fluxpinel (`cybertrain setup --fluxpinel`) или
 в `PATH` есть `ruby` 3.2 или новее, не свежий gen не компилируется, а
-запускается им из исходников
-(`CYBERTRAIN_GEN=compiled` это отключает). Порядок важен: первый запуск gen помещает
+запускается им из исходников; не свежий `bin/db.rb` тоже запускает этот `ruby`
+(`CYBERTRAIN_GEN=compiled` отключает и то и другое). Порядок важен: первый запуск gen помещает
 новую миграцию в `gen/migrations.rb`, который подключает `bin/db.rb`, а второй
 строит модели по перезаписанному `db/schema.rb`.
 

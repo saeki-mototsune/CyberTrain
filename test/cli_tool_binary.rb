@@ -51,7 +51,7 @@ TOOL = Cybertrain::CLI::ToolBinary
 # answer, else "yes" or "no".
 class CliToolBinaryStubRunner < Cybertrain::CLI::Build::Runner
   attr_reader :steps, :had_binary
-  attr_accessor :fail_build, :edit, :fresh, :interpreter, :by_ruby, :asks
+  attr_accessor :fail_build, :edit, :fresh, :interpreter, :by_ruby, :db_by_ruby, :asks
 
   def initialize
     @steps = Array.new(0) { "" }
@@ -61,10 +61,14 @@ class CliToolBinaryStubRunner < Cybertrain::CLI::Build::Runner
     @fresh = ""
     @interpreter = ""
     @by_ruby = ""
+    @db_by_ruby = ""
     @asks = false
   end
 
   def gen_by_ruby(root) = @by_ruby
+
+  # "" for the compiled db.
+  def db_by_ruby(root) = @db_by_ruby
 
   # "" for the compiled gen; else the command that runs it interpreted.
   def gen_interpreter(root)
@@ -518,7 +522,7 @@ test "a stale gen runs with the interpreter when there is one, and is not built"
   runner.interpreter = "'/opt/fluxpinel' -I'/fw' bin/gen.rb"
   assert Cybertrain::CLI::Build.run_tool(APP, "gen", "--embed-views", runner)
   assert_equal ["fresh? gen", "./build/bin/gen --embed-views"], runner.steps
-  assert_equal "x bin/gen.rb --embed-views", Cybertrain::CLI::Build.interpreted_gen("x bin/gen.rb", "--embed-views")
+  assert_equal "x bin/gen.rb --embed-views", Cybertrain::CLI::Build.interpreted("x bin/gen.rb", "--embed-views")
   assert_equal "'/opt/fluxpinel' -I'/a b' -I'/c' bin/gen.rb",
                Cybertrain::CLI::Build.interpreter_command("/opt/fluxpinel", ["/a b", "/c"])
   ENV["CYBERTRAIN_GEN"] = "compiled"
@@ -550,6 +554,45 @@ test "without a fluxpinel the ruby on PATH runs a stale gen" do
   assert by_ruby.end_with?(" bin/gen.rb"), by_ruby
   assert_includes by_ruby, "/fw"
   assert_equal "", too_old
+end
+
+# D144: db runs by CRuby alone (it needs the FFI), and not a fresh binary's.
+test "a stale db runs by CRuby when there is one, and is not built" do
+  by_ruby = "ruby -E UTF-8 -I'/fw' -r cybertrain/preview bin/db.rb"
+  assert_equal by_ruby, Cybertrain::CLI::CrubyTest.db_command(["/fw"])
+  runner = CliToolBinaryStubRunner.new
+  runner.fresh = "no"
+  runner.interpreter = "ruby bin/gen.rb"
+  runner.db_by_ruby = by_ruby
+  assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["rollback", "2"], runner)
+  assert_equal ["fresh? gen", "ruby bin/gen.rb", "fresh? db", "#{by_ruby} rollback 2",
+                "fresh? gen", "ruby bin/gen.rb"], runner.steps
+  runner = CliToolBinaryStubRunner.new
+  runner.fresh = "yes"
+  runner.db_by_ruby = by_ruby
+  assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["status"], runner)
+  assert_equal ["fresh? gen", "./build/bin/gen", "fresh? db", "./build/bin/db status"], runner.steps
+end
+
+test "db is compiled without a ruby that loads fiddle, for a framework without the preview and on request" do
+  path = ENV["PATH"].to_s
+  tools = "#{ROOT}/db_tools"
+  write("#{tools}/spin", "#!/bin/sh\necho -I #{ROOT}/with_preview\n")
+  write("#{tools}/ruby", "#!/bin/sh\nexit 0\n")
+  File.chmod(0o755, "#{tools}/spin")
+  File.chmod(0o755, "#{tools}/ruby")
+  ENV["PATH"] = "#{tools}:/usr/bin:/bin"
+  without_preview = Cybertrain::CLI::Build.db_by_ruby(APP)
+  write("#{ROOT}/with_preview/cybertrain/preview.rb", "# the preview\n")
+  by_ruby = Cybertrain::CLI::Build.db_by_ruby(APP)
+  ENV["CYBERTRAIN_GEN"] = "compiled"
+  compiled = Cybertrain::CLI::Build.db_by_ruby(APP)
+  ENV["CYBERTRAIN_GEN"] = ""
+  write("#{tools}/ruby", "#!/bin/sh\nexit 4\n")
+  without_fiddle = Cybertrain::CLI::Build.db_by_ruby(APP)
+  ENV["PATH"] = path
+  assert by_ruby.end_with?("/with_preview' -r cybertrain/preview bin/db.rb"), by_ruby
+  assert_equal ["", "", ""], [without_preview, compiled, without_fiddle]
 end
 
 # D272: a compiled gen has no source of a block to read, so CRuby runs gen

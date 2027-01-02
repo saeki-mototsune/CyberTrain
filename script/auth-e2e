@@ -41,7 +41,7 @@ if [ ! -f "$package/script/application-e2e" ]; then
 fi
 echo "auth-e2e: the package in $package, the framework in $ROOT"
 # The package's script runs build/bin/gen --check, and a gen that runs by CRuby
-# leaves no binary (docs/design.md D144). So this leg also compiles the gen of
-# an application with authentication.
+# leaves no binary (docs/design.md D144). So this leg also compiles the gen and
+# the db of an application with authentication.
 export CYBERTRAIN_GEN=compiled
 CYBERTRAIN_ROOT=$ROOT exec "$package/script/application-e2e" "$@"

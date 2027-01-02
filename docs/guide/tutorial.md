@@ -338,7 +338,8 @@ gen (`build/bin/gen`, compiled from `bin/gen.rb`) reads `db/schema.rb` and
 (`SPIN_DEBUG=1 spin build gen`, in spin's debug mode) only when a file it is
 compiled from changed. When a Fluxpinel is installed (`cybertrain setup
 --fluxpinel`) or `PATH` has a `ruby` 3.2 or later, a gen that is not fresh is run by it from its sources instead
-of being compiled (`CYBERTRAIN_GEN=compiled` turns that off). The order matters: the first gen run puts the new
+of being compiled, and that `ruby` runs a `bin/db.rb` that is not fresh
+(`CYBERTRAIN_GEN=compiled` turns both off). The order matters: the first gen run puts the new
 migration into `gen/migrations.rb`, which `bin/db.rb` requires, and the second
 builds the models from the rewritten `db/schema.rb`.
 

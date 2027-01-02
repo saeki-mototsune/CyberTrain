@@ -240,21 +240,17 @@ if [ "$blog" = true ]; then
   url=$(printf '%s\n' "$CYBERTRAIN_TEST_MYSQL_URL" | sed 's|^\(mysql://[^/]*/\)[^?]*|\1cybertrain_blog_test|')
   # `cybertrain test --compiled` compiles gen/tests.rb only. What a MySQL application
   # ships is compiled too, on a full run: the release binary (`cybertrain
-  # build`, from bin/blog.rb) and bin/db.rb (`cybertrain db status`, which
-  # builds it and reads the database without writing); neither may link
+  # build`, from bin/blog.rb) and bin/db.rb (`spin build db`: `cybertrain db`
+  # runs a stale one by CRuby, docs/design.md D144); neither may link
   # SQLite. Each of the three is a compile of the whole app, mostly
   # Spinel's analysis on one core, so the two builds run in a second copy
   # (build rewrites gen/views.rb while it runs, which the test compile
-  # reads) at the same time as the tests: `cybertrain build`, then `db
-  # status` against a database that does not exist, only for its compile
-  # (it fails to connect, which is ignored); once the tests have passed,
-  # `db status` runs there against the tests' database, its binary then
-  # current.
+  # reads) at the same time as the tests; once the tests have passed,
+  # `build/bin/db status` reads the tests' database there.
   builds="$tmp/builds"
   if [ "$#" -eq 0 ]; then
     cp -a "$app" "$builds" || exit 2
-    nodb=$(printf '%s\n' "$url" | sed 's|^\(mysql://[^/]*/\)[^?]*|\1cybertrain_no_such_database_test|')
-    (cd "$builds" && cli build > build.log 2>&1 && { DATABASE_URL="$nodb" cli db status > db-compile.log 2>&1 || true; }) &
+    (cd "$builds" && cli build > build.log 2>&1 && { SPIN_DEBUG=1 spin build db > db-compile.log 2>&1 || true; }) &
     build_pid=$!
   fi
   (cd "$app" && DATABASE_URL="$url" cli test --compiled "$@")
@@ -267,7 +263,7 @@ if [ "$blog" = true ]; then
       cat "$builds/build.log" >&2
       echo "test-mysql: the blog's release binary did not build on MySQL" >&2
       rc=1
-    elif [ "$rc" -eq 0 ] && ! (cd "$builds" && DATABASE_URL="$url" cli db status); then
+    elif [ "$rc" -eq 0 ] && ! (cd "$builds" && DATABASE_URL="$url" ./build/bin/db status); then
       cat "$builds/db-compile.log" >&2
       echo "test-mysql: the blog's bin/db.rb did not build or run on MySQL" >&2
       rc=1

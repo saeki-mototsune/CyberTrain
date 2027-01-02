@@ -1,5 +1,5 @@
 ---
-source_sha256: 98e9add180328c68cd749726878214191f20265e50ac1f962ee6ce4c4120dc9e
+source_sha256: c9264e291153ef56731bc51fc2db973ce3fb1cf16b5be598f7cfc4c2e3d2c865
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -357,8 +357,8 @@ l’un d’eux par spin (`SPIN_DEBUG=1 spin build gen`, dans le mode debug de
 spin) que si un fichier dont il est issu a changé. Quand un Fluxpinel est
 installé (`cybertrain setup --fluxpinel`) ou que le `PATH` a un `ruby` 3.2 ou
 plus récent, un gen qui n’est pas à jour n’est
-pas compilé mais exécuté par lui depuis ses sources (`CYBERTRAIN_GEN=compiled`
-le désactive). L’ordre compte&nbsp;: la
+pas compilé mais exécuté par lui depuis ses sources, et ce `ruby` exécute aussi
+un `bin/db.rb` qui n’est pas à jour (`CYBERTRAIN_GEN=compiled` désactive les deux). L’ordre compte&nbsp;: la
 première exécution de gen place
 la nouvelle migration dans `gen/migrations.rb`, que requiert `bin/db.rb`, et
 le second construit les modèles à partir du `db/schema.rb` réécrit.
