@@ -1443,6 +1443,9 @@ Migrations:
   framework. Remove it, unless it is meant to differ.
 - Run `cybertrain spin run gen` and commit `gen/try.rb`, which gen writes once the
   application calls `try(:name)`.
+- `delegate`, `class_attribute`, `mattr_accessor` and their kin work in the
+  classes and concerns under `app/`. gen writes their methods out in a copy of
+  the file under `gen/lifted/`: commit it too.
 - A text that `truncate_bytes` cuts ends with "…", three of its bytes, as in
   Rails, and an emoji of several code points stays or goes as a whole. Write
   `omission: ""` for the cut without a mark that it was; `cybertrain check`

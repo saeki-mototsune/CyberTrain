@@ -246,8 +246,7 @@ module Cybertrain
           outputs << [rel, source]
           form_files << rel
         end
-        loaded = LiftedFiles.sources(controllers, declared)
-        LiftedFiles.add_jobs(loaded, "#{root}/app/jobs")
+        loaded = LiftedFiles.sources(root, controllers, declared, concerns)
         lifted = LiftedFiles.copied_paths(loaded, concerns)
         LiftedFiles.check_requires(root, lifted, concerns)
         concern_files_of(controller_concerns, model_concerns, lifted).each do |rel, source|

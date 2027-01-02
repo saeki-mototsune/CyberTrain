@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/inflector"
 require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/class_macros"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/helper_scan"
 
@@ -213,6 +214,10 @@ module Cybertrain
           names.each { |n| ivars << n unless ivars.include?(n) }
           if SourceText.opens_block?(line)
             skip_indent = indent unless SourceText.one_line_block?(line)
+          elsif ClassMacros.in?(line)
+            ClassMacros.methods_at(view, i - 1, ControllerScan.app_path(file), source).each do |name|
+              methods << name unless hidden_def || name.end_with?("=") || methods.include?(name)
+            end
           elsif line == "private" || line == "protected"
             in_private = true
           elsif line == "public"

@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает под CRuby или скомпилированными; задачи, логи, CI."
-source_sha256: 771cbd15663f6a8619ac68f35ccd7829c0f5ff737ac5786fc404af3ba74ec01f
+source_sha256: bb8e890e82adb38e477c316227dd39dcc99f83a6ff044daee12cd09f11a99517
 ---
 # Тестирование приложения
 
@@ -149,7 +149,8 @@ ran under CRuby, not compiled: before you call this done, run `cybertrain test -
 `cybertrain test --compiled` выполняет `./build/bin/gen`, пока этот бинарник актуален. Если
 изменился файл, из которого он компилируется, то при установленном Fluxpinel
 (`cybertrain setup --fluxpinel` или `CYBERTRAIN_FLUXPINEL`) CLI запускает под
-ним `bin/gen.rb`, а бинарник остаётся как был; иначе gen сначала собирается
+ним `bin/gen.rb`, без него — под `ruby` из `PATH` (3.2 или новее), а бинарник
+остаётся как был; если нет ни того, ни другого, gen сначала собирается
 через `SPIN_DEBUG=1 spin build gen` в отладочном режиме spin, как его собирает
 любая команда CLI, запускающая `build/bin/gen` (`CYBERTRAIN_GEN=compiled`
 всегда выбирает этот путь). CRuby-превью `cybertrain server` вместо этого

@@ -1,5 +1,5 @@
 ---
-source_sha256: d365b9ca524e217d7bd3c6a9fb9571fc83d0e821c9589635d61da7018b851319
+source_sha256: b1bef773148a9f0b764ee129ac922541e0d6191222a99cbde55cc10ed17329e9
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -355,7 +355,8 @@ gen (`build/bin/gen`, compilé depuis `bin/gen.rb`) lit `db/schema.rb` et
 `db/schema.rb`. La CLI lance elle-même les deux binaires, et ne fait compiler
 l’un d’eux par spin (`SPIN_DEBUG=1 spin build gen`, dans le mode debug de
 spin) que si un fichier dont il est issu a changé. Quand un Fluxpinel est
-installé (`cybertrain setup --fluxpinel`), un gen qui n’est pas à jour n’est
+installé (`cybertrain setup --fluxpinel`) ou que le `PATH` a un `ruby` 3.2 ou
+plus récent, un gen qui n’est pas à jour n’est
 pas compilé mais exécuté par lui depuis ses sources (`CYBERTRAIN_GEN=compiled`
 le désactive). L’ordre compte&nbsp;: la
 première exécution de gen place

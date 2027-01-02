@@ -4,6 +4,7 @@ require "cybertrain/generator/concern_methods"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/callback_scan"
+require "cybertrain/generator/class_macros"
 require "cybertrain/generator/lifted_files"
 require "cybertrain/generator/model_scan"
 
@@ -164,7 +165,8 @@ module Cybertrain
           own.each_with_index do |c, n|
             next if above.include?(c.concern_name)
 
-            lines = c.included_body
+            # LiftedFiles writes the macros' methods in the class itself.
+            lines = ClassMacros.body_without(c, Array.new(0) { "" }).lines
             lines = DeclarationLines.without(where, lines.join, ModelBases::MODEL_ONLY).lines if info.abstract?
             next if lines.all? { |line| line.strip == "" }
 
@@ -222,7 +224,7 @@ module Cybertrain
         concern_infos.each do |c|
           path = ControllerScan.app_path(c.concern_file)
           copy = "gen/concerns/#{path.delete_prefix("app/")}"
-          source = c.concern_lift_text
+          source = ClassMacros.expand(path, c.concern_lift_text)
           if source.include?("require_relative") || source.include?("__dir__") || source.include?("__FILE__")
             source = LiftedFiles.rebased(path, copy, source, copied, LiftedFiles.concern_paths(concern_infos))
           end
@@ -357,6 +359,11 @@ module Cybertrain
         own.each_with_index do |c, n|
           next if c.included_body.empty?
 
+          # LiftedFiles writes the macros' methods in the class itself.
+          taken = Array.new(0) { "" }
+          lines = ClassMacros.body_without(c, taken).lines
+          next if !taken.empty? && lines.all? { |line| line.strip == "" }
+
           k = from[n]
           spliced << "# #{c.concern_name} (include #{info.includes[k]} at #{where}:#{info.include_lines[k]})\n"
           above = CallbackScan.lines_above(info, info.include_lines[k], infos, concerns)
@@ -364,7 +371,7 @@ module Cybertrain
           rescues_at = CallbackScan.rescue_count(above) + added_rescues
           skips_at = CallbackScan.skip_count(above) + added_skips
           spliced << "concern_insert_at(#{callbacks_at}, #{rescues_at}, #{skips_at})\n"
-          spliced << placed(c, dedent(c.included_body).join)
+          spliced << placed(c, dedent(lines).join)
           spliced << "concern_insert_done\n"
           own_lines = CallbackScan.body_lines(c.concern_callback_decls, info, infos, concerns)
           added_callbacks += CallbackScan.callback_count(own_lines)
