@@ -1,0 +1,4 @@
+<% stock.each do |key, value| %><%= key %>=<%= value %>;<% end %>
+<% stock.each do |pair| %><%= pair[0] %>;<% end %>
+<%= stock.map { |key, value| "#{key}#{value}" }.join(" ") %> <%= stock.select { |_, value| value > 0 }.keys %>
+<%= stock.sum { |_, value| value } %> <%= stock.any? { |key, value| value.zero? } %> <%= stock.sort_by { |_, v| v }.first.first %>

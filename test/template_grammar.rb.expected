@@ -1,0 +1,42 @@
+ok   symbols, words and percent literals
+ok   string escapes, adjacent strings and numbers
+ok   what an interpolation may hold
+ok   an instance variable in a string without braces
+ok   a line end of a string is a newline, whatever the file has
+ok   a Range of text includes what it goes over
+ok   ranges
+ok   slices
+ok   operators
+ok   regular expressions
+ok   lists and hashes in calls and literals
+ok   blocks and their parameters
+ok   lambdas
+ok   values of if, unless, case, begin and defined?
+ok   newlines and comments
+ok   what a name and a space mean
+ok   behind an operator `name [0]` is no more than an item
+ok   `name [0]` among others
+ok   `show name [0], 1` shows an item where there is a local of the name
+ok   where Ruby takes no call without parentheses there is none
+ok   a do block across tags belongs to the call before it
+ok   blocks of each, with any parameters
+ok   a helper's { } block prints its value as capture does
+ok   a lambda keeps the variables of its turn, and of the template
+ok   a local assigned on a way not taken is nil
+ok   case in tags, without a subject and with a list, a Range or a pattern
+ok   several lines in one tag
+ok   `<<` to a String
+ok   text in a Hash does not name the options of an address
+ok   the first and the last few
+ok   a surplus argument is an error, not dropped
+ok   errors of values
+ok   errors of a format, of `*` and of to_h
+ok   a character literal, and the ternary of a name that may be a local
+ok   what templates do not take is a SyntaxError
+ok   an Array and a Hash in themselves, and what joins lists
+ok   what sort, min and max compare
+ok   the methods of nil, true and false
+ok   presence, in? and the methods of safe text and of a Hash
+ok   a safe format takes nil as no argument, as in Rails
+ok   a Range of Integers and a count answer without a list of the numbers
+41 tests, 460 assertions, 0 failures

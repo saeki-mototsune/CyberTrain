@@ -53,15 +53,15 @@ module Cybertrain
       # The `when` arms of the Relation's preload_association: one query
       # per chunk of ids (Storage.attachments_by_record), each record given
       # its list.
-      def self.preload_branches(list)
+      def self.preload_branches(list, text_key)
         src = +""
         list.each do |a|
           src << "    when :#{association_name(a)}\n"
-          src << "      ids = Array.new(0) { 0 }\n"
+          src << "      ids = Array.new(0) { #{text_key ? "\"\"" : "0"} }\n"
           src << "      records.each { |r| ids << r.id }\n"
           src << "      found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, \"#{a.name}\")\n"
           src << "      records.each do |r|\n"
-          src << "        list = found[r.id]\n"
+          src << "        list = found[r.id.to_s]\n"
           src << "        r.#{association_name(a)}_preload!(list) unless list.nil?\n"
           src << "      end\n"
         end

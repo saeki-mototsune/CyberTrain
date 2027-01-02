@@ -49,6 +49,7 @@ module Cybertrain
           def judge(name)
             info = @components[name]
             return unknown(name) if info.nil?
+            return @findings.leave_unjudged if @call.kwarg_names.include?("**")
 
             given = (@call.kwarg_names - ["component"]).uniq
             many = !Gen::ComponentsEmitter.collection_keyword(info).empty?

@@ -1,0 +1,4 @@
+<% preview = (text.size > 10 ? "#{text[0...10]}…" : text) -%>
+<p title="<%= text %>"><%= preview %></p>
+<% words_shown = text.split(/\s+/).first(2); more = text.split.size - words_shown.size -%>
+<p><%= words_shown.join(" ") %><%= " and #{pluralize(more, "word")} more" if more.positive? %></p>

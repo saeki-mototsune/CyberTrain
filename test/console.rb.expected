@@ -1,5 +1,6 @@
 ok   queries, a create, _ and errors that do not end the session
 ok   update, destroy, first, last, find_by, exists?, pluck and a local
+ok   an error in a block leaves the locals as they were
 ok   sql, tables, help, a syntax error and a long value
 ok   sql escapes control bytes in a cell, so they reach neither the terminal nor the layout
 ok   a relation prints its SQL and count; delete_all
@@ -9,4 +10,4 @@ ok   the production banner, and EOF ends with status 0
 ok   an unknown model or record raises through a rescuing caller, which answers with the message
 ok   templates still refuse constants
 ok   a chain on a stored relation leaves it as it was
-11 tests, 24 assertions, 0 failures
+12 tests, 25 assertions, 0 failures

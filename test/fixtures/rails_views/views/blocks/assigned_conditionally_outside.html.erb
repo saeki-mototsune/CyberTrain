@@ -1,0 +1,4 @@
+<% css = "new" if no %><% numbers.each do |n| %><% css = "hot" if n > 2 %><% end %><p class="<%= css %>">
+<% if no %><% a = 1 %><% end %><% [5].each { |n| a = n } %><%= a %>
+<% case kind when :live %><% b = 1 %><% end %><% set = -> { b = 6 }; set.call %><%= b %>
+<% c = 1 while no %><%= content_tag :b do %><% c = 7 %>x<% end %><%= c %>

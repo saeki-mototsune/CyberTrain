@@ -279,7 +279,8 @@ module Cybertrain
     # The attachment `name` of the record (record_type, id) holds, or an
     # empty one ({Attachment#attached?} false) to attach to.
     # @param record_type [String] the record's base model name
-    # @param record_id [Integer]
+    # @param record_id [Integer, String] the record's id, a String for a
+    #   table with a UUID or string key
     # @param name [String]
     # @return [Storage::Attachment]
     # @api private
@@ -290,18 +291,24 @@ module Cybertrain
       Attachment.slot(record_type, record_id, name)
     end
 
-    # Every attachment `name` of the record holds, oldest first.
+    # Whether `record_id` is the id of a record never saved.
+    # @api private
+    def self.no_record?(record_id) = record_id.to_s == "0" || record_id.to_s == ""
+
+    # Every attachment `name` of the record holds, oldest first. The id is
+    # bound as text, which both databases compare with an integer
+    # record_id column as its number and with a string one as it is.
     # @return [Array<Storage::Attachment>]
     # @api private
     def self.attachments_of(record_type, record_id, name)
       list = Array.new(0) { Attachment.none }
-      return list if record_id == 0
+      return list if no_record?(record_id)
 
       sql = "SELECT a.id AS attachment_id, b.id AS blob_id, b.#{q("key")} AS blob_key, b.filename, b.content_type, " \
             "b.byte_size, b.checksum, b.metadata, b.created_at FROM active_storage_attachments a " \
             "JOIN active_storage_blobs b ON b.id = a.blob_id " \
             "WHERE a.record_type = ? AND a.record_id = ? AND a.name = ? ORDER BY a.id"
-      rows = DB.with { |c| c.execute(sql, Cast.binds(record_type, record_id, name)) }
+      rows = DB.with { |c| c.execute(sql, Cast.binds(record_type, record_id.to_s, name)) }
       rows.each do |row|
         blob = Blob.new(Cast.int(row["blob_id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
                         Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]),
@@ -311,19 +318,25 @@ module Cybertrain
       list
     end
 
-    # The attachments `name` of every record in `ids` holds, by record id,
-    # oldest first: what `with_attached_avatar` (or `includes(:avatar_attachment)`)
+    # The attachments `name` of every record in `ids` holds, by record id
+    # as text, oldest first: what `with_attached_avatar` (or `includes(:avatar_attachment)`)
     # preloads (docs/design.md D184), one query per chunk of ids. Every id
     # is a key, an empty Array for a record with none.
     # @param record_type [String]
-    # @param ids [Array<Integer>]
+    # @param ids [Array<Integer>, Array<String>]
     # @param name [String]
-    # @return [Hash{Integer => Array<Storage::Attachment>}]
+    # @return [Hash{String => Array<Storage::Attachment>}]
     # @api private
     def self.attachments_by_record(record_type, ids, name)
-      out = { 0 => Array.new(0) { Attachment.none } }
-      out.delete(0)
-      ids.each { |id| out[id] = Array.new(0) { Attachment.none } unless out.key?(id) }
+      out = { "" => Array.new(0) { Attachment.none } }
+      out.delete("")
+      places = { "" => 0 }
+      ids.each_with_index do |id, i|
+        next if out.key?(id.to_s)
+
+        out[id.to_s] = Array.new(0) { Attachment.none }
+        places[id.to_s] = i
+      end
       step = DB.with { |c| c.variable_limit } - 2
       step = 1 if step < 1
       at = 0
@@ -336,17 +349,17 @@ module Cybertrain
               "JOIN active_storage_blobs b ON b.id = a.blob_id " \
               "WHERE a.record_type = ? AND a.name = ? AND a.record_id IN (#{marks}) ORDER BY a.id"
         binds = Cast.binds(record_type, name)
-        chunk.each { |id| binds << id }
+        chunk.each { |id| binds << id.to_s }
         rows = DB.with { |c| c.execute(sql, binds) }
         rows.each do |row|
-          record_id = Cast.int(row["record_id"])
-          list = out[record_id]
+          key = Cast.str(row["record_id"])
+          list = out[key]
           next if list.nil?
 
           blob = Blob.new(Cast.int(row["blob_id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
                           Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]),
                           Cast.str(row["metadata"]))
-          list << Attachment.loaded(record_type, record_id, name, Cast.int(row["attachment_id"]), blob)
+          list << Attachment.loaded(record_type, ids[places[key]], name, Cast.int(row["attachment_id"]), blob)
         end
       end
       out
@@ -426,7 +439,7 @@ module Cybertrain
     # attachment is purged and the new file attached (none for `= nil`); a
     # has_many's files replace the ones it had, as Rails' assignment does.
     # @param record_type [String]
-    # @param record_id [Integer]
+    # @param record_id [Integer, String]
     # @param name [String]
     # @param files [Array<UploadedFile>]
     # @return [nil]
@@ -475,21 +488,21 @@ module Cybertrain
     # @return [Storage::Attachment]
     # @api private
     def self.attach_file(record_type, record_id, name, file)
-      raise Error, "cannot attach #{name} to a record that is not saved" if record_id == 0
+      raise Error, "cannot attach #{name} to a record that is not saved" if no_record?(record_id)
 
       blob = Storage.blob_reference?(file) ? Storage.referenced_blob(file) : Blob.create_and_upload!(file)
       blob.analyze
       now = Model.now_string
       DB.with do |c|
         c.execute("INSERT INTO active_storage_attachments (name, record_type, record_id, blob_id, created_at) VALUES (?, ?, ?, ?, ?)",
-                  Cast.binds(name, record_type, record_id, blob.id, now))
+                  Cast.binds(name, record_type, record_id.to_s, blob.id, now))
         Attachment.loaded(record_type, record_id, name, c.last_insert_id, blob)
       end
     end
 
     # The destroy of a record: every attachment under `names` is purged.
     # @param record_type [String]
-    # @param record_id [Integer]
+    # @param record_id [Integer, String]
     # @param names [Array<String>]
     # @return [nil]
     # @api private

@@ -225,6 +225,16 @@ test "through a template, a partial, a component and a helper: each include of t
   end
 end
 
+test "a partial's local and the page's instance variable of one name are two lists" do
+  with = lambda do |list|
+    CheckApp.of("chat", ROOMS => ["    @message = Message.new\n", "    @message = Message.new\n    @plain = Message.all.to_a\n"],
+                        "app/views/rooms/show.html.erb" => ->(text) { "#{text}<%= render \"rooms/names\", messages: @plain %>\n" },
+                        "app/views/rooms/_names.html.erb" => "<% #{list}.each do |one| %><%= one.user.name %><% end %>\n")
+  end
+  assert_equal [], with.call("@messages").report.findings.map(&:rule)
+  assert_equal ["n-plus-one"], with.call("messages").report.findings.map(&:rule)
+end
+
 test "a list for the page an action renders by name" do
   bots = "app/controllers/admin/bots_controller.rb"
   made = "        @bots = User.bot.by_name.includes(:webhook).to_a\n        render :index"

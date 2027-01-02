@@ -1,5 +1,5 @@
 ---
-source_sha256: b082695b6caa1e3c732e27823612cb3e41f02f88d67e110924ecc579730bc0be
+source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -58,6 +58,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-helper` | ошибка | имя в шаблоне, которое не локальная переменная и не хелпер |
 | `template-helper-arguments` | ошибка | хелпер вызван с аргументами, которых он не принимает |
 | `template-unknown-method` | ошибка | метод в шаблоне, которого у значения там нет |
+| `template-hash-key` | ошибка | ключ, который читают из Hash как `"a"`, хотя он записан как `a:`, или наоборот; предупреждение, если Hash или чтение нельзя определить наверняка |
 | `route-unknown-helper` | ошибка | хелпер `_path` или `_url`, которого нет ни у одного маршрута |
 | `route-helper-arguments` | ошибка | хелпер маршрута без значения для каждого сегмента |
 | `route-unloaded-class` | ошибка | класс, который вызывает ограничение, перенаправление или `direct` в `config/routes.rb`, но не загружает ни один файл сервера |
@@ -107,6 +108,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `job-hidden-policy` | предупреждение | `retry_on`, `discard_on` или `rescue_from` выше строки, которая тоже берёт его ошибки, например `StandardError`: из подходящих строк используется последняя |
 | `job-constant-key` | предупреждение | `key:` у `limits_concurrency`, который текстом называет аргумент `perform`: это один и тот же ключ для всех задач |
 | `template-unassigned-ivar` | предупреждение | переменная экземпляра, которую шаблону ничто не передаёт |
+| `template-helper-for-ivar` | предупреждение | имя вроде `notice`, которое читает встроенный хелпер, на странице, каждое действие которой задаёт `@notice`, а ни один шаблон её не читает |
 | `template-ignored-argument` | предупреждение | параметр, который хелпер шаблона не учитывает |
 | `i18n-locale-gap` | предупреждение | текст, которого нет в части доступных локалей |
 | `i18n-argument-mismatch` | предупреждение | текст, в котором `%{name}` различаются между локалями |
@@ -135,7 +137,7 @@ render :edti, status: :unprocessable_entity
 ```
 
 ```text вывод — cybertrain check
-show.html.erb: unexpected 'do' in 'admin? do' [template-syntax]
+show.html.erb: 'admin?' without 'end' [template-syntax]
 show.html.erb: no partial "comments/from": app/views/comments/_from.html.erb does not exist [template-missing-partial]
 show.html.erb: component comment takes no keyword coment: [template-component]
 new.html.erb: partial articles/form misses article and is given post, which it does not declare [template-strict-locals]

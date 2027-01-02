@@ -4,7 +4,7 @@
 #
 # The scaffold templates take a Cybertrain::CLI::Resource (cli/scaffold.rb).
 # Generated views stay inside the template language (docs/design.md D9,
-# docs/guide/template-language.md): literals, @ivars, locals, helper calls, `if` and `each do`.
+# docs/guide/template-language.md).
 require "cybertrain/ident"
 require "cybertrain/shell"
 require "cybertrain/version"
@@ -773,23 +773,21 @@ module Cybertrain
           Only what the template language reference lists works; anything
           else is an error naming the template and line.
 
-          - Allowed: literals, `@ivars`, locals, helper calls, the methods
-            the per-type table lists, `if`/`unless`/`elsif`, `case`/`when`
-            (compared with `==`), `each`/`each_with_index`/`each_slice` with
-            declared block parameters, a fixed set of Array and Hash block
-            methods (`map`, `select`, `sum`, `group_by`, ...), and
-            `form_with ... do |f|`.
-          - Not available: `and`/`or`/`not`, ranges, regular expressions,
-            constants, `begin`/`rescue`, `def`, multiple assignment,
-            `inject`, `each_with_object`, and a space before a call's `(`.
+          - The grammar is Ruby's: literals, `@ivars`, locals, assignments,
+            operators, ranges, regular expressions, `if`, `case`, loops,
+            blocks, lambdas and modifiers.
+          - Not available: constants, `begin`/`rescue`, `return`, `def`,
+            `object.name = value`, here documents.
+          - A value answers the methods the per-type table lists, and no
+            others: a helper does the rest.
           - Compute in the controller, the model or an application helper
             (`app/helpers`: no `*rest` or `**opts`, at most three optional
             parameters, no `_path` / `_url` ending, not named like a
             framework helper; narrow arguments with `Cybertrain::Cast`),
             then render simple values.
           - `link_to ... method: :delete` does not exist: use `button_to`.
-          - Strict locals are `<%# locals: (post:) %>` on line 1, with no
-            defaults.
+          - A partial reads the locals it is given, not its caller's.
+            `<%# locals: (post:, size: 1) %>` declares them.
           - Components are rendered by name:
             `<%= render component: "card", title: "x" %>`.
           - A misspelled `@ivar` renders empty without an error; check the

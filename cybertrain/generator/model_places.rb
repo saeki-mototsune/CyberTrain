@@ -14,7 +14,7 @@ module Cybertrain
       # of a model), :abstract, :bare (a class without a superclass: a model
       # when the schema has its table) or :other.
       attr_reader :place_file, :place_line, :place_name, :place_around, :place_super, :place_kind,
-                  :place_table, :place_prefix
+                  :place_table, :place_prefix, :place_key, :place_key_line, :place_order, :place_order_line
 
       def initialize(place_file, place_line, place_name, place_around, place_super, place_module)
         @place_file = place_file
@@ -27,6 +27,10 @@ module Cybertrain
         @place_table = ""
         @place_prefix = ""
         @prefixed = false
+        @place_key = ""
+        @place_key_line = 0
+        @place_order = ""
+        @place_order_line = 0
       end
 
       def self.none = Array.new(0) { ModelPlace.new("", 0, "", "", "", false) }
@@ -57,6 +61,18 @@ module Cybertrain
         nil
       end
 
+      def assign_key(name, line)
+        @place_key = name
+        @place_key_line = line
+        nil
+      end
+
+      def assign_order(name, line)
+        @place_order = name
+        @place_order_line = line
+        nil
+      end
+
       def assign_prefix(text)
         @place_prefix = text
         @prefixed = true
@@ -83,6 +99,8 @@ module Cybertrain
       TABLE_NAME = /\A(?:self\.table_name\s*=(?![=~])|def\s+self\.table_name(?![\w?!]))/
       PREFIX = /\A(?:self\.table_name_prefix\s*=(?![=~])|def\s+self\.table_name_prefix(?!\w))/
       SUFFIX = /\A(?:self\.table_name_suffix\s*=(?![=~])|def\s+self\.table_name_suffix(?!\w))/
+      PRIMARY_KEY = /\A(?:self\.primary_key\s*=(?![=~])|def\s+self\.primary_key(?![\w?!]))/
+      ORDER_COLUMN = /\A(?:self\.implicit_order_column\s*=(?![=~])|def\s+self\.implicit_order_column(?![\w?!]))/
       LITERAL = /\A(?:"([^"#\\]*)"|'([^'\\]*)'|:([A-Za-z_]\w*)|:"([^"#\\]*)")(?:\.freeze)?\z/
 
       # The places of dir's files but its concerns, by file; a class written
@@ -190,6 +208,10 @@ module Cybertrain
           place.assign_table(text_set(view, at, place, "table_name"))
         elsif code.match?(PREFIX)
           place.assign_prefix(text_set(view, at, place, "table_name_prefix"))
+        elsif code.match?(PRIMARY_KEY)
+          place.assign_key(text_set(view, at, place, "primary_key"), at + 1)
+        elsif code.match?(ORDER_COLUMN)
+          place.assign_order(text_set(view, at, place, "implicit_order_column"), at + 1)
         elsif code.match?(SUFFIX)
           raise ArgumentError, "#{place.place_file}:#{at + 1}: gen reads no table_name_suffix; write the table in each " \
                                "model it is for: self.table_name = \"...\""
@@ -430,8 +452,56 @@ module Cybertrain
           table.assign_model_class(place.place_name)
           named << place
         end
+        named.each do |place|
+          table = definition.tables.find { |t| t.model_class == place.place_name }
+          next if table.nil?
+
+          give_key(table, place)
+          give_order(table, place, places)
+        end
         refuse_taken_names(definition, named)
         nil
+      end
+
+      # `self.primary_key =`: the key db/schema.rb gives the table, or a String
+      # column of a table that has none. The database numbers no other
+      # integer, and a new record would have no key.
+      def self.give_key(table, place)
+        return nil if place.place_key == "" || (!table.without_id? && place.place_key == table.key_name)
+
+        at = "#{place.place_file}:#{place.place_key_line}: primary_key of #{place.place_name}: "
+        column = table.column(place.place_key)
+        raise ArgumentError, "#{at}no column #{table.name}.#{place.place_key}" if column.nil?
+        unless table.without_id?
+          raise ArgumentError, "#{at}the key of #{table.name} in db/schema.rb is #{table.key_name}; make " \
+                               "#{column.name} the key there: create_table \"#{table.name}\", primary_key: \"#{column.name}\""
+        end
+        unless column.type == :string
+          raise ArgumentError, "#{at}#{table.name}.#{column.name} is not a String, and the database gives a new row " \
+                               "none; make it the key in db/schema.rb: create_table \"#{table.name}\", " \
+                               "primary_key: \"#{column.name}\""
+        end
+        table.take_key(column)
+      end
+
+      # `self.implicit_order_column =`, the class's own or that of an abstract
+      # class above, whose column a table may not have.
+      def self.give_order(table, place, places)
+        table.assign_implicit_order("")
+        found = place
+        while !found.nil? && found.place_order == "" && found.place_super != ""
+          above = class_named(places, found.place_super)
+          found = above.nil? || above.place_name == found.place_name ? nil : above
+        end
+        return nil if found.nil? || found.place_order == "" || found.place_order == table.key_name
+        if table.column(found.place_order).nil?
+          return nil unless found.place_name == place.place_name
+
+          raise ArgumentError, "#{place.place_file}:#{place.place_order_line}: implicit_order_column of " \
+                               "#{place.place_name}: no column #{table.name}.#{place.place_order}"
+        end
+
+        table.assign_implicit_order(found.place_order)
       end
 
       # A table without a class whose own name is the class of another table.

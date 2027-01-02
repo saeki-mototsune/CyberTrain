@@ -24,4 +24,5 @@ ok   quoted keys: "k": v and "k" => v, in Hashes and keyword arguments
 ok   nodes say where they are written, past the first line of a tag too
 ok   the expression inside a String's interpolation is placed in the template
 ok   a syntax error says where it is, whatever line its message names
-26 tests, 119 assertions, 0 failures
+ok   the rest of Ruby's expressions
+27 tests, 147 assertions, 0 failures

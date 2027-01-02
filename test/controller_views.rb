@@ -61,7 +61,7 @@ class PostsController < Cybertrain::Controller
 
   def other
     @post = Post.new(7, "Assigned")
-    render :show, locals: { post: Post.new(8, "Local") }
+    render "pair", locals: { post: Post.new(8, "Local") }
   end
 
   def missing
@@ -257,10 +257,8 @@ test "render layout: false" do
   assert_equal "\n<p class=\"notice\">Post &lt;saved&gt;</p>\n<h1>Bare</h1>\n<a href=\"/posts/7/edit\">Edit</a>\n", body
 end
 
-test "render locals: override view_assigns" do
-  body = dispatch(:other).response.body
-  assert_includes body, "<h1>Local</h1>"
-  assert_includes body, "<a href=\"/posts/8/edit\">Edit</a>"
+test "render locals: are beside the instance variables" do
+  assert_includes dispatch(:other).response.body, "<p>Assigned Local</p>"
 end
 
 test "a missing template propagates as Cybertrain::Template::MissingTemplate" do
@@ -284,7 +282,8 @@ test "controller_path and view_env" do
   env = c.view_env(extra)
   assert_equal "posts", env["__template_dir"]
   assert_equal 1, env["x"]
-  assert env.key?("post")
+  assert env.key?("@post")
+  refute env.key?("post")
   assert_equal 0, Cybertrain::Controller.new(build_ctx).view_assigns.size
 end
 

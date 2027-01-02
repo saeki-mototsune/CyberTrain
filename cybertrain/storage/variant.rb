@@ -435,7 +435,7 @@ module Cybertrain
           record_id = c.last_insert_id
           c.execute("INSERT INTO active_storage_attachments (name, record_type, record_id, blob_id, created_at) " \
                     "VALUES (?, ?, ?, ?, ?)",
-                    Cast.binds("image", VARIANT_RECORD_TYPE, record_id, image.id, Model.now_string))
+                    Cast.binds("image", VARIANT_RECORD_TYPE, record_id.to_s, image.id, Model.now_string))
           nil
         end
       rescue DB::UniqueViolation
@@ -463,7 +463,7 @@ module Cybertrain
         image_id = row["id"].nil? ? 0 : Cast.int(row["id"])
         DB.with do |c|
           c.execute("DELETE FROM active_storage_attachments WHERE record_type = ? AND record_id = ?",
-                    Cast.binds(VARIANT_RECORD_TYPE, record_id))
+                    Cast.binds(VARIANT_RECORD_TYPE, record_id.to_s))
           c.execute("DELETE FROM active_storage_variant_records WHERE id = ?", Cast.binds(record_id))
           if image_id > 0
             c.execute("DELETE FROM active_storage_blobs WHERE id = ?", Cast.binds(image_id))

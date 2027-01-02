@@ -1,0 +1,5 @@
+<%= numbers.map { |n| next 0 if n == 1; n * 2 } %>
+<%= numbers.map do |n| next "one" if n == 1; n end %>
+<%= numbers.select { |n| next true if n == 3; n == 1 } %>
+<%= numbers.map { |n| next if n > 2; n }.size %>
+<% doubled = numbers.map do |n| %><% next 9 if n == 1 %><% n * 2 %><% end %><%= doubled %>

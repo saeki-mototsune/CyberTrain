@@ -60,6 +60,15 @@ on:
       - "cybertrain/route_pattern.rb"
       - "cybertrain/cron.rb"
       - "cybertrain/time_zone.rb"
+      - "cybertrain/template/ast.rb"
+      - "cybertrain/template/control_flow.rb"
+      - "cybertrain/template/expr_lexer.rb"
+      - "cybertrain/template/expr_literals.rb"
+      - "cybertrain/template/expr_parser.rb"
+      - "cybertrain/template/lexer.rb"
+      - "cybertrain/template/local_names.rb"
+      - "cybertrain/template/parser.rb"
+      - "cybertrain/template/statements.rb"
   workflow_dispatch:
   # release.yml runs this file on the tag before it creates a release, in
   # the tag's own run: the checkout below takes the commit that run started

@@ -1,0 +1,114 @@
+# The same templates in Rails and here (docs/guide/template-language.md):
+# every case of test/fixtures/rails_views is rendered and compared, white
+# space included, with what Rails 8.1 makes of it, which
+# script/rails-view-parity wrote to the snapshots beside them.
+# test/support/rails_views.rb says how the files are laid out.
+#
+# A case that differs is listed in RAILS_VIEWS_DIFFER with the reason, and
+# what it gives here is in test/fixtures/rails_views/differ.expected, so that
+# a change which still differs is noticed too. It fails when it no longer
+# differs: take it off the list then. Run with RAILS_VIEWS_WRITE=1 to write
+# that file anew, and read its diff.
+require "cybertrain/db"
+require "cybertrain/test"
+require "cybertrain/controller"
+require_relative "support/rails_views"
+require_relative "fixtures/rails_views/values"
+
+RAILS_VIEWS_DIFFER = {
+  "blocks/capture" => "no helper `capture` yet",
+  "calls/raw_truncate" => "truncate does not escape the text it answers",
+  "content_for/asking_for_an_empty_one" => "content_for? is true for an empty text",
+  "content_for/flush" => "content_for ignores `flush: true` and appends",
+  "content_for/provide" => "no helper `provide` yet",
+  "content_for/reading" => "content_for with a name alone does not answer the content yet",
+  "control/trailing_rescue_of_an_unknown_method" =>
+    "on purpose: `rescue` does not hide a method that templates do not have",
+  "hash_keys/group_by" => "no method `odd?` yet",
+  "layout/content_for_with_a_fallback" => "content_for with a name alone does not answer the content yet",
+  "local_assigns/keys_in_a_collection" => "a collection's partial gets no `_iteration`",
+  "options/booleans_and_nils" => "a boolean attribute is written without a value",
+  "options/content_tag_with_a_hash" => "content_tag takes options as keywords only",
+  "options/data_with_lists" => "a Hash under `data:` is refused, not written as JSON",
+  "options/options_as_a_hash" => "truncate ignores options given as a Hash in braces",
+  "output/safe_join_of_nested_lists" => "safe_join does not flatten",
+  "partials/collection_iteration" => "a collection's partial gets no `_iteration`",
+  "partials/object" => "no `object:` of render yet",
+  "partials/partial_and_a_layout" => "render ignores `layout:` of a partial",
+  "partials/with_a_block" => "no `render layout:` with a block yet"
+}.freeze
+
+RAILS_VIEWS_SOURCES = RailsViews.sources
+RAILS_VIEWS_CASES = RailsViews.cases(RAILS_VIEWS_SOURCES)
+
+# eager: false: a template that does not parse fails its own case only.
+Cybertrain::Views.configure_embedded(RAILS_VIEWS_SOURCES, eager: false)
+
+def rails_views_render(name)
+  subject = RailsViews.subject(name)
+  env = Cybertrain::Rendering.page_env(RailsViewValues.assigns, RailsViewValues.locals, Cybertrain::Flash.new,
+                                       Cybertrain::Params.of_hash({ "q" => "" }), subject)
+  helpers = Cybertrain::Template::Helpers.new(nil)
+  layout = RailsViews.layout(name, RAILS_VIEWS_SOURCES)
+  engine = Cybertrain::Views.configured_engine
+  return engine.render(name, env, helpers).to_s if layout.empty?
+
+  engine.render_with_layout(name, layout, env, helpers).to_s
+end
+
+# The page as a snapshot has it, or the error.
+def rails_views_page(name)
+  page = ""
+  begin
+    page = RailsViews.visible(rails_views_render(name))
+  rescue StandardError => e
+    page = "#{e.class.name}: #{e.message}\n"
+  end
+  page
+end
+
+if ENV["RAILS_VIEWS_WRITE"] == "1"
+  File.write(RailsViews::DIFFER,
+             RAILS_VIEWS_DIFFER.keys.map { |name| RailsViews.heading(name) + rails_views_page(name) }.join)
+end
+# What the listed cases give, by "subject/case".
+RAILS_VIEWS_OURS = RailsViews.pages(RailsViews::DIFFER)
+
+# What is wrong with a case, "" for nothing.
+def rails_views_fault(name, rails)
+  return "#{name}: no snapshot: run script/rails-view-parity\n" if rails.empty?
+
+  ours = rails_views_page(name)
+  listed = RAILS_VIEWS_DIFFER.key?(name)
+  if listed
+    return "#{name}: no longer differs: take it off RAILS_VIEWS_DIFFER\n" if ours == rails
+
+    known = RAILS_VIEWS_OURS[name].to_s
+    return "" if ours == known
+
+    return "#{name}: still differs, in another way:\n--- Rails\n#{rails}--- before\n#{known}--- CyberTrain\n#{ours}"
+  end
+  return "" if ours == rails
+
+  "#{name}:\n--- Rails\n#{rails}--- CyberTrain\n#{ours}"
+end
+
+RAILS_VIEWS_CASES.map { |name| RailsViews.subject(name) }.uniq.each do |subject|
+  test "#{subject} renders as in Rails" do
+    snapshot = RailsViews.pages(RailsViews.snapshot_path(subject))
+    names = RAILS_VIEWS_CASES.select { |name| RailsViews.subject(name) == subject }
+    # One assertion for a subject, so that a new case leaves this test's own
+    # snapshot as it is.
+    faults = names.map { |name| rails_views_fault(name, snapshot[name].to_s) }.reject { |fault| fault.empty? }
+    puts faults.join unless faults.empty?
+    assert_equal 0, faults.size
+    assert_equal names, snapshot.keys
+  end
+end
+
+test "every case listed as different is there, with what it gives" do
+  assert_equal "", RAILS_VIEWS_DIFFER.keys.reject { |name| RAILS_VIEWS_CASES.include?(name) }.join(", ")
+  assert_equal RAILS_VIEWS_DIFFER.keys, RAILS_VIEWS_OURS.keys
+end
+
+Cybertrain::Test.run!

@@ -1,5 +1,5 @@
 ---
-source_sha256: b082695b6caa1e3c732e27823612cb3e41f02f88d67e110924ecc579730bc0be
+source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -58,6 +58,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `template-unknown-helper` | erreur | un nom dans un template qui n’est ni une variable locale ni un helper |
 | `template-helper-arguments` | erreur | un helper appelé avec des arguments qu’il n’accepte pas |
 | `template-unknown-method` | erreur | une méthode, dans un template, que sa valeur n’y a pas |
+| `template-hash-key` | erreur | une clé lue par `"a"` dans un Hash où elle est écrite `a:`, ou l’inverse&nbsp;; un avertissement quand le Hash ou la lecture n’est pas certain |
 | `route-unknown-helper` | erreur | un helper `_path` ou `_url` qu’aucune route ne fournit |
 | `route-helper-arguments` | erreur | un helper de route sans une valeur pour chaque segment |
 | `route-unloaded-class` | erreur | une classe qu’une contrainte, une redirection ou un `direct` de `config/routes.rb` appelle et qu’aucun fichier du serveur ne charge |
@@ -107,6 +108,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `job-hidden-policy` | avertissement | un `retry_on`, `discard_on` ou `rescue_from` placé au-dessus d’un autre qui prend aussi ses erreurs, comme `StandardError` : parmi les lignes qui correspondent, la dernière est utilisée |
 | `job-constant-key` | avertissement | un `key:` de `limits_concurrency` qui est le nom d’un argument de `perform` sous forme de texte : c’est la même clé pour tous les jobs |
 | `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
+| `template-helper-for-ivar` | avertissement | un nom comme `notice`, qui lit un helper intégré, sur une page dont chaque action définit `@notice`, qu’aucun template ne lit |
 | `template-ignored-argument` | avertissement | une option que le helper d’un template ignore |
 | `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |
 | `i18n-argument-mismatch` | avertissement | un texte dont les `%{name}` diffèrent entre les locales |
@@ -135,7 +137,7 @@ render :edti, status: :unprocessable_entity
 ```
 
 ```text sortie — cybertrain check
-show.html.erb: unexpected 'do' in 'admin? do' [template-syntax]
+show.html.erb: 'admin?' without 'end' [template-syntax]
 show.html.erb: no partial "comments/from": app/views/comments/_from.html.erb does not exist [template-missing-partial]
 show.html.erb: component comment takes no keyword coment: [template-component]
 new.html.erb: partial articles/form misses article and is given post, which it does not declare [template-strict-locals]

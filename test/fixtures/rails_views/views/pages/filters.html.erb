@@ -1,0 +1,4 @@
+<% filters = { all: "All", mine: "Mine", "since-2020": "New" }; current = :mine -%>
+<% filters.each do |key, label| -%>
+<a class="<%= class_names("filter", "filter--current" => key == current) %>" href="/?by=<%= key %>"><%= label %></a>
+<% end -%>

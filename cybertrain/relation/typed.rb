@@ -119,7 +119,7 @@ module Cybertrain
       missing = missing_columns(record_column_names)
       i = 0
       while i < rows.size
-        id = Cybertrain::Cast.int(rows[i]["id"])
+        id = cell_key__id(rows[i][key_name__id])
         unless index.key?(id)
           rec = load_record(rows[i], missing)
           index[id] = rec
@@ -258,7 +258,7 @@ module Cybertrain
 
     # The records of a group's keys (Relation#group_records__calc).
     def add_records__calc(ids, out)
-      where(id: ids).to_a.each { |rec| out[rec.id] = rec }
+      where(id: ids).to_a.each { |rec| out[rec.id.to_s] = rec }
       nil
     end
 
@@ -330,7 +330,9 @@ module Cybertrain
 
     def find_by!(cond, *binds)
       rec = find_by(cond, *binds)
-      raise Cybertrain::RecordNotFound.new("Couldn't find #{record_class_name}", record_class_name, "id") if rec.nil?
+      if rec.nil?
+        raise Cybertrain::RecordNotFound.new("Couldn't find #{record_class_name}", record_class_name, key_name__id)
+      end
       rec
     end
 
@@ -583,12 +585,13 @@ module Cybertrain
       when Array then id.each { |each| given << each }
       else given << id
       end
-      ids = Array.new(0) { 0 }
+      rel = all
+      ids = Cybertrain::Cast.empty_array
       given.each do |each|
-        row = each.nil? ? nil : Cybertrain::Relation.row_id__find(each)
-        ids << row.to_i unless row.nil?
+        row = each.nil? ? nil : rel.asked_key__id(each)
+        ids << row unless row.nil?
       end
-      all.where(id: ids).delete_all
+      rel.where(id: ids).delete_all
     end
 
     # `Post.update(id, title: "x")`: find, assign and save. Answers the

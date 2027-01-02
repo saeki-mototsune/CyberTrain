@@ -141,8 +141,8 @@ test "in a mail's text part, a partial's text file" do
         end
       end
     RUBY
-    "app/views/news_mailer/weekly.html.erb" => "<%= @article.title %><%= article.title %><%= render \"foot\" %>\n",
-    "app/views/news_mailer/weekly.text.erb" => "<%= article.title %><%= render \"foot\" %>\n",
+    "app/views/news_mailer/weekly.html.erb" => "<%= @article.title %><%= render \"foot\" %>\n",
+    "app/views/news_mailer/weekly.text.erb" => "<%= @article.title %><%= render \"foot\" %>\n",
     "app/views/news_mailer/_foot.html.erb" => "foot\n",
     "app/views/news_mailer/_foot.text.erb" => "foot\n"
   }
@@ -371,6 +371,33 @@ test "locals that are right, or not to be read" do
                        "render partial: \"comments/form\", locals: { **given }")
 end
 
+test "locals with a default, and the rest of them" do
+  row = "app/views/comments/_row.html.erb"
+  files = { row => "<%# locals: (a:, b: 1, **options) %>\n<%= a %><%= b %><%= options[:c] %><%= local_assigns[:b] %>\n" }
+  assert_silent show("<%= render \"comments/row\", a: 1 %><%= render \"comments/row\", a: 1, b: 2, c: 3 %>", files)
+  assert_equal ["#{SHOW}:#{LAST} error template-strict-locals: partial comments/row misses a"],
+               show("<%= render \"comments/row\", b: 1 %>", files).findings
+  files = { row => "<%# locals: (a:, b: 1) %>\n<%= a %><%= b %>\n" }
+  app = show("<%= render \"comments/row\", a: 1, c: 1 %>", files)
+  assert_equal ["#{SHOW}:#{LAST} error template-strict-locals: partial comments/row is given c, which it does not declare"],
+               app.findings
+end
+
+test "the locals in a Hash, and render's options in one" do
+  files = { "app/views/comments/_row.html.erb" => "<%# locals: (a:) %>\n<%= a %>\n" }
+  assert_silent show("<% o = { a: 1 } %><%= render \"comments/row\", o %><%= render \"comments/row\", { a: 1 } %>" \
+                     "<%= render({ partial: \"comments/row\", locals: { a: 1 } }) %><% o = { partial: \"x\" } %><%= render(o) %>", files)
+  assert_equal ["#{SHOW}:#{LAST} error template-strict-locals: partial comments/row misses a and is given b, which it does not declare"],
+               show("<%= render \"comments/row\", { b: 1 } %>", files).findings
+  assert_equal ["#{SHOW}:#{LAST} error template-strict-locals: partial comments/row misses a"],
+               show("<%= render({ partial: \"comments/row\" }) %>", files).findings
+end
+
+test "names that statements give: multiple assignment, for, loops and their jumps" do
+  assert_silent show("<% a, (b, *c) = 1, [2, 3] %><%= a %><%= b %><%= c.size %><% for x in c do %><%= x %><% end %><%= x %>" \
+                     "<% loop do %><% n = a if a %><% break if n %><% end %><% a += 1 while a < 9 %><%= (a.foo rescue b) %>")
+end
+
 # --- template-unknown-helper --------------------------------------------------------
 
 test "a name that is no local and no helper, and its edit" do
@@ -410,9 +437,9 @@ test "methods that exist and are not a helper here" do
   assert_silent CheckApp.of("blog", own.merge(LAYOUT => ["<body>", "<body><%= quota %>"])), 1
 end
 
-test "names with a meaning: locals, blocks, assigns, callers' names, instance variables" do
-  assert_silent show(<<~ERB.chomp, FORM => ->(text) { "#{text}<%= total %><%= item %><%= article.title %><%= order %><%= flash %>\n" })
-    <% total = 1 %><% if total == 2 %><% later = 1 %><% end %><%= later %><%= article.title %><%= @article.title %>
+test "names with a meaning: locals, blocks, assigns, instance variables" do
+  assert_silent show(<<~ERB.chomp, FORM => ->(text) { "#{text}<%= @article.title %><%= @order %><%= flash %>\n" })
+    <% total = 1 %><% if total == 2 %><% later = 1 %><% end %><%= later %><%= @article.title %>
     <% @article.comments.each do |item| %><%= render "comments/form", comment: item %><% end %>
     <% @article.comments.each_with_index do |one, at| %><%= one.body %><%= at %><% end %>
     <%= content_tag(:p) do %><%= total %><% end %><%= params[:id] %><%= admin? %><%= html_lang %>
@@ -438,7 +465,7 @@ test "a component nothing renders: its own names, and a warning for another" do
   dead = { "app/components/card_component.rb" => "class CardComponent < Cybertrain::Component\n  def initialize(title:)\n" \
                                                  "    @title = title\n  end\nend\n" }
   template = "app/components/card_component.html.erb"
-  assert_silent CheckApp.of("blog", dead.merge(template => "<%= title %><%= content %>\n")), 0
+  assert_silent CheckApp.of("blog", dead.merge(template => "<%= @title %><%= content %>\n")), 0
   assert_equal ["#{template}:1 warning template-unknown-helper: \"titel\" is no local here and no helper"],
                CheckApp.of("blog", dead.merge(template => "<%= titel %>\n")).findings
 end
@@ -488,6 +515,101 @@ test "a partial only a job, a model or a mailer renders has its locals alone" do
                CheckApp.of("blog", files.merge("app/views/comments/_told.html.erb" => "<%= admin? %>\n")).findings
 end
 
+# --- an instance variable, a local and a helper of one name -----------------------
+
+test "a bare name that only an instance variable has: an error, and its edit" do
+  app = show("<%= article.title %><% @size = 1 %><%= size %>")
+  told = "is no local here and no helper: the instance variable is"
+  assert_equal ["#{SHOW}:#{LAST} error template-unknown-helper: \"article\" #{told} @article",
+                "#{SHOW}:#{LAST} error template-unknown-helper: \"size\" #{told} @size"], app.findings
+  assert_equal [["@article"], ["write @article"]],
+               [app.report.findings[0].did_you_mean, app.report.findings[0].fixes.map(&:description)]
+  assert_equal [], app.repair.findings
+  assert_includes app.text(SHOW), "<%= @article.title %><% @size = 1 %><%= @size %>"
+
+  component = "app/components/comment_component.html.erb"
+  app = CheckApp.of("blog", component => ["@comment.body", "comment.body"])
+  assert_equal ["#{component}:4 error template-unknown-helper: \"comment\" #{told} @comment"], app.findings
+  assert_equal [], app.repair.findings
+  reader = ["class CommentComponent < Cybertrain::Component\n", "class CommentComponent < Cybertrain::Component\n  attr_reader :comment\n"]
+  assert_silent CheckApp.of("blog", component => ["@comment.body", "comment.body"],
+                                    "app/components/comment_component.rb" => reader)
+end
+
+test "a bare name that the instance variable of some pages alone has: no edit" do
+  both = { LAYOUT => ["<body>", "<body><% if admin? %><%= article.title %><% end %>"] }
+  found = one(CheckApp.of("blog", both))
+  assert_equal [["write @article"], []], [found.fixes.map(&:description), found.fixes.flat_map(&:edits)]
+end
+
+test "a misspelled instance variable without its mark: the edit writes the mark" do
+  app = show("<%= artcle.title %>")
+  assert_equal ["@article"], one(app).did_you_mean.first(1)
+  assert_equal [], app.repair.findings
+end
+
+test "a local of the caller's that a partial is not given: an error, and the edits that pass it" do
+  row = "app/views/comments/_row.html.erb"
+  files = { row => "<%= item.body %>\n" }
+  told = "#{row}:1 error template-unknown-helper: \"item\" is no local here and no helper: articles/show has it, " \
+         "and does not pass it"
+  loop = ->(render) { "<% @article.comments.to_a.each do |item| %><%= #{render} %><% end %>" }
+  { 'render "comments/row"' => 'render "comments/row", item: item',
+    'render "comments/row", size: 1' => 'render "comments/row", item: item, size: 1',
+    "render 'comments/row'" => "render 'comments/row', item: item",
+    'render partial: "comments/row"' => 'render partial: "comments/row", locals: { item: item }',
+    'render partial: "comments/row", locals: { size: 1 }' => 'render partial: "comments/row", locals: { item: item, size: 1 }',
+    'render "comments/row", { size: 1 }' => 'render "comments/row", { item: item, size: 1 }' }.each do |before, after|
+    app = show(loop.call(before), files)
+    assert_equal [before, [told]], [before, app.findings]
+    assert_equal [], app.repair.findings
+    assert_includes app.text(SHOW), loop.call(after)
+  end
+  # Another render has no such local: nothing to pass there.
+  app = show("#{loop.call('render "comments/row"')}<%= render \"comments/row\" %>", files)
+  assert_equal [[told], ["pass it: item: item"], []],
+               [app.findings, one(app).fixes.map(&:description), one(app).fixes.flat_map(&:edits)]
+  app = show(loop.call('render({ partial: "comments/row" })'), files)
+  assert_equal [[told], []], [app.findings, one(app).fixes.flat_map(&:edits)]
+  # A block that is over: the caller has none there.
+  app = show('<% @article.comments.to_a.each do |item| %><% end %><%= render "comments/row" %>', files)
+  assert_equal ["#{row}:1 error template-unknown-helper: \"item\" is no local here and no helper"], app.findings
+end
+
+test "a name a template asks for first is not judged" do
+  files = { "app/views/comments/_row.html.erb" => "<% if defined?(size) %><%= size %><% end %>" \
+                                                  "<% if local_assigns[:note] %><%= note %><% end %>" \
+                                                  "<%= mark if local_assigns.key?(:mark) %>\n" }
+  assert_silent show('<%= render "comments/row" %>', files)
+end
+
+test "a framework helper's name where the instance variable of it is set: a warning" do
+  flash = "@notice = \"x\""
+  notice = '<%= notice %>'
+  told = "#{SHOW}:#{LAST} warning template-helper-for-ivar: \"notice\" is the framework's helper here, not @notice, " \
+         "which no template reads"
+  with = ->(line, tags) { action(line, SHOW => ->(text) { "#{text}#{tags}\n" }) }
+  assert_equal [told], with.call(flash, notice).findings
+  assert_equal 1, with.call("@tag = \"x\"", "<%= tag %>").findings.size
+  assert_silent with.call(flash, "#{notice}<%= @notice %>")
+  assert_silent with.call("@tag = \"x\"", "<%= tag.p(@tag) %><%= tag.p \"a\" %>")
+  assert_silent show(notice)
+  # An action that renders the page too leaves the name to the helper.
+  controller = "app/controllers/articles_controller.rb"
+  tags = { SHOW => ->(text) { "#{text}#{notice}\n" } }
+  assert_silent CheckApp.of("blog", tags.merge(controller => ["  def index\n", "  def index\n    #{flash}\n"]))
+  both = ->(text) { text.sub("  def show\n", "  def show\n    #{flash}\n").sub("  def index\n", "  def index\n    return render :show if params[:one]\n\n") }
+  assert_silent CheckApp.of("blog", tags.merge(controller => both))
+end
+
+test "an instance variable a template assigns is there for the layout" do
+  CheckApp.leave_out "answered-twice"
+  app = show('<% @page_title = "x" %>', LAYOUT => ["<body>", "<body><%= @page_title %>"])
+  assert_silent app
+ensure
+  CheckApp.leave_out "template-unassigned-ivar", "answered-twice"
+end
+
 test "a component's template: its instance variables, methods, and content" do
   card = {
     "app/components/card_component.rb" => <<~RUBY,
@@ -503,7 +625,7 @@ test "a component's template: its instance variables, methods, and content" do
       end
     RUBY
     "app/helpers/shouting.rb" => "module Shouting\n  def shout(text) = text.to_s\nend\n",
-    "app/components/card_component.html.erb" => "<%= title %><%= content %><%= big? %><%= sized(1, unit: 2) %><%= shout(1) %>" \
+    "app/components/card_component.html.erb" => "<%= @title %><%= content %><%= big? %><%= sized(1, unit: 2) %><%= shout(1) %>" \
                                                 "<%= admin? %><%= comment_author(1) %>\n"
   }
   page = '<%= render component: "card", title: "x" do %><%= @article.title %><%= big? %><% end %>'

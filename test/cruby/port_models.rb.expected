@@ -11,4 +11,5 @@ ok   a transaction is told to be immediate only where Rails begins it so
 ok   the tables come from structure.sql or the migrations when there is no schema.rb
 ok   every rule about models and the database has a line in the applications above
 ok   a join table goes by the model that declares it, and by the class of class_name:
-13 tests, 40 assertions, 0 failures
+ok   self.primary_key is reported when it is not the key gen would read
+14 tests, 41 assertions, 0 failures

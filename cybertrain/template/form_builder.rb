@@ -63,6 +63,7 @@ module Cybertrain
       when false then "false"
       when Symbol then "#{v}"
       when Time then "#{v}"
+      when Array, Hash then ValueText.inspected(v)
       else "#{v.to_s}"
       end
     end
@@ -137,7 +138,7 @@ module Cybertrain
         value.each_key do |sub|
           sub_value = value[sub]
           unless sub_value.nil?
-            sub_name = "#{name}-#{sub.tr("_", "-")}"
+            sub_name = "#{name}-#{Key.string_of(sub).tr("_", "-")}"
             unless Html.attribute_name?(sub_name)
               msg = "invalid attribute name '#{sub_name}'"
               raise ArgumentError, msg
@@ -458,7 +459,7 @@ module Cybertrain
       @model_key = model.nil? ? "" : Inflector.underscore(model.model_name)
       @scope = scope.empty? ? FormBuilder.param_key(model, @model_key) : scope
       @id_scope = FormBuilder.scope_id(@scope)
-      @nested_record_id = 0
+      @nested_record_id = ""
     end
 
     def call_method(name_sym, args, kwargs)
@@ -491,7 +492,7 @@ module Cybertrain
       when :time_select then date_time_select("time_select", false, true, args, kwargs)
       when :fields_for then raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)"
       when :submit then submit(args, kwargs)
-      else raise ArgumentError, "undefined method '#{name_sym}' for FormBuilder"
+      else raise Cybertrain::Template::UnknownCall, "undefined method '#{name_sym}' for FormBuilder"
       end
     end
 
@@ -550,13 +551,13 @@ module Cybertrain
       records.each do |rec|
         i += 1
         builder = FormBuilder.new(rec, kind == 2 ? "#{base}[#{i}]" : base)
-        builder.nested_record_id!(rec.persisted? ? rec.id : 0)
+        builder.nested_record_id!(rec.id.to_s) if rec.persisted?
         out << builder
       end
       out
     end
 
-    # The id a nested record's hidden field carries (0: none).
+    # The id a nested record's hidden field carries, as text ("": none).
     def nested_record_id!(id)
       @nested_record_id = id
       nil
@@ -565,10 +566,10 @@ module Cybertrain
     # `<input type="hidden" name="post[comments_attributes][0][id]" ...>`
     # after a saved nested record's fields; "" otherwise.
     def nested_id_html
-      return "" if @nested_record_id == 0
+      return "" if @nested_record_id == ""
 
       "<input type=\"hidden\" name=\"#{Html.escape(field_name("id"))}\" id=\"#{Html.escape(field_id("id"))}\" " \
-        "value=\"#{@nested_record_id}\" autocomplete=\"off\">"
+        "value=\"#{Html.escape(@nested_record_id)}\" autocomplete=\"off\">"
     end
 
     # Rails' month names, January first (date_select without

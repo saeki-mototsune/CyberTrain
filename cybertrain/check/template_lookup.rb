@@ -61,9 +61,17 @@ module Cybertrain
         component = @sites.component_of(key)
         return true if @sites.uses(key).given.include?(name) || context&.names&.include?(name) ||
                        @sites.template(key).strict_locals.to_a.include?(name)
-        return name == "content" || component.ivars.include?(name) if component
+        return name == "content" if component
 
         context&.names_read ? false : nil
+      end
+
+      # Whether the template may have an instance variable of the name (given
+      # without the `@`).
+      def variable?(key, name)
+        known = @sites.uses(key).given.include?("@#{name}") || @sites.context(key)&.names&.include?("@#{name}") ||
+                @sites.component_of(key)&.ivars&.include?(name)
+        known == true
       end
 
       # What the name of a TemplateUses::Use may mean where the template is
@@ -106,7 +114,7 @@ module Cybertrain
         # A block given to a component, or a partial it renders: whose
         # method the name is depends on where it runs.
         return @components.any? { |other| method_of?(other, use.name) } ? nil : UNDEFINED if info.nil?
-        return [:any] if use.argument_count.zero? && info.view_methods.include?(use.name)
+        return [:any] if use.argument_count&.zero? && info.view_methods.include?(use.name)
 
         found = info.arg_methods.find { |method| method.name == use.name }
         return [found] if found

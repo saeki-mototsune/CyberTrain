@@ -115,7 +115,7 @@ module Cybertrain
 
       def without_index(table, name)
         result = Cybertrain::Schema::Table.new(table.name)
-        result.mark_without_id if table.without_id?
+        result.copy_key(table)
         table.columns.each { |c| result.add_column(c) }
         table.indexes.each { |idx| result.add_index(idx) unless idx.name == name }
         table.foreign_keys.each { |fk| result.add_foreign_key(fk) }
@@ -137,7 +137,8 @@ module Cybertrain
       # The table under `name`, its column `from` called `to`.
       def copy(table, name, from, to)
         result = Cybertrain::Schema::Table.new(name)
-        result.mark_without_id if table.without_id?
+        result.copy_key(table)
+        result.assign_key(to, table.key_type, table.key_limit) if !table.without_id? && from == table.key_name
         table.columns.each do |c|
           called = c.name == from ? to : c.name
           result.add_column(Cybertrain::Schema::Column.new(called, c.type, c.null, c.default, c.limit, c.precision,
@@ -152,6 +153,7 @@ module Cybertrain
         table.foreign_keys.each do |fk|
           column = fk.column == from ? to : fk.column
           key = Cybertrain::Schema::ForeignKey.new(name, column, fk.to_table, fk.on_delete)
+          key.assign_to_key(fk.to_key)
           # MySQL renames the keys it named itself along with the table.
           own = "#{table.name}_ibfk_"
           kept = fk.key_name

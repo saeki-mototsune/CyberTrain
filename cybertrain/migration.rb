@@ -124,6 +124,19 @@ module Cybertrain
         Cybertrain::Schema::Column.new(@name, @type, @null, @default, @limit, @precision, @scale)
       end
 
+      # An :add_foreign_key's key.
+      def as_foreign_key
+        key = Cybertrain::Schema::ForeignKey.new(table_text, @name, @to_table, @on_delete)
+        key.assign_to_key(to_key)
+        key.assign_key_name(@new_name)
+        key
+      end
+
+      # The column an :add_foreign_key refers to.
+      def to_key
+        @columns.empty? ? "id" : @columns[0]
+      end
+
       # An empty list of operations. Seeded with its element type per
       # spikes/NOTES.md rule 9, so a migration whose `change`/`up`/`down`
       # never records anything still compiles.
@@ -226,15 +239,16 @@ module Cybertrain
         new(:remove_index, table, name, :string, true, nil, 0, "", columns, false, "")
       end
 
-      def self.for_add_reference(table, name, null, on_delete = :no_action)
-        op = new(:add_reference, table, name, :integer, null, nil, 0, "", [], false, "")
+      def self.for_add_reference(table, column, on_delete = :no_action)
+        op = new(:add_reference, table, column.name, column.type, column.null, nil, column.limit, "", [], false, "")
         op.assign_on_delete(on_delete)
         op
       end
 
-      # `key_name`: the constraint's, "" for the one MySQL gives it.
-      def self.for_add_foreign_key(from_table, to_table, column, on_delete = :no_action, key_name = "")
-        op = new(:add_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, key_name)
+      # `to_key`: the column of `to_table` it refers to. `key_name`: the
+      # constraint's, "" for the one MySQL gives it.
+      def self.for_add_foreign_key(from_table, to_table, column, on_delete = :no_action, to_key = "id", key_name = "")
+        op = new(:add_foreign_key, from_table, column, :string, true, nil, 0, to_table, [to_key], false, key_name)
         op.assign_on_delete(on_delete)
         op
       end
@@ -457,11 +471,15 @@ module Cybertrain
       # Creates a table with an `id` primary key and the columns the block
       # declares. Reversible.
       # @param name [String, Symbol] the plural (`"articles"`)
+      # @param id [Symbol] the type of the key: `:integer`, `:uuid` or `:string`
+      # @param primary_key [String, Symbol] the name of the key
+      # @param limit [Integer] the length of a `:string` key
       # @yieldparam t [Schema::TableDef]
       # @return [void]
       # @api public
-      def create_table(name)
+      def create_table(name, id: :integer, primary_key: "id", limit: 0)
         table = Cybertrain::Schema::Table.new(name)
+        table.assign_key(primary_key, id, limit)
         yield Cybertrain::Schema::TableDef.new(table)
         @operations__migration << Operation.for_create_table(table)
         table
@@ -561,7 +579,7 @@ module Cybertrain
         nil
       end
 
-      # Adds `<name>_id` (an integer, NOT NULL by default), an index on it
+      # Adds `<name>_id` (NOT NULL by default), an index on it
       # and, unless `foreign_key: false`, a foreign key to the plural table.
       # Not reversible. A table that has rows takes no NOT NULL column without
       # a default, so pass `null: true` for one; in a new table use
@@ -575,22 +593,28 @@ module Cybertrain
       # @param polymorphic [Boolean] `<name>_type` and `<name>_id` with the
       #   index `index_<table>_on_<name>` on both and no foreign key, as
       #   {Schema::TableDef#references} (pass `null: true` here too)
+      # @param type [Symbol] the type of the key it refers to, as
+      #   {Schema::TableDef#references}
+      # @param limit [Integer] of a `:string` one
       # @return [nil]
       # @api public
-      def add_reference(table, name, null: false, foreign_key: true, on_delete: :no_action, polymorphic: false)
+      def add_reference(table, name, null: false, foreign_key: true, on_delete: :no_action, polymorphic: false,
+                        type: :integer, limit: 0)
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
         Cybertrain::Schema::ForeignKey.check_nullify(on_delete, null)
         column_name = "#{name}_id"
+        column = Cybertrain::Schema::Column.reference(column_name, type, null, limit)
         if polymorphic
           Cybertrain::Schema::ForeignKey.check_polymorphic_on_delete(on_delete)
           type_name = "#{name}_type"
           index_name = Cybertrain::Schema::Index.polymorphic_name(table.to_s, name.to_s)
           @operations__migration << Operation.for_add_column(table.to_s, type_name, :string, null, nil, 0)
-          @operations__migration << Operation.for_add_column(table.to_s, column_name, :integer, null, nil, 0)
+          @operations__migration << Operation.for_add_column(table.to_s, column_name, column.type, null, nil,
+                                                                  column.limit)
           @operations__migration << Operation.for_add_index(table.to_s, [type_name, column_name], false, index_name)
           return nil
         end
-        @operations__migration << Operation.for_add_reference(table.to_s, column_name, null, on_delete)
+        @operations__migration << Operation.for_add_reference(table.to_s, column, on_delete)
         if foreign_key
           to_table = Cybertrain::Inflector.pluralize(name.to_s)
           @operations__migration << Operation.for_add_foreign_key(table.to_s, to_table, column_name, on_delete)
@@ -859,12 +883,12 @@ module Cybertrain
         nil
       end
 
-      def add_foreign_key(from_table, to_table, column: "", on_delete: :no_action, name: "")
+      def add_foreign_key(from_table, to_table, column: "", on_delete: :no_action, primary_key: "id", name: "")
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
         col = column
         col = Cybertrain::Schema::ForeignKey.default_column(to_table) if col == ""
         @operations__migration << Operation.for_add_foreign_key(from_table.to_s, to_table.to_s, col.to_s, on_delete,
-                                                                name.to_s)
+                                                                     primary_key.to_s, name.to_s)
         nil
       end
 

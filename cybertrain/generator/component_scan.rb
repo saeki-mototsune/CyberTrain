@@ -10,6 +10,7 @@ module Cybertrain
   module Gen
     # What the lexical scan found in one app/components file.
     class ComponentInfo
+      # view_methods: the public defs without parameters, and the readers.
       attr_reader :file, :class_name, :superclass_name, :ivars, :view_methods, :keywords_required,
         :keywords_optional, :template
       # The public defs that take parameters, as HelperDefs: a template
@@ -40,8 +41,9 @@ module Cybertrain
 
     # Reads app/components/**/*.rb as text (design D4): the `class X <
     # Cybertrain::Component` (or `< ApplicationComponent`) line, the `@x =`
-    # assignments (ControllerScan's: the template's locals), the
-    # parameterless public `def`s (ModelScan's: callable by name), the
+    # assignments (ControllerScan's: the template reads them as `@x`), the
+    # parameterless public `def`s (ModelScan's: callable by name) and the
+    # `attr_reader`s, private ones too, as the template is the component's own, the
     # public `def`s with parameters (HelperScan's reading: callable with
     # arguments, as helpers are; one that takes a block, `*rest` or `...`
     # is refused) and the keyword parameters of `initialize` (the
@@ -61,6 +63,26 @@ module Cybertrain
       # would be overwritten without a word (ViewComponent raises
       # ReservedParameterError for the same name).
       RESERVED_NAME = "content"
+      # The names Template::Helpers#helper_call answers before it asks the
+      # component: a public method or a reader of one never reaches the
+      # template, which would print the framework's answer without a word.
+      # test/cruby/check_components.rb holds the list to helper_call.
+      ANSWERED_FIRST = %w[
+        link_to button_to form_with select_tag options_for_select options_from_collection_for_select
+        label_tag text_field_tag hidden_field_tag check_box_tag submit_tag render h escape raw pluralize
+        truncate number_with_delimiter number_with_precision number_to_human number_to_percentage
+        number_to_currency number_to_human_size time_ago_in_words distance_of_time_in_words content_for
+        content_for? csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce javascript_tag
+        asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags flash
+        params local_assigns request_path url_for polymorphic_path edit_polymorphic_path
+        new_polymorphic_path polymorphic_url edit_polymorphic_url new_polymorphic_url rails_blob_path
+        rails_blob_url paginate tag content_tag safe_join class_names dom_id turbo_frame_tag time_tag t
+        translate l localize current_page? sanitize strip_tags strip_links simple_format highlight excerpt
+        word_wrap mail_to cycle current_cycle reset_cycle link_to_if link_to_unless link_to_unless_current
+        fields_for
+      ].freeze
+      # `attr_reader :title, :tone`, with its visibility before it or not.
+      READERS = /\A(?:(?:private|protected|public)[ (]+)?(attr_(?:reader|accessor))\b[ (]*(.*)\z/
       # gen/components.rb writes `def self.with_collection` (a
       # ComponentCollection); an app's own would replace it, or be replaced,
       # with another return type (spikes/NOTES.md rule 34).
@@ -109,6 +131,14 @@ module Cybertrain
           j += 1
         end
         nil
+      end
+
+      # Raises for a public method that no template could call.
+      def self.reachable!(file, line_no, name)
+        return nil unless ANSWERED_FIRST.include?(name)
+
+        raise Error, "#{file}:#{line_no}: in a template '#{name}' is the framework's helper, never this method; " \
+                     "give it another name (a template can read @#{name} as it is), or make it private"
       end
 
       # The index after the `end` that closes the class whose body starts at
@@ -212,6 +242,22 @@ module Cybertrain
             line = line.sub(ControllerScan::VISIBILITY, "")
           end
           names.each { |n| ivars << n unless ivars.include?(n) }
+          readers = line.match(READERS)
+          if readers
+            start_line = i
+            text = SourceText.strip_comment(line)
+            while (text.end_with?(",") || HelperScan.open_parens(text) > 0) && i < lines.size
+              text = "#{text} #{SourceText.strip_comment(lines[i].strip)}"
+              i += 1
+            end
+            listed = text.match(READERS)
+            names = reader_names(file, start_line, readers[1].to_s, listed.nil? ? "" : listed[2].to_s)
+            names.each do |n|
+              reachable!(file, start_line, n) unless in_private || hidden_def
+              methods << n unless methods.include?(n)
+            end
+            next
+          end
           if SourceText.opens_block?(line)
             skip_indent = indent unless SourceText.one_line_block?(line)
           elsif ClassMacros.in?(line)
@@ -244,6 +290,7 @@ module Cybertrain
           elsif !in_private && !hidden_def
             name = ModelScan.view_method_name(line)
             if name != ""
+              reachable!(file, i, name)
               methods << name unless methods.include?(name)
             elsif line.start_with?("def ") && !line.start_with?("def self.")
               text = line
@@ -253,6 +300,7 @@ module Cybertrain
                 i += 1
               end
               d = arg_method(file, start_line, text, class_name)
+              reachable!(file, start_line, d.name) unless d.nil?
               arg_methods << d unless d.nil?
             end
           end
@@ -268,6 +316,22 @@ module Cybertrain
         info = ComponentInfo.new(file, class_name, superclass, ivars, methods, kw_required, kw_optional, template)
         arg_methods.each { |d| info.arg_methods << d unless methods.include?(d.name) }
         info
+      end
+
+      # "title" and "tone" of `attr_reader :title, :tone` (text: what follows
+      # the word); `content` is the block's output. The names a splat stands
+      # for are not in the text, or not as names.
+      def self.reader_names(file, line_no, word, text)
+        names = Array.new(0) { "" }
+        text.delete("()").split(",").each do |part|
+          if part.strip.start_with?("*")
+            raise Error, "#{file}:#{line_no}: gen reads the names of #{word} as they are written; " \
+                         "write each one (:title, :tone) in place of the *"
+          end
+          m = part.strip.match(/\A[:"']([a-z_]\w*)["']?\z/)
+          names << m[1].to_s unless m.nil? || m[1].to_s == RESERVED_NAME
+        end
+        names
       end
 
       # The HelperDef of a public `def` with parameters (text: its line,

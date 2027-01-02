@@ -290,7 +290,7 @@ INNER = %w[exact_scale! range_term add_where_between bind_for add_where_like plu
 # --- what a template may call --------------------------------------------------------------
 
 # What a template calls on every value.
-ANY = %w[nil? present? blank?].freeze
+ANY = %w[nil? present? blank? presence in?].freeze
 
 test "the interpreter's tables, by calling every name on a value of each kind" do
   KINDS.each do |kind|

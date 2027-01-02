@@ -1,0 +1,17 @@
+<% label =
+     if count > 5
+       "many"
+     elsif count > 2
+       "some"
+     else
+       "few"
+     end %>
+<%= label %>
+<% kind_text = case kind
+   when :draft
+     "Draft"
+   when :live
+     "Live"
+   end
+%>
+<%= kind_text %>

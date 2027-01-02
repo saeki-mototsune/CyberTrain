@@ -1,0 +1,2 @@
+<% h = { "k" => if yes then 1 else 2 end } %><%= h["k"] %> <%= [case kind when :draft then "d" end, 1].join %>
+<%= content_tag :p, (if yes then "a" else "b" end), class: (kind == :draft ? "x" : nil) %>

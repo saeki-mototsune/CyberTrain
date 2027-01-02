@@ -1,0 +1,22 @@
+=== regexps/division_or_regexp
+4 4 2 2 2
+=== regexps/extended
+true
+1 0 true
+=== regexps/in_case
+index
+show
+none
+=== regexps/matching
+true 4 true true true
+false brown quick
+2 true true
+=== regexps/replacing
+the quick br0wn fox
+the quick br0wn f0x
+quick the fox brown
+thE qUIck brOwn fOx
+the slow brown fox
+=== regexps/splitting
+[&quot;the&quot;, &quot;quick&quot;, &quot;brown&quot;, &quot;fox&quot;] [&quot;a&quot;, &quot;b&quot;, &quot;c&quot;] [&quot;a1&quot;, &quot;b2&quot;] [[&quot;k&quot;, &quot;v&quot;], [&quot;x&quot;, &quot;y&quot;]]
+b [&quot;a&quot;, &quot;b-c&quot;] quick r 2026

@@ -1,0 +1,5 @@
+<%= yes ? "a" : "b" %> <%= no ? "a" : yes ? "c" : "d" %> <%= yes ? name : nil %>
+<%= count > 2 ? :many : :few %> <%= name.empty? ? 1 : 2 %> <%= (yes ? [1] : [2])[0] %>
+<%= yes ? { a: 1 }.size : 0 %> <%= no ? "x": "y" %>
+<%= count == 1 ? "a tag"
+                : "tags" %>

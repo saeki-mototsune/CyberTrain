@@ -1,0 +1,4 @@
+<% if local_assigns[:compact] %><b><%= heading %></b><% else %><h2><%= heading %></h2><% end %>
+<%- if (badge = local_assigns[:badge]) -%>
+<i><%= badge %></i>
+<%- end -%>

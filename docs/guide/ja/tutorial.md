@@ -1,5 +1,5 @@
 ---
-source_sha256: e5df8d7c589809b11114675868167e49beed8332baf9926f138ca18e7b47a3fa
+source_sha256: c9264e291153ef56731bc51fc2db973ce3fb1cf16b5be598f7cfc4c2e3d2c865
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -439,10 +439,10 @@ end
 
 `button_to ... [@article, comment]` と `form_with(model: [@article, comment])` はどちらも同じ `[parent, child]` のルールで解決されます：新しい子はネストしたコレクション（`article_comments_path`）に、保存済みの子はネストしたメンバー（`article_comment_path`）にルーティングされます。どちらも上のネストした `resources` ブロックから `gen/routes.rb` に生成されます。フォームはコメントをローカル変数として受け取ります。[ステップ 14](advanced-tutorial.md#turbo) で、新しいコメントを渡してもう一度レンダリングできるようにするためです。
 
-> [!RULE] ビューは閉じた文法
-> ### ビューは Ruby ではなく、閉じた文法
+> [!RULE] ビューは解釈される
+> ### ビューは解釈され、メソッドには一覧がある
 >
-> Spinel には `eval` がないため、テンプレートは固定の文法に従って解釈されます。`link_to` には `method:` オプションがないので、`button_to` を使ってください。`each` が受け取るブロック引数は 1 つか 2 つです。`<%# locals: (comment:) %>` のような strict locals コメントではデフォルト値を指定できません。パーシャルは呼び出し元の環境のコピーを受け取るので、`@article` は `comments/_form` の中からも見えます。
+> Spinel には `eval` がないため、テンプレートは解釈されます：文法は Ruby のもので、値に対して呼べるメソッドは[一覧](template-language.md#per-type-method-table)で決まっています。`Time.now` のような定数は、そこに含まれません。`link_to` には `method:` オプションがないので、`button_to` を使ってください。Rails と同じく、パーシャルから見えるのはインスタンス変数と、渡されたローカル変数です。そのため `comments/_form` は `@article` を読み、`comment` は渡してもらいます。
 
 > [!EXAMPLE] コメント数と日付フィルターのある一覧
 > ### コメント数と日付フィルターのある一覧

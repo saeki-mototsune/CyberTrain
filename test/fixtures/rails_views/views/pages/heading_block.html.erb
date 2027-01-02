@@ -1,0 +1,4 @@
+<% content_for(:header) do %>
+  <h1 class="<%= ["title", ("title--long" if title.size > 10)].compact.join(" ") %>"><%= title %></h1>
+<% end unless content_for?(:header) %>
+<header><%= yield :header %></header>

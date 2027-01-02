@@ -1,0 +1,5 @@
+<% if yes and not no %>both<% end %>
+<% if no or yes %>either<% end %>
+<%= (not yes) %> <%= (no or name) %> <%= (yes and name) %>
+<% if not nothing %>nothing<% end %>
+<% found = nothing || name and count %><%= found %>

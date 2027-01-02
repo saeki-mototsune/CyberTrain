@@ -12,7 +12,8 @@ module Cybertrain
       # of it that no schema file of CyberTrain's holds.
       class DatabaseScan < Scan
         CODE = ["app/**/*.rb", "lib/**/*.rb", "config/initializers/**/*.rb", "db/migrate/**/*.rb"].freeze
-        KEY_TYPES = %w[bigint integer primary_key serial bigserial].freeze
+        NUMBERED = %w[bigint integer primary_key serial bigserial].freeze
+        KEY_TYPES = (NUMBERED + %w[uuid string]).freeze
         VIRTUAL = /CREATE\s+VIRTUAL\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:\w+\.)?["'`]?(\w+)/i
         TRIGGER = /CREATE\s+(?:TEMP(?:ORARY)?\s+)?TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?["'`]?([\w#]+)/i
 
@@ -34,6 +35,7 @@ module Cybertrain
           @findings.concat(MigrationScan.new(@source).run)
           hit("database.structure_sql", "db/structure.sql", 1) if @source.exist?("db/structure.sql")
           own_tables.each { |table| @source.guard(table.path) { table(table) } }
+          framework_keys
           sql_objects
           immediate
         end
@@ -77,12 +79,32 @@ module Cybertrain
         end
 
         def key(table)
-          return if KEY_TYPES.include?(table.key_type) && !table.options.key?("primary_key")
+          return if KEY_TYPES.include?(table.key_type)
 
-          rule = table.key_type.empty? || KEY_TYPES.include?(table.key_type) ? "database.no_id" : "database.key_type"
-          return if rule == "database.no_id" && join_tables.include?(table.name)
+          none = table.key_type.empty?
+          return if none && (join_tables.include?(table.name) || named_key?(table))
 
-          hit(rule, table.path, table.line, "create_table #{table.name.inspect}")
+          hit(none ? "database.no_id" : "database.key_type", table.path, table.line, "create_table #{table.name.inspect}")
+        end
+
+        # Whether the model of a table without a key names one.
+        def named_key?(table)
+          @index.models.any? do |entry|
+            next false unless entry.kind != :sti && @tables.call(entry) == table.name
+
+            name = ModelScan.written_key(entry)
+            !name.nil? && table.key?(name)
+          end
+        end
+
+        # Active Storage's tables and Action Text's, whose rows CyberTrain
+        # numbers.
+        def framework_keys
+          @schema.tables.each_value do |table|
+            next if !SchemaReader.framework_table?(table.name) || NUMBERED.include?(table.key_type)
+
+            hit("database.key_type", table.path, table.line, "create_table #{table.name.inspect}")
+          end
         end
 
         # The tables that a has_and_belongs_to_many reads, which need no `id`:

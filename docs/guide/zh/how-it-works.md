@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: de9867eb2e36dd0e68cc53aefb7ae131d3440d1db0fa9d43b46f1ecf69ac3c4d
+source_sha256: 35c39ad05b0c78d8568d75f50c5b55df4c3ae60a49b4f1d528fb72d8f5d41a3c
 ---
 # 工作原理
 
@@ -134,7 +134,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 ## 视图是解释执行的
 
-`app/views/**/*.html.erb` 文件看起来像 Rails 的 ERB，但在请求时被解析为 AST，然后由一个遍历树的解释器执行。Spinel 没有 `eval`，所以这是一套封闭的语法（字面量、`@ivar`/局部变量查找、对局部变量的赋值、通过按类型固定的分派表进行的调用、`if`/`unless`/`case`、`each`/`each_with_index`/`each_slice` 循环、传给一组固定的 Array 和 Hash 方法、`tag` 构建器以及辅助方法的块），而不是真正的 Ruby。完整的语法、辅助方法和缺失功能见[模板语言参考](template-language.md)。
+`app/views/**/*.html.erb` 文件和 Rails 的视图写法相同，但 Spinel 没有 `eval`，所以它们被解析为 AST，再由一个遍历树的解释器执行。它接受几乎全部的 Ruby 语法；能在值上调用的方法是每种类型一张固定的表，常量则无法使用。方法表、辅助方法和缺失功能见[模板语言参考](template-language.md)。
 
 源代码来自哪里取决于模式：
 
@@ -321,7 +321,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | `where`、`order`、`merge`、`find_or_create_by`、`find_each` 等查询方法 | 写法相同，只有[会抛出异常的写法](models.md#forms-that-raise)中的少数形式例外。串联会返回新的 relation（[串联得到新的 relation](models.md#a-chain-answers-a-new-relation)）；`page` 收窄被调用的那个 |
 | 任意列名；关联可以遮蔽 `errors` | 只允许 ASCII 标识符；与框架方法或 Ruby 关键字同名的列会以 `<column>_column` 的名字生成，名称冲突的关联则以后备名称生成（[列名](models.md#column-names)） |
 | `order("lower(title)")`、`order("posts.title")`、`order(params[:sort])` | 相同；请求数据要先经过允许列表，其他 SQL 用 `Arel.sql` 标记（[排序](models.md#ordering)）。格式错误或嵌套过深的参数返回 400（[查询字符串与请求体](requests.md#query-strings-and-bodies)） |
-| ERB 编译为方法；任意对象、任意方法 | 按固定的语法和分派表解释执行（[模板语言](template-language.md)） |
+| ERB 编译为方法；任意对象、任意方法 | 解释执行：Ruby 的语法，每种类型一张固定的方法表，没有常量（[模板语言](template-language.md)） |
 | Propshaft、importmap-rails | 相同的目录布局（`app/assets`、`app/javascript`、`vendor/javascript`、`config/importmap.rb`），由 `spin run gen` 加上摘要写入 `public/assets/`；用 `cybertrain importmap pin [--download]` 代替 `bin/importmap pin`，不内置 Turbo（[资源](assets.md)） |
 | Rails 的 i18n、rails-i18n 的词典、`I18n.t`、`t(".title")` | 相同的 API 和键，捆绑英语和日语；`config/locales/*.yml` 由 `spin run gen` 从一个 YAML 子集（没有锚点、别名或标签）编译进程序，列表通过 `I18n.translate_list` 获取（[国际化](i18n.md)） |
 | Action Cable、`turbo_stream_from`、`broadcast_append_to` | 相同的辅助方法名称，位于软件包 cybertrain-hotwire 中，基于签名的流，从应用数据库中的一张表通过 Server-Sent Events 或 WebSocket 投递；没有频道类（[实时](realtime.md)） |

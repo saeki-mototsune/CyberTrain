@@ -11,14 +11,14 @@ module Cybertrain
       # together, and unknown when one is.
       class Templates
         T = Cybertrain::Template
-        COMPARISONS = %w[== != < > <= >=].freeze
+        COMPARISONS = %w[== != < > <= >= === !~].freeze
         # The interpreter's Array methods: those that give one of the items, as
         # many of them, and a truth.
         ITEM = %w[first last find detect min max min_by max_by].freeze
         SAME = %w[to_a reverse sort uniq take drop select filter reject sort_by].freeze
         TRUTH = %w[empty? any? all? none? include?].freeze
-        ITEM_BLOCKS = %w[map collect select filter reject find detect any? all? none? count sum sort_by min_by max_by
-                         group_by].freeze
+        ITEM_BLOCKS = %w[each each_with_index reverse_each find_each map collect select filter reject find detect any?
+                         all? none? count sum sort_by min_by max_by group_by].freeze
         ERRORS = { "any?" => :bool, "empty?" => :bool, "none?" => :bool, "key?" => :bool, "include?" => :bool,
                    "has_key?" => :bool, "added?" => :bool, "of_kind?" => :bool, "count" => :integer, "size" => :integer,
                    "length" => :integer, "messages" => :hash, "to_hash" => :hash, "details" => :hash }.freeze
@@ -60,9 +60,18 @@ module Cybertrain
           when T::TrueLit, T::FalseLit, T::NotNode then plain(:bool)
           when T::HashLit then plain(:hash)
           when T::ArrayLit then Types.array(Types.join(node.items.map { |item| type_of(item, key) }))
-          when T::IVar then name(node.name, key)
+          when T::IVar then set_in_template?(node.name) ? UNKNOWN : name("@#{node.name}", key)
           when T::LVar then bare(node, key)
           when T::Ternary then Types.join([type_of(node.then_expr, key), type_of(node.else_expr, key)])
+          when T::CaseExpr then Types.join([*node.when_exprs, node.else_expr].map { |each| type_of(each, key) })
+          when T::AssignNode, T::MultiAssign, T::OutputNode, T::StatementNode then type_of(node.expr, key)
+          when T::StoreNode then node.store_op.empty? ? type_of(node.expr, key) : UNKNOWN
+          when T::RescueNode then Types.join([type_of(node.expr, key), type_of(node.rescue_expr, key)])
+          when T::TextNode then plain(:string)
+          when T::Seq then type_of(node.statements.last, key)
+          when T::DynamicSym then plain(:symbol)
+          when T::DefinedNode then Types.maybe(plain(:string))
+          when T::UnaryOp then signed(type_of(node.operand, key))
           when T::BinOp then operation(node, key)
           when T::IndexNode then index(node, key)
           when T::Call then call(node, key)
@@ -70,7 +79,7 @@ module Cybertrain
           end
         end
 
-        # The Type of a local or an instance variable, without its `@`.
+        # The Type of a local or, with its `@`, of an instance variable.
         def name(name, key)
           return UNKNOWN if @sites.unread
 
@@ -94,9 +103,36 @@ module Cybertrain
           Types.join(sites.map { |site| argument(site, about) })
         end
 
+        # The renders that lead to the template.
+        # @return [Array<RenderSites::Site>]
+        def sites_of(key)
+          @sites_of ||= {}
+          @sites_of[key] ||= if File.basename(key).start_with?("_")
+                               named[:partial].fetch(key, []) + named[:computed].select { |site| any?(site, key) }
+                             else
+                               ours(key, named[:template].fetch(called(key), []) + named[:template].fetch(nil, []))
+                             end
+        end
+
         private
 
         def plain(kind) = Types.plain(kind)
+
+        # Whether some template assigns the instance variable: what is rendered
+        # when says which value it has then.
+        def set_in_template?(name)
+          @set_in_templates ||= @sites.keys.filter_map { |key| @sites.uses(key)&.given }
+                                      .reduce(Set.new, :|).select { |given| given.start_with?("@") }.to_set
+          @set_in_templates.include?("@#{name}")
+        end
+
+        # Whether a `next` or `break` may give a block, or its call, a value.
+        def jumps?(value)
+          return value.any? { |item| jumps?(item) } if value.is_a?(Array)
+          return false unless value.is_a?(T::Node)
+
+          value.is_a?(T::JumpNode) || value.instance_variables.any? { |name| jumps?(value.instance_variable_get(name)) }
+        end
 
         # --- where a name comes from ----------------------------------------------------
 
@@ -134,9 +170,12 @@ module Cybertrain
 
           owner = @classes.owners[component.class_name]
           return UNKNOWN if owner.nil?
+          return NOTHING unless instance?(name) && component.ivars.include?(name.delete_prefix("@"))
 
-          component.ivars.include?(name) ? @inference.instance_variable("@#{name}", owner) : NOTHING
+          @inference.instance_variable(name, owner)
         end
+
+        def instance?(name) = name.start_with?("@")
 
         # A layout has what every page around which it stands has.
         def layout_name(name, key)
@@ -153,30 +192,23 @@ module Cybertrain
           return plain(:params) if name == "params"
           return plain(:hash) if name == "flash"
 
+          return NOTHING unless instance?(name)
+
           owner = @classes.owners[controller]
           return UNKNOWN if owner.nil?
-          return NOTHING if @inference.writes_of("@#{name}", owner).empty?
+          return NOTHING if @inference.writes_of(name, owner).empty?
 
-          @inference.instance_variable("@#{name}", owner)
+          @inference.instance_variable(name, owner)
         end
 
         def from_mailer(name, key)
+          return NOTHING unless instance?(name)
           return UNKNOWN if @sites.moved_mails?
 
           dir = File.dirname(key)
           info = @app.mailers.find { |found| Gen::MailerScan.view_paths(found, @app.mailers).include?(dir) }
           owner = info && @classes.owners[info.mailer_name]
-          owner ? @inference.instance_variable("@#{name}", owner) : UNKNOWN
-        end
-
-        # The renders that lead to the template.
-        def sites_of(key)
-          @sites_of ||= {}
-          @sites_of[key] ||= if File.basename(key).start_with?("_")
-                               named[:partial].fetch(key, []) + named[:computed].select { |site| any?(site, key) }
-                             else
-                               ours(key, named[:template].fetch(called(key), []) + named[:template].fetch(nil, []))
-                             end
+          owner ? @inference.instance_variable(name, owner) : UNKNOWN
         end
 
         # Of the renders of a page by its name alone, `render :new`, those of its
@@ -223,6 +255,7 @@ module Cybertrain
         def local_of(key) = File.basename(key)[/\A_?([^.]*)/, 1]
 
         def from_site(site, name, key)
+          return from_caller(site, name) if instance?(name)
           return UNKNOWN unless site.locals_read
           return local_of_site(site, site.locals[name]) if site.locals.key?(name)
 
@@ -230,6 +263,14 @@ module Cybertrain
           return integer_or_unknown(site) if own && name == "#{own}_counter"
           return item_of_site(site, key) if own && name == own
           return UNKNOWN if site.ruby? && collection?(site)
+
+          from_caller(site, name)
+        end
+
+        # What every template of a request has: its instance variables, and
+        # `flash` and `params`, whatever the caller's locals of those names.
+        def from_caller(site, name)
+          return NOTHING unless instance?(name) || RenderSites::PAGE_NAMES.include?(name)
           return name(name, site.from) unless site.ruby?
 
           site.way == :template || site.detached ? NOTHING : controllers_of(site, name)
@@ -294,6 +335,11 @@ module Cybertrain
           return component_method(node.name, component) if component&.view_methods&.include?(node.name)
           return plain(node.name.to_sym) if BUILDERS.include?(node.name)
 
+          strict = @sites.template(key).strict
+          # What a `locals:` comment does not ask for may come from either side.
+          return plain(:hash) if strict && strict.strict_rest == node.name
+          return UNKNOWN if strict&.strict_names.to_a.include?(node.name) && !strict.strict_required.include?(node.name)
+
           case @app.template_lookup.local?(key, node.name)
           when true then name(node.name, key)
           when nil then UNKNOWN
@@ -322,6 +368,7 @@ module Cybertrain
         # --- calls ----------------------------------------------------------------------------
 
         def call(node, key)
+          return UNKNOWN if node.call_block && jumps?(node.call_block)
           return bare_call(node, key) if node.recv.nil?
 
           on = type_of(node.recv, key)
@@ -332,7 +379,10 @@ module Cybertrain
           node.safe_nav ? Types.maybe(given) : given
         end
 
+        # `name [0]` may be of a local.
         def bare_call(node, key)
+          return UNKNOWN if node.index_call || node.local_reading || !node.index_more.empty?
+
           BUILDERS.include?(node.name) ? plain(node.name.to_sym) : helper(node, key)
         end
 
@@ -406,7 +456,9 @@ module Cybertrain
           return Types.array(Types.array(items)) if name == "each_slice"
           return Types.array(mapped(node, key)) if %w[map collect].include?(name)
 
-          { "join" => :string, "group_by" => :hash }.key?(name) ? plain(name == "join" ? :string : :hash) : UNKNOWN
+          return plain(:string) if name == "join"
+
+          %w[group_by index_by to_h tally].include?(name) ? plain(:hash) : UNKNOWN
         end
 
         def mapped(node, key)
@@ -429,6 +481,8 @@ module Cybertrain
         def operation(node, key)
           return plain(:bool) if COMPARISONS.include?(node.op)
 
+          return Types.maybe(plain(:integer)) if %w[=~ <=>].include?(node.op)
+
           left = type_of(node.left, key)
           right = type_of(node.right, key)
           case node.op
@@ -437,6 +491,9 @@ module Cybertrain
           else left == right && %i[integer string].include?(left.only&.kind) ? left : UNKNOWN
           end
         end
+
+        # `-x`: a String is itself under `-` and `+`.
+        def signed(type) = %i[integer float].include?(type.only&.kind) ? type : UNKNOWN
 
         # --- what the template gives values -----------------------------------------------------
 
@@ -476,16 +533,24 @@ module Cybertrain
 
           case value
           when T::AssignNode then (given.values[value.var_name] ||= []) << value.expr
-          when T::EachNode then value.vars.each_with_index { |name, at| (given.loops[name] ||= []) << [value, at] }
-          when T::BlockCallNode then block(value.params, value.call_expr, given)
-          when T::Call then block(value.call_block.params, value, given) if value.call_block
+          when T::MultiAssign, T::ForNode then given.unread.merge(TemplateUses.targets(value.target_nodes))
+          when T::EachNode
+            if value.param_list.simple?
+              value.vars.each_with_index { |name, at| (given.loops[name] ||= []) << [value, at] }
+            else
+              given.unread.merge(value.vars)
+            end
+          when T::BlockCallNode then block(value, value.call_expr, given)
+          when T::LambdaNode then given.unread.merge(value.params)
+          when T::Call then block(value.call_block, value, given) if value.call_block
           end
           value.instance_variables.each { |name| walk(value.instance_variable_get(name), given) }
         end
 
-        def block(params, call, given)
+        def block(node, call, given)
+          params = node.params
           # Several take an item apart that is an Array.
-          return given.unread.merge(params) if params.size > 1
+          return given.unread.merge(params) if params.size > 1 || !node.param_list.simple?
 
           params.each { |name| (given.blocks[name] ||= []) << call }
         end

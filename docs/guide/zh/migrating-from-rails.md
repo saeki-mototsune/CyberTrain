@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 55621132d7c436e0acd1e967dd81038c2de2b563f6d687c7e920b2fea6aa95b5
+source_sha256: b532ea63026d1ebe9e652e9ad86d01a32ca1e8fc84b35b8df0ccb042d25d08b5
 ---
 # 从 Rails 迁移
 
@@ -318,8 +318,8 @@ end
 - 模型：`ApplicationRecord`、校验、作用域、枚举、回调、属性和 concern 都保持原样；对少数不接受的形式，gen 会指出所在的行（[模型文件](models.md#the-models-file)）。其中有 `default_scope`，以及使用自定义类型的 `attribute`。模块中的模型保留其名字、表和夹具（[模块中的模型与表名](models.md#models-in-modules-and-table-names)）。关联连同其作用域和选项也保持原样，包括 `has_and_belongs_to_many`（[与 Rails 的不同](associations.md#differences-from-rails)）。自己的校验器放在 `app/validators`。针对关联或方法的规则与 Rails 一样读取它；针对没有任何东西回应的名字的规则会让 gen 停下。`where`、`order`、`merge`、查找方法和分批方法保持原来的写法，只有少数形式例外（[会抛出异常的写法](models.md#forms-that-raise)）。`pluck`、`sum`、`maximum`、`group` 和 `having` 也是如此（[聚合](models.md#aggregates)），还有 `map`、`group_by` 等列表的方法（[把记录当作列表](models.md#the-records-as-a-list)）。relation 不保存记录，所以要读两次的 `to_a` 请存入变量；`page` 会收窄它的 relation，请最后调用。`has_secure_password` 和 `generates_token_for` 保持原样（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 - 异常：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` 等保持原样（[异常](models.md#exceptions)）。对在这里不会被抛出的异常，gen 会指出所在的行。
 - 表单对象：带有 `include ActiveModel::Model` 的类在 `app/forms` 或 `app/models` 中保持原样；放在别处的请移到那里（[表单对象](models.md#form-objects)）。
-- 迁移：原样复制 `db/migrate`。没有对应写法的操作，例如 uuid 列或应用的模型，会让 `cybertrain db migrate` 停止；应该怎么写，见 [Rails 的迁移](models.md#rails-migrations)。
-- 视图：ERB 针对一组固定的方法解释执行，所以视图调用的是模型的属性和辅助方法，而不是任意 Ruby；把逻辑移到辅助方法或控制器中（[与 Rails ERB 的差异](template-language.md#differences-from-rails-erb)）。
+- 迁移：原样复制 `db/migrate`。没有对应写法的操作，例如数组列或应用的模型，会让 `cybertrain db migrate` 停止；应该怎么写，见 [Rails 的迁移](models.md#rails-migrations)。
+- 视图：块、lambda、赋值、范围、正则表达式、`local_assigns` 以及带默认值的 `locals:` 注释都保持原样，含义也与 Rails 中相同。视图能调用的内容是一份清单：模型的属性、辅助方法，以及[各类型的方法](template-language.md#per-type-method-table)。常量（`Time.now`、`Post::STATES`）、heredoc、`$1` 和 `begin ... rescue` 要移到辅助方法或控制器中（[模板中不能写的内容](template-language.md#what-a-template-cannot-say)）。
 - 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。
 - 翻译：`config/locales/*.yml` 和 `t(".title")` 保持原有的键（[国际化](i18n.md)）。
 - 配置：用 `config/app.rb`、`config/environments/*.rb`（[环境](configuration.md#environments)）和环境变量代替 `config/application.rb` 和 credentials。

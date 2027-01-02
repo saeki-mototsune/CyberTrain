@@ -1,0 +1,7 @@
+<table>
+    <% pairs.each do |key, value| %>
+        <tr><td><%= key %></td>
+            <% if value > 1 %><td>big</td><% end %>
+        </tr>
+    <% end %>
+</table>

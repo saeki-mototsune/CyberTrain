@@ -1,0 +1,57 @@
+=== literals/adjacent_strings
+abc
+one two
+=== literals/arrays
+5
+2 3,1,2,4 3
+3
+=== literals/character
+aab
+=== literals/characters
+a|
+|é|é|,|A apple,&lt;fig&gt;,cherry 1 a
+=== literals/closing_mark_in_a_string
+50% &gt; 40
+a %&gt; b
+=== literals/hashes
+3
+a-b 1 true
+Ann,3
+6
+2
+=== literals/interpolated_ivar
+Ivar title and 7 #@title #@title #@
+=== literals/interpolation
+Ann is 3
+ANN4
+} { apple! &lt;fig&gt;! cherry!
+a#b #c # d #{name} #{name}
+||[1, nil]
+=== literals/numbers
+1000 255 5 15 15 1000.0 0.0015 123.45
+=== literals/percent_strings
+a &quot;quoted&quot; (nested) 3
+it&#39;s #{count}
+x{y}3
+a&lt;b&gt;c a b x
+=== literals/strings
+a	b|a\tb|a\b|a\b|it&#39;s|5
+xy
+éABCA
+=== literals/strings_over_lines
+first
+  second
+third
+fourth
+=== literals/symbols
+a a-b a 3 + [] a? q r
+a b
+=== literals/symbols_in_a_list
+[:a, :a?, :+, :[], :&quot;a-b&quot;, :&quot;a b&quot;]
+=== literals/words
+a|b#c|d e
+4
+a3|Ann-x|y
+[:a, :b]
+2
+one,two,three

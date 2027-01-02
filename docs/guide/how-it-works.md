@@ -262,14 +262,11 @@ is refused by name
 
 ## Views are interpreted
 
-`app/views/**/*.html.erb` files look like Rails ERB but are parsed into an AST
-at request time, then walked by a tree-walking interpreter. Spinel has no
-`eval`, so this is a closed grammar (literals, `@ivar` and local lookups,
-assignment to a local, calls through fixed per-type dispatch tables,
-`if`/`unless`/`case`, `each`/`each_with_index`/`each_slice` loops, blocks on
-a fixed set of Array and Hash methods, on the `tag` builder and on helpers),
-not real Ruby. The full grammar,
-the helpers and the gaps are in the
+`app/views/**/*.html.erb` files are written as Rails views are, but Spinel has
+no `eval`, so they are parsed into an AST and walked by a tree-walking
+interpreter. It takes nearly all of Ruby's grammar; the methods that can be
+called on a value are a fixed table for each type, and constants are not
+reachable. The tables, the helpers and the gaps are in the
 [template language reference](template-language.md).
 
 Where the source comes from depends on the mode:
@@ -655,7 +652,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | `where`, `order`, `merge`, `find_or_create_by`, `find_each` and the other query methods | The same spellings, except the few forms in [Forms that raise](models.md#forms-that-raise). A chain answers a new relation ([A chain answers a new relation](models.md#a-chain-answers-a-new-relation)); `page` narrows the one it is called on |
 | Any column name; an association can shadow `errors` | ASCII identifiers only; a column named like a framework method or a Ruby keyword generates as `<column>_column`, a clashing association under a fallback name ([Column names](models.md#column-names)) |
 | `order("lower(title)")`, `order("posts.title")`, `order(params[:sort])` | The same; request data goes through an allowlist, other SQL is marked with `Arel.sql` ([Ordering](models.md#ordering)). Malformed or deeply nested parameters are a 400 ([Query strings and bodies](requests.md#query-strings-and-bodies)) |
-| ERB compiles to a method; any object, any method | Interpreted against a fixed grammar/dispatch table ([Template language](template-language.md)) |
+| ERB compiles to a method; any object, any method | Interpreted: Ruby's grammar, a fixed table of methods for each type, no constants ([Template language](template-language.md)) |
 | Propshaft, importmap-rails | The same layout (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), digested by `spin run gen` into `public/assets/`; `cybertrain importmap pin [--download]` for `bin/importmap pin`, no bundled Turbo ([Assets](assets.md)) |
 | Rails i18n, rails-i18n's dictionaries, `I18n.t`, `t(".title")` | The same API and keys, English and Japanese bundled; `config/locales/*.yml` compiled in by `spin run gen` from a YAML subset (no anchors, aliases or tags), lists through `I18n.translate_list` ([Internationalization](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | The same helper names, in the package cybertrain-hotwire, over signed streams, delivered by Server-Sent Events or WebSocket from one table of the application's database; no channel classes ([Realtime](realtime.md)) |

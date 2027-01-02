@@ -29,7 +29,7 @@ def app(files)
   Dir.mktmpdir do |dir|
     root = File.join(dir, "shop")
     base = { "config/routes.rb" => "Rails.application.routes.draw do\n  resources :orders\nend\n",
-             "app/models/order.rb" => "class Order < ApplicationRecord\n  self.implicit_order_column = \"id\"\nend\n" }
+             "app/models/order.rb" => "class Order < ApplicationRecord\n  self.record_timestamps = false\nend\n" }
     base.merge(files).each do |path, text|
       FileUtils.mkdir_p(File.dirname(File.join(root, path)))
       File.binwrite(File.join(root, path), text)
@@ -243,7 +243,7 @@ class PortReportTest < Cybertrain::Test::Case
   end
 
   test "text of the application stays in its cell" do
-    app("app/models/a|b\e[31m.rb" => "class Order < ApplicationRecord\n  self.implicit_order_column = \"id\"\nend\n") do |root|
+    app("app/models/a|b\e[31m.rb" => "class Order < ApplicationRecord\n  self.record_timestamps = false\nend\n") do |root|
       out, = port("--report", root)
       assert_not_includes out, "\e"
       assert_includes out, "app/models/a\\|b"
@@ -251,7 +251,7 @@ class PortReportTest < Cybertrain::Test::Case
   end
 
   test "names of the application are no Markdown, HTML or terminal codes" do
-    app("app/models/a`<img src=x>[b](c)\u202E&.rb" => "class A < ApplicationRecord\n  self.implicit_order_column = \"id\"\nend\n",
+    app("app/models/a`<img src=x>[b](c)\u202E&.rb" => "class A < ApplicationRecord\n  self.record_timestamps = false\nend\n",
         "Gemfile.lock" => "GEM\n  specs:\n    rails (<b>8|)\n") do |root|
       out, = port("--report", root, "--full")
       assert_includes out, "app/models/a\\`\\<img src=x\\>\\[b\\](c) \\&.rb:2"
@@ -283,7 +283,7 @@ class PortReportTest < Cybertrain::Test::Case
   end
 
   test "--full gives every place" do
-    model = "class Order < ApplicationRecord\n  self.implicit_order_column = \"id\"\nend\n"
+    model = "class Order < ApplicationRecord\n  self.record_timestamps = false\nend\n"
     files = (1..5).to_h { |n| ["app/models/order#{n}.rb", model.sub("Order", "Order#{n}")] }
     app(files) do |root|
       assert_includes port("--report", root)[0], " and 3 more files"

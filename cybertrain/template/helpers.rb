@@ -140,13 +140,14 @@ module Cybertrain
           between = partial_html("#{spacer}#{extension}", locals, interp, env).to_s
         end
         out = +""
+        base = partial_env(env)
         i = 0
         while i < records.size
           record = records[i]
           out << between if i > 0
           name = "#{record_name__render(record)}#{extension}"
           local = as_name.empty? ? record_partial_local(record) : as_name
-          html = render_item(name, local, record, one ? -1 : i, locals, interp, env)
+          html = render_item(name, local, record, one ? -1 : i, locals, interp, base)
           out << html.to_s
           i += 1
         end
@@ -162,6 +163,57 @@ module Cybertrain
       def component_pop
         @components.pop
         nil
+      end
+
+      # The names #helper_call answers itself (script/check-reserved-names holds
+      # the list to its `when`s).
+      BUILT_IN = %w[
+        link_to button_to form_with select_tag options_for_select options_from_collection_for_select
+        label_tag text_field_tag hidden_field_tag check_box_tag submit_tag render h escape raw pluralize
+        truncate number_with_delimiter number_with_precision number_to_human number_to_percentage
+        number_to_currency number_to_human_size time_ago_in_words distance_of_time_in_words content_for
+        content_for? csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce javascript_tag
+        asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags flash
+        params local_assigns request_path url_for polymorphic_path edit_polymorphic_path
+        new_polymorphic_path polymorphic_url edit_polymorphic_url new_polymorphic_url rails_blob_path
+        rails_blob_url paginate tag content_tag safe_join class_names dom_id turbo_frame_tag time_tag t
+        translate l localize current_page? sanitize strip_tags strip_links simple_format highlight
+        excerpt word_wrap mail_to cycle current_cycle reset_cycle link_to_if link_to_unless
+        link_to_unless_current fields_for
+      ].freeze
+
+      # Whether a template has a helper of the name, for `defined?(name)`. None
+      # is run to find out: those of the application are asked through the
+      # dispatch gen wrote, with more arguments than any of them takes, which it
+      # refuses before it calls one. A route's address is worked out, and not
+      # used.
+      def helper_defined?(name, interp, env)
+        return true if BUILT_IN.include?(name) || Features.helper_index(name) >= 0
+
+        depth = @components.size
+        if depth > 0
+          component = @components[depth - 1]
+          return true if component.view_method?(name) || component.view_method_with_args?(name)
+        end
+        controller = @controller
+        return true if !controller.nil? && controller.helper_method?(name)
+
+        surplus = []
+        100.times { surplus << nil }
+        missing = HelperBase.undefined_helper(name, env)
+        begin
+          if name.end_with?("_path") || name.end_with?("_url")
+            missing = "unknown route helper '#{name}'"
+            route(name, surplus, Cast.empty_hash)
+          else
+            app_helper_call(name, surplus, Cast.empty_hash, nil, interp, env)
+          end
+        rescue Views::NoRoutes
+          return false
+        rescue StandardError => e
+          return e.message != missing
+        end
+        true
       end
 
       def helper_call(name, args, kwargs, block, interp, env)
@@ -181,11 +233,13 @@ module Cybertrain
         when "check_box_tag" then check_box_tag(args, kwargs)
         when "submit_tag" then submit_tag(args, kwargs)
         when "render"
-          return render_component_helper(kwargs, block, interp, env) if args.empty? && !kwargs["component"].nil?
-
-          render_helper(args, kwargs, interp, env)
-        when "h", "escape" then SafeString.of(html_arg(args, 0, name))
-        when "raw" then SafeString.of(text_arg(args, 0, name))
+          render_given(args, kwargs, block, interp, env)
+        when "h", "escape"
+          helper_arity!(name, args, 1, 1)
+          SafeString.of(html_arg(args, 0, name))
+        when "raw"
+          helper_arity!(name, args, 1, 1)
+          SafeString.of(text_arg(args, 0, name))
         when "pluralize" then pluralize(args)
         when "truncate" then truncate(args, kwargs)
         when "number_with_delimiter" then number_with_delimiter(args, kwargs)
@@ -225,6 +279,8 @@ module Cybertrain
           javascript_importmap_tags(args.empty? ? "application" : text_arg(args, 0, name))
         when "flash" then flash_messages
         when "params" then params
+        # Where no locals were given.
+        when "local_assigns" then Interpreter.empty_hash
         when "request_path" then request_path
         when "url_for"
           options = Cybertrain::Gen.keywords__routes(kwargs)
@@ -307,7 +363,7 @@ module Cybertrain
 
           # A `*_url` needs no request either: it starts with
           # Cybertrain.url_root, so a mail's view can write one.
-          return route(name, args, kwargs) if name.end_with?("_path") || name.end_with?("_url")
+          return route_or_hint(name, args, kwargs, env) if name.end_with?("_path") || name.end_with?("_url")
 
           app_helper_call(name, args, kwargs, block, interp, env)
         end
@@ -333,7 +389,11 @@ module Cybertrain
           helper_no_keywords!(name, kwargs)
           return flash_messages["#{name}"]
         end
-        raise RuntimeError, "undefined helper '#{name}'"
+        message = HelperBase.undefined_helper(name, env)
+        # `title rescue "-"` is for a local that may not be given.
+        raise UnknownCall, message unless args.empty? && kwargs.empty? && block.nil?
+
+        raise RuntimeError, message
       end
 
       # --- for the generated ApplicationHelpers and Ruby helpers ---------------
@@ -438,15 +498,20 @@ module Cybertrain
       end
 
       # The partial `name` (found as `render` finds it from this template)
-      # with `locals` (String keys), checked against its strict locals: what
+      # with `locals`, checked against its strict locals: what
       # the template's turbo_stream builder renders for `partial:`.
       # @return [SafeString]
       def partial_html(name, locals, interp, env)
         template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
                                                                  FormBuilder.value_text(env["__template_format"])))
+        scope = partial_env(env)
         names = Array.new(0) { "" }
-        locals.each_key { |key| names << key }
-        render_partial_scope(template, locals, names, interp, env)
+        locals.each_key do |key|
+          name = Key.string_of(key)
+          names << name
+          scope[name] = locals[key]
+        end
+        render_partial_scope(template, names, interp, scope, env)
       end
 
       # `f.label :title` and the other FormBuilder methods, `@page.next?`
@@ -470,11 +535,17 @@ module Cybertrain
         when Cybertrain::Page
           raise CallSyntaxError, "Page##{name_str} takes no block" unless block.nil?
 
-          page_method(recv, name_sym, name_str)
+          value = page_method(recv, name_sym, name_str)
+          helper_arity!(name_str, args, 0, 0)
+          helper_no_keywords!(name_str, kwargs)
+          value
         when Cybertrain::KeysetPage
           raise CallSyntaxError, "KeysetPage##{name_str} takes no block" unless block.nil?
 
-          keyset_page_method(recv, name_sym, name_str)
+          value = keyset_page_method(recv, name_sym, name_str)
+          helper_arity!(name_str, args, 0, 0)
+          helper_no_keywords!(name_str, kwargs)
+          value
         when Html::TagBuilder then tag_builder_call(name_str, args, kwargs, block, interp, env)
         when Cybertrain::Model
           # `user.avatar.variant(resize_to_limit: [100, 100])` (model_call?):
@@ -527,36 +598,99 @@ module Cybertrain
         I18n.t("datetime.distance_in_words.#{key}", { count: n })
       end
 
-      # Checks the locals a partial is given against its `<%# locals: (...) %>`
-      # comment. Shared with Controller#render(partial:).
-      def self.check_locals(template, given)
-        return nil unless template.strict_locals?
+      # Refuses a local that would be an instance variable, or a name of the
+      # framework's, which the partials below see too.
+      def self.local_name!(name)
+        # Every local of every partial comes here: one look at most of them.
+        first = name.getbyte(0)
+        return nil if first != 95 && first != 64
+        return nil if first == 95 && !name.start_with?("__")
 
-        # while loops: a block here allocated a Proc and its closure cells
-        # on every partial render.
-        locals = template.locals
-        i = 0
-        while i < locals.size
-          name = locals[i]
-          raise ArgumentError, "missing local '#{name}' for #{template.name}" unless given.include?(name)
-          i += 1
-        end
+        raise ArgumentError, "'#{name}' is no name for a local"
+      end
+
+      # Checks the locals that scope holds for a template, `given`, against its
+      # `<%# locals: (...) %>` comment, moves those its `**options` takes there,
+      # and sets `local_assigns` where the template reads it. Shared with
+      # Controller#render(partial:).
+      def self.settle_locals(template, given, scope)
+        scope["local_assigns"] = assigns_of(given, scope) if template.reads_assigns?
+        strict = template.strict
+        required = strict.strict_required
+        met = 0
+        others = 0
+        # while: a block here allocated a Proc and its closure cells on every
+        # partial render.
         i = 0
         while i < given.size
           name = given[i]
-          raise ArgumentError, "unknown local '#{name}' for #{template.name}" unless locals.include?(name)
           i += 1
+          local_name!(name)
+          if required.include?(name) then met += 1
+          elsif !strict.strict_names.include?(name) then others += 1
+          end
+        end
+        return nil unless template.strict_locals?
+
+        refuse_locals!(template, given) if met < required.size || (others > 0 && strict.strict_rest.empty?)
+        gather_rest(strict, given, scope) unless strict.strict_rest.empty?
+        drop_ungiven(strict, given, scope) if strict.strict_names.size > given.size - others
+        nil
+      end
+
+      # Whether a template takes the locals of these names, for a package that
+      # renders one itself and builds its scope (cybertrain-hotwire 0.2.0).
+      # settle_locals does this and the rest of a `locals:` comment.
+      def self.check_locals(template, given)
+        refuse_locals!(template, given) if template.strict_locals?
+        nil
+      end
+
+      # Takes out of scope what the page has under the names (`params`, `flash`)
+      # of locals that were not given: those have their defaults then.
+      def self.drop_ungiven(strict, given, scope)
+        strict.strict_names.each { |name| scope.delete(name) unless given.include?(name) }
+        nil
+      end
+
+      # Names the local that is missing for the template, or the one that it
+      # does not take.
+      def self.refuse_locals!(template, given)
+        strict = template.strict
+        strict.strict_required.each do |name|
+          raise ArgumentError, "missing local '#{name}' for #{template.name}" unless given.include?(name)
+        end
+        given.each do |name|
+          raise ArgumentError, "unknown local '#{name}' for #{template.name}" unless strict.takes?(name)
         end
         nil
       end
 
-      # The current flash messages as a Hash ("notice" => "Saved"), so that
-      # `flash[:notice]` indexes it: the interpreter's [] knows Hash, not
-      # Flash. Empty without a flash (no SessionStore).
+      # Moves what a `locals:` comment does not name to its `**options`.
+      def self.gather_rest(strict, given, scope)
+        others = Interpreter.empty_hash
+        given.each do |name|
+          next if strict.strict_names.include?(name)
+
+          others[name.to_sym] = scope[name]
+          scope.delete(name)
+        end
+        scope[strict.strict_rest] = others
+        nil
+      end
+
+      # `local_assigns`: the locals by their names, as Symbols.
+      def self.assigns_of(given, scope)
+        out = Interpreter.empty_hash
+        given.each { |name| out[name.to_sym] = scope[name] }
+        out
+      end
+
+      # The current flash messages ("notice" => "Saved") in a Hash that is read
+      # by Symbol and String alike: the interpreter's [] knows Hash, not Flash.
+      # Empty without a flash (no SessionStore).
       def self.flash_messages(flash)
-        messages = {}
-        messages[""] = ""
-        messages.clear
+        messages = PermittedParams.fresh
         return messages if flash.nil?
 
         flash.keys.each { |key| messages[key] = flash[key] }
@@ -871,6 +1005,16 @@ module Cybertrain
         asked = Cybertrain::Gen.with_recall__routes(Cybertrain::Gen.without_address__routes(options), recall)
         url = Views.url_resolver.call(name, args, asked).to_s
         Cybertrain::Gen.moved_root__routes(url, request_base__routes, options)
+      end
+
+      # A template's route helper: the error for one that is none, or that
+      # lacks an argument, says when there is an instance variable of the name.
+      def route_or_hint(name, args, keywords, env)
+        route(name, args, keywords)
+      rescue ArgumentError => e
+        raise e unless env.key?("@#{name}")
+
+        raise ArgumentError, "#{e.message} (did you mean @#{name}?)"
       end
 
       # The path of a route by its name, `options` a Ruby call's.
@@ -1277,7 +1421,7 @@ module Cybertrain
         when :next? then page.next?
         when :next_cursor then page.next_cursor
         when :first? then page.first?
-        else raise ArgumentError, "undefined method '#{name}' for KeysetPage"
+        else raise UnknownCall, "undefined method '#{name}' for KeysetPage"
         end
       end
 
@@ -1291,7 +1435,7 @@ module Cybertrain
         when :prev? then page.prev?
         when :next_number then page.next_number
         when :prev_number then page.prev_number
-        else raise ArgumentError, "undefined method '#{name}' for Page"
+        else raise UnknownCall, "undefined method '#{name}' for Page"
         end
       end
 
@@ -1372,9 +1516,40 @@ module Cybertrain
 
       # --- partials and content_for ----------------------------------------
 
+      # `render` in any of its forms.
+      def render_given(args, kwargs, block, interp, env)
+        if args.size == 1 && kwargs.empty?
+          first = args[0]
+          case first
+          when Hash
+            args = []
+            kwargs = render_keywords(first)
+          end
+        end
+        return render_component_helper(kwargs, block, interp, env) if args.empty? && !kwargs["component"].nil?
+
+        render_helper(args, kwargs, interp, env)
+      end
+
+      # `render(options)`: its keywords in a Hash, none of them from text, which
+      # may be a request's (docs/design.md D271).
+      def render_keywords(given)
+        out = Cast.empty_hash
+        given.each_key do |key|
+          name = Key.string_of(key)
+          unless key.is_a?(Symbol)
+            raise ArgumentError, "the option #{name} must not come from text: write '#{name}: value', with a Symbol"
+          end
+
+          out[name] = given[key]
+        end
+        out
+      end
+
       # render "form", post: @post  /  render partial: "form", locals: { post: @post }
-      # The partial sees a copy of the environment plus its locals; what it
-      # adds with content_for is copied back. Not named render_partial:
+      # The partial sees the instance variables and the locals it is given
+      # (partial_env), not its caller's; the instance variables it sets and
+      # what it adds with content_for reach the caller. Not named render_partial:
       # Controller#render_partial returns nil, and two same-named methods
       # with different return types emptied `kwargs` here once both were in
       # one program (spikes/NOTES.md rules 34 and 41).
@@ -1383,7 +1558,8 @@ module Cybertrain
       # named by as: (the partial's own name by default) with
       # `<as>_counter` from 0 (to a partial with strict locals only when it
       # declares it), locals: given to each, and spacer_template: (a
-      # partial) between items; an empty collection renders "". `render
+      # partial) between items; an empty collection gives nil, so that `render(...)
+      # || "none"` says what to show instead. `render
       # @comments` renders each record's comments/_comment the same way, and
       # `render @comment` one record.
       def render_helper(args, kwargs, interp, env)
@@ -1395,8 +1571,8 @@ module Cybertrain
 
           given = kwargs["locals"]
           case given
-          when Hash then locals = given
-          when nil then locals = {}
+          when Hash then locals = string_keys_of(given)
+          when nil then locals = Cast.empty_hash
           else raise ArgumentError, "render locals: must be a Hash"
           end
           return render_collection(name, kwargs, locals, interp, env) if kwargs.key?("collection")
@@ -1409,12 +1585,27 @@ module Cybertrain
             return render_records(first, interp, env)
           end
           name = text_arg(args, 0, "render")
+          if args.size > 1
+            helper_arity!("render", args, 1, 2)
+            helper_no_keywords!("render", kwargs)
+            second = args[1]
+            case second
+            when Hash then locals = string_keys_of(second)
+            else raise ArgumentError, "render takes a Hash of locals behind the partial's name"
+            end
+          end
         end
         template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
                                                                  FormBuilder.value_text(env["__template_format"])))
-        names = []
-        locals.each_key { |key| names << key if !(args.empty? && (key == "partial" || key == "locals")) }
-        render_partial_scope(template, locals, names, interp, env)
+        scope = partial_env(env)
+        names = Array.new(0) { "" }
+        locals.each_key do |key|
+          next if args.empty? && (key == "partial" || key == "locals")
+
+          names << key
+          scope[key] = locals[key]
+        end
+        render_partial_scope(template, names, interp, scope, env)
       end
 
       # render partial:, collection:, as:, spacer_template:, locals:.
@@ -1422,7 +1613,7 @@ module Cybertrain
         items = kwargs["collection"]
         case items
         when Array
-          return SafeString.of("") if items.empty?
+          return nil if items.empty?
 
           slash = name.rindex("/")
           as_name = slash.nil? ? name : name[slash + 1, name.size - slash - 1].to_s
@@ -1441,28 +1632,36 @@ module Cybertrain
       # `render @comments` (each record's <route key>/_<singular>) and
       # `render @comment`.
       def render_records(value, interp, env)
+        case value
+        when Array then return nil if value.empty?
+        end
         out = +""
         no_locals = Cast.empty_hash
-        case value
-        when Cybertrain::Model
-          key = record_partial_local(value)
-          # One object: no counter, as in Rails.
-          html = render_item(record_partial(value, key), key, value, -1, no_locals, interp, env)
-          out << html.to_s
-        when Array
-          i = 0
-          while i < value.size
-            record = value[i]
-            case record
-            when Cybertrain::Model
-              key = record_partial_local(record)
-              # One item at a time: the records may be of different models.
-              html = render_item(record_partial(record, key), key, record, i, no_locals, interp, env)
-              out << html.to_s
-            else record_expected!(record)
+        base = partial_env(env)
+        begin
+          case value
+          when Cybertrain::Model
+            key = record_partial_local(value)
+            # One object: no counter, as in Rails.
+            html = render_item(record_partial(value, key), key, value, -1, no_locals, interp, base)
+            out << html.to_s
+          when Array
+            i = 0
+            while i < value.size
+              record = value[i]
+              case record
+              when Cybertrain::Model
+                key = record_partial_local(record)
+                # One item at a time: the records may be of different models.
+                html = render_item(record_partial(record, key), key, record, i, no_locals, interp, base)
+                out << html.to_s
+              else record_expected!(record)
+              end
+              i += 1
             end
-            i += 1
           end
+        ensure
+          interp.share_view_state(base, env)
         end
         SafeString.of(out)
       end
@@ -1493,60 +1692,75 @@ module Cybertrain
       # The partial once per item, spacer between.
       def render_items(name, as_name, items, locals, spacer, interp, env)
         out = +""
-        i = 0
-        while i < items.size
-          out << spacer if i > 0
-          html = render_item(name, as_name, items[i], i, locals, interp, env)
-          out << html.to_s
-          i += 1
+        base = partial_env(env)
+        begin
+          i = 0
+          while i < items.size
+            out << spacer if i > 0
+            html = render_item(name, as_name, items[i], i, locals, interp, base)
+            out << html.to_s
+            i += 1
+          end
+        ensure
+          interp.share_view_state(base, env)
         end
         SafeString.of(out)
       end
 
       # One item: locals, then the item as `as_name`, then `<as_name>_counter`
       # (index; none when it is -1) unless the partial's strict locals leave
-      # it out.
-      def render_item(name, as_name, item, index, locals, interp, env)
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
-                                                                 FormBuilder.value_text(env["__template_format"])))
+      # it out. base: the collection's partial_env, made once; what an item
+      # leaves for the rest of the view is in it for the next.
+      def render_item(name, as_name, item, index, locals, interp, base)
+        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(base["__template_dir"]), name,
+                                                                 FormBuilder.value_text(base["__template_format"])))
         counter = "#{as_name}_counter"
-        # Cast.empty_hash written out: this runs once per item, and the call
-        # measured about 5% slower over a 200-item collection.
-        scoped = { "" => [nil, 0, 0.0, "", true][0] }
-        scoped.delete("")
-        locals.each_key { |key| scoped[key] = locals[key] }
-        scoped[as_name] = item
-        scoped[counter] = index if index >= 0 && (!template.strict_locals? || template.locals.include?(counter))
+        scope = base.dup
         names = Array.new(0) { "" }
-        scoped.each_key { |key| names << key }
-        render_partial_scope(template, scoped, names, interp, env)
+        locals.each_key do |key|
+          names << key
+          scope[key] = locals[key]
+        end
+        names << as_name unless names.include?(as_name)
+        scope[as_name] = item
+        if index >= 0 && template.strict.takes?(counter)
+          names << counter unless names.include?(counter)
+          scope[counter] = index
+        end
+        render_partial_scope(template, names, interp, scope, base)
       end
 
-      # The partial template with `names` of locals added to a copy of env.
-      def render_partial_scope(template, locals, names, interp, env)
-        Helpers.check_locals(template, names)
-        scope = env.dup
-        i = 0
-        while i < names.size
-          key = names[i]
-          scope[key] = locals[key]
-          i += 1
+      # What a partial sees of its caller's env, in a Hash of its own: the
+      # instance variables, the framework's names ("__template_dir") and the
+      # page's `flash` and `params`, not the caller's local of that name.
+      def partial_env(env)
+        scope = Cast.empty_hash
+        env.each_key do |key|
+          scope[key] = env[key] if key.start_with?("@") || key.start_with?("__")
         end
+        scope["flash"] = env["__flash"] if env.key?("__flash")
+        scope["params"] = env["__params"] if env.key?("__params")
+        scope
+      end
+
+      # The partial template in scope, a partial_env of the caller's that holds
+      # the locals it is given too (`names`); env: where what it leaves for
+      # the rest of the view goes.
+      def render_partial_scope(template, names, interp, scope, env)
+        Helpers.settle_locals(template, names, scope)
         html = ""
-        if @components.empty?
+        inner = !@components.empty?
+        # A partial rendered from a component's template is not the
+        # component's: a base Component (no view methods) on top of the
+        # stack keeps the component's methods out of its names.
+        component_push(Component.new) if inner
+        begin
           html = interp.render(template, scope)
-        else
-          # A partial rendered from a component's template is not the
-          # component's: a base Component (no view methods) on top of the
-          # stack keeps the component's methods out of its names.
-          component_push(Component.new)
-          begin
-            html = interp.render(template, scope)
-          ensure
-            component_pop
-          end
+        ensure
+          component_pop if inner
+          # Also of a partial that raised, as a template may rescue it.
+          interp.share_view_state(scope, env)
         end
-        scope.each_key { |key| env[key] = scope[key] if key.start_with?("__content_") }
         SafeString.of(html)
       end
 
@@ -1577,6 +1791,7 @@ module Cybertrain
           piece = to_html(arg(args, 1, "content_for"))
         else
           piece = interp.capture(block, env)
+          return "" if interp.left_block?
         end
         before = env[key]
         env[key] = SafeString.of(before.nil? ? piece : "#{FormBuilder.value_text(before)}#{piece}")
@@ -1807,7 +2022,7 @@ module Cybertrain
                                            minor_units: Helpers.number_minor_units(kwargs))
       end
 
-      # units: { thousand: "lt" } is a template Hash (String keys); the
+      # units: { thousand: "lt" } is a Hash with either kind of keys; the
       # other names are number.human.decimal_units.units.*.
       def number_to_human(args, kwargs)
         helper_arity!("number_to_human", args, 1, 1)
@@ -1825,10 +2040,11 @@ module Cybertrain
         end
         case given
         when Hash
+          own = string_keys_of(given)
           i = 0
           while i < NumberHelper::UNIT_KEYS.length
             key = NumberHelper::UNIT_KEYS[i].name
-            names[i] = FormBuilder.value_text(given[key]) if given.key?(key)
+            names[i] = FormBuilder.value_text(own[key]) if own.key?(key)
             i += 1
           end
         when nil then nil

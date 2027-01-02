@@ -1,0 +1,2 @@
+<% content_for :a, title %><% content_for :b, raw("<i>") %><% content_for :c do %><%= title %><% end %>
+<%= yield :a %> <%= yield :b %> <%= yield :c %>

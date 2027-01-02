@@ -404,7 +404,7 @@ class RedirectsController
   def no_scheme = url_for(action: :index, protocol: false)
 end
 
-test "the Symbols of a Hash written in a template are the options of an address, a client's keys never" do
+test "the Symbols of a Hash in a template are the options of an address, a client's keys never" do
   c = RedirectsController.new(redirects_context("req.example:4000"))
   c.process(:show) { |x| x.literals }
   puts c.response.body

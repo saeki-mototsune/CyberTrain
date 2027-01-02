@@ -1,0 +1,4 @@
+<%= safe_join(words, ", ") %>
+<%= safe_join(words, raw("<br>")) %>
+<%= safe_join [raw("<b>"), "<i>", 1, nil], "|" %>
+<%= safe_join(words.map { |word| tag.b(word) }) %>

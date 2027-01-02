@@ -58,16 +58,21 @@ module Cybertrain
         src << "    FIXTURE_ENCRYPTED = #{TestDataEmitter.string_array(encrypted, "    ")}.freeze\n"
         src << "    FIXTURE_ENCRYPTED_COLUMNS = #{TestDataEmitter.string_array(encrypted_columns, "    ")}.freeze\n"
         sets = TestDataEmitter.fixture_sets(rows)
+        text_sets = Array.new(0) { "" }
         sets.each do |set|
           labels = Array.new(0) { "" }
           ids = Array.new(0) { "" }
+          text = false
           rows.each do |r|
             next unless r.row_set == set
 
             labels << r.row_label
-            ids << r.row_id.to_s
+            ids << r.row_key
+            text = true if r.row_text_key?
           end
           src << "    LABELS_#{set} = [#{labels.map { |l| ModelsEmitter.ruby_string(l) }.join(", ")}].freeze\n"
+          ids = ids.map { |id| ModelsEmitter.ruby_string(id) } if text
+          text_sets << set if text
           src << "    IDS_#{set} = #{TestDataEmitter.integer_array(ids)}.freeze\n"
         end
         src << "  end\n\n"
@@ -75,7 +80,7 @@ module Cybertrain
         src << "  module TestFixtures\n"
         sets.each do |set|
           model = TestDataEmitter.class_of_set(schema, rows, set)
-          src << "    def self.#{set}(label) = #{model}.find(Cybertrain::Test.fixture_id(#{ModelsEmitter.ruby_string(set)}, label, " \
+          src << "    def self.#{set}(label) = #{model}.find(Cybertrain::Test.#{text_sets.include?(set) ? "fixture_key" : "fixture_id"}(#{ModelsEmitter.ruby_string(set)}, label, " \
                  "TestData::LABELS_#{set}, TestData::IDS_#{set}))\n"
         end
         src << "  end\n"
@@ -122,7 +127,8 @@ module Cybertrain
         out
       end
 
-      # A Ruby Array literal of the Integers written in `items`.
+      # A Ruby Array literal of the literals written in `items`, Integers
+      # unless there are any.
       def self.integer_array(items)
         return "Array.new(0) { 0 }" if items.empty?
 

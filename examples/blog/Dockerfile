@@ -38,6 +38,7 @@ COPY cybertrain/generator/source_text.rb /src/cybertrain/generator/
 COPY cybertrain/route_pattern.rb /src/cybertrain/
 COPY cybertrain/cron.rb /src/cybertrain/
 COPY cybertrain/time_zone.rb /src/cybertrain/
+COPY cybertrain/template/ast.rb cybertrain/template/control_flow.rb cybertrain/template/expr_lexer.rb cybertrain/template/expr_literals.rb cybertrain/template/expr_parser.rb cybertrain/template/lexer.rb cybertrain/template/local_names.rb cybertrain/template/parser.rb cybertrain/template/statements.rb /src/cybertrain/template/
 
 # ---- build: Spinel, then `cybertrain build` -> examples/blog/dist --------
 FROM docker.io/library/ubuntu:$UBUNTU_VERSION AS build

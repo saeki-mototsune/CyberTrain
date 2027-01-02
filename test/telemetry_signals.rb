@@ -414,7 +414,7 @@ test "a template that raises closes its spans: what runs after is the request's 
   Cybertrain.config.traces_sample_rate = 1.0
   LogCapture.during do
     LogCapture.scoped(request_scope) do
-      assert_equal "Cybertrain::Template::RuntimeError", request_breaking
+      assert_equal "Cybertrain::Template::UnknownCall", request_breaking
     end
   end
   assert_equal [

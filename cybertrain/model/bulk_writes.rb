@@ -82,7 +82,9 @@ module Cybertrain
       end
       names = Array.new(0) { "" }
       row.each_key { |name| names << Model.bulk_column("upsert", name, column_types) }
-      targets = Model.bulk_columns("upsert", "unique_by", unique_by.nil? ? "id" : unique_by, column_types)
+      key = Relation.of_table__where(table).key_name__id
+      targets = Model.bulk_columns("upsert", "unique_by", Model.key_named__bulk(unique_by.nil? ? "id" : unique_by, key),
+                                   column_types)
       raise ArgumentError, "upsert: unique_by names no column" if targets.empty?
 
       only = Model.bulk_columns("upsert", "update_only", update_only, column_types)
@@ -90,7 +92,8 @@ module Cybertrain
       Model.refuse_encrypted("upsert", "update_only: ", only, encrypted)
       sets = { "" => "" }
       sets.delete("")
-      updated = Model.bulk_updated_columns(names, targets, !update_only.nil?, only, record_timestamps, column_types)
+      updated = Model.bulk_updated_columns(names, key, targets, !update_only.nil?, only, record_timestamps,
+                                           column_types)
       updated.each do |name|
         sets[name] = "excluded.#{Cybertrain::DB::Dialect.quote_ident(name)}"
       end
@@ -263,8 +266,9 @@ module Cybertrain
       out = [Model.bulk_empty_row]
       out.clear
 
-      returned = Model.bulk_columns(caller_name, "returning", returning, column_types)
-      targets = Model.bulk_columns(caller_name, "unique_by", unique_by, column_types)
+      key = Relation.of_table__where(table).key_name__id
+      returned = Model.bulk_columns(caller_name, "returning", Model.key_named__bulk(returning, key), column_types)
+      targets = Model.bulk_columns(caller_name, "unique_by", Model.key_named__bulk(unique_by, key), column_types)
       restricted = !update_only.nil?
       only = Model.bulk_columns(caller_name, "update_only", update_only, column_types)
       # An encrypted column holds payloads: returned, it would be the
@@ -377,7 +381,8 @@ module Cybertrain
         # upsert with nothing to set.
         skips = on_conflict == :nothing ||
                 (on_conflict == :update &&
-                 Model.bulk_updated_columns(columns, targets, restricted, only, record_timestamps, column_types).empty?)
+                 Model.bulk_updated_columns(columns, Relation.of_table__where(table).key_name__id, targets, restricted,
+                                           only, record_timestamps, column_types).empty?)
         Model.bulk_write_and_select(out, table, statements, bind_sets, columns, returned, returned_types,
                                     on_conflict, targets, skips, column_types)
         return out
@@ -441,24 +446,26 @@ module Cybertrain
       end
 
       caller_name = Model.bulk_method_name(on_conflict)
-      auto = column_types.key?("id") && !columns.include?("id")
-      supplied_id = columns.include?("id")
+      key_name = Relation.of_table__where(table).key_name__id
+      supplied_id = columns.include?(key_name)
+      # A String key is no AUTO_INCREMENT.
+      auto = column_types[key_name] == :integer && !supplied_id
       if on_conflict != :update && !auto && !supplied_id
         message = "#{caller_name}: returning: needs an id column on this database (it has no RETURNING)"
         raise ArgumentError, message
       end
 
       quoted_table = Cybertrain::DB::Dialect.quote_ident(table)
-      id_column = Cybertrain::DB::Dialect.quote_ident("id")
+      id_column = Cybertrain::DB::Dialect.quote_ident(key_name)
 
       Cybertrain::DB.transaction do |c|
         keys = Array.new(0) { "" }
-        if on_conflict == :update && targets == ["id"] && !supplied_id
+        if on_conflict == :update && targets == [key_name] && !supplied_id
           # Each row gets a new id: the id window.
         elsif on_conflict == :update
           targets.each { |name| keys << name }
         elsif supplied_id
-          keys << "id"
+          keys << key_name
         elsif on_conflict == :nothing
           Model.bulk_unique_key(c, caller_name, table, columns).each { |name| keys << name }
         end
@@ -690,6 +697,41 @@ module Cybertrain
       out
     end
 
+    # Names of columns as a caller gives them, with `id` for the key
+    # whatever its column is called.
+    # @api private
+    def self.key_named__bulk(given, key)
+      return given if key == "id"
+
+      case given
+      when Array
+        out = Cybertrain::Cast.empty_array
+        given.each { |name| out << (name.to_s == "id" ? key : name) }
+        out
+      when Symbol, String then given.to_s == "id" ? key : given
+      else given
+      end
+    end
+
+    # A bulk write's row with its key under the key's column, and with a new
+    # UUID where the table of `rel` has such keys and the row has none.
+    # @api private
+    def self.keyed_row__bulk(row, rel)
+      key = rel.key_name__id
+      out = Model.bulk_empty_row
+      PermittedParams.assignable(row).each { |name, value| out[name.to_s == "id" ? key : name.to_s] = value }
+      out[key] = Cybertrain::Crypto.uuid if rel.uuid_key__id? && !out.key?(key)
+      out
+    end
+
+    # @api private
+    def self.keyed_rows__bulk(rows, rel)
+      out = [Model.bulk_empty_row]
+      out.clear
+      Model.bulk_given(rows).each { |row| out << Model.keyed_row__bulk(row, rel) }
+      out
+    end
+
     # One row's values keyed by the String of each key.
     def self.bulk_cells(row)
       cells = Model.bulk_empty_row
@@ -735,10 +777,13 @@ module Cybertrain
     # insert_all!).
     def self.bulk_conflict_sql(c, table, on_conflict, columns, targets, restricted, only, record_timestamps,
                                column_types)
-      return Cybertrain::DB::Dialect.bulk_writes_ignore_tail if on_conflict == :nothing
+      key = Relation.of_table__where(table).key_name__id
+      return Cybertrain::DB::Dialect.bulk_writes_ignore_tail(key) if on_conflict == :nothing
       return "" unless on_conflict == :update
+      # A row without the key has a new one, which collides with none.
+      return "" if key != "id" && targets == [key] && !columns.include?(key)
 
-      updated = Model.bulk_updated_columns(columns, targets, restricted, only, record_timestamps, column_types)
+      updated = Model.bulk_updated_columns(columns, key, targets, restricted, only, record_timestamps, column_types)
       exprs = Array.new(0) { "" }
       updated.each do |name|
         quoted = Cybertrain::DB::Dialect.quote_ident(name)
@@ -748,13 +793,13 @@ module Cybertrain
     end
 
     # The columns an upsert sets on a collision, by name: each supplied
-    # column but `id`, `created_at` and the conflict target, narrowed to
+    # column but the key, `created_at` and the conflict target, narrowed to
     # `only` when `restricted` (updated_at, filled by record_timestamps,
     # stays).
-    def self.bulk_updated_columns(columns, targets, restricted, only, record_timestamps, column_types)
+    def self.bulk_updated_columns(columns, key, targets, restricted, only, record_timestamps, column_types)
       updated = Array.new(0) { "" }
       columns.each do |name|
-        next if name == "id" || name == "created_at" || targets.include?(name)
+        next if name == key || name == "created_at" || targets.include?(name)
 
         stamp = name == "updated_at" && record_timestamps && column_types.key?("updated_at")
         next if restricted && !stamp && !only.include?(name)

@@ -1,0 +1,3 @@
+<% prefix = "p" %>
+<% content_for :z do %><% prefix = "changed"; inner = 1 %><%= prefix %><%= @title %><% end %>
+<%= prefix %> <%= defined?(inner) ? "left" : "gone" %> <%= yield :z %>

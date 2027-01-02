@@ -1,0 +1,6 @@
+<% status = :failed %>
+<% css, text = case status
+               when :done then ["ok", "Done"]
+               when :failed, :cancelled then ["bad", "Stopped"]
+               end %>
+<span class="badge badge--<%= css || "none" %>"><%= text %></span>

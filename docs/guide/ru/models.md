@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 1a4b4dfdc7063a14829df06837066a7a0959920ac93eb0280b562383271c4755
+source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
 ---
 # Модели и база данных
 
@@ -127,6 +127,49 @@ end
   `table_name_prefix`, которые не записаны прямо строкой или символом, а также
   `table_name_suffix`. Отказывает он и двум моделям одной таблицы, и абстрактному
   классу внутри модели: поместите его в модуль.
+
+### Ключи, отличные от целочисленного `id`
+
+Ключом может быть UUID, другая строка или целое число под другим именем, как в
+Rails:
+
+```ruby
+# миграция
+create_table :accounts, id: :uuid do |t|
+  t.string :name, null: false
+  t.datetime :created_at, null: false
+end
+create_table :posts, id: :uuid do |t|
+  t.references :account, type: :uuid, null: false, foreign_key: true
+end
+create_table :countries, primary_key: :code, id: :string, limit: 2 do |t|
+  t.string :name, null: false
+end
+
+# app/models/account.rb
+class Account < ApplicationRecord
+  self.implicit_order_column = "created_at"
+  has_many :posts
+end
+```
+
+- UUID — строка из 36 символов и в SQLite, и в MySQL. Приложение создаёт её
+  (версия 4) перед INSERT; заданная в `before_create` сохраняется. `t.uuid` —
+  строковый столбец этой длины.
+- Любой другой строковый ключ задаёте вы: сохранение нового `Country` без `code`
+  вызывает `ArgumentError`.
+- Ключ с другим именем читается и как `country.code`, и как `country.id`; `where`
+  принимает оба имени.
+- `first` и `last` идут по ключу, а он ничего не говорит о возрасте UUID. Столбец
+  для порядка назовите в `self.implicit_order_column =`.
+- `self.primary_key = "key"` делает строковый столбец ключом таблицы с
+  `id: false`. В другой таблице это должно быть имя ключа из `db/schema.rb`.
+- Таблицы Active Storage и Action Text сохраняют целочисленные id. Дайте их
+  `record` тип ваших ключей: `t.references :record, polymorphic: true, type:
+  :uuid`. Записи с целочисленным ключом в этот столбец тоже помещаются.
+- Метка фикстуры означает тот же UUID, что и в Rails.
+- Нет: ключа из нескольких столбцов и ключа другого типа. gen отказывает и
+  целочисленной ссылке на таблицу со строковым ключом.
 
 ## Миграции
 
@@ -347,8 +390,7 @@ end
 
 | Чего нет | Что написать |
 | --- | --- |
-| `t.uuid`, `type: :uuid` | `t.string` с `limit: 36` |
-| `id: :uuid`, `primary_key:`, отличный от `id` | целочисленный `id` и столбец с уникальным индексом |
+| `primary_key:` из нескольких столбцов, `id:` не целого типа, не `:uuid` и не `:string` | один из них и уникальный индекс по столбцам |
 | `array: true`, `t.hstore` | `t.json` или отдельная таблица |
 | `t.inet`, `t.cidr`, `t.citext` | `t.string` |
 | `t.time` | `t.string` или `t.integer` |
@@ -386,6 +428,7 @@ gen отклоняет файл и называет строку, если у к
 | DSL схемы | SQL | Атрибут Ruby |
 | --- | --- | --- |
 | `t.string`, `t.text` | `VARCHAR(n)` / `VARCHAR`, `TEXT` | String |
+| `t.uuid` | `VARCHAR(36)` | String |
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, округлённый до scale при записи, точный до 15 значащих цифр |
@@ -2495,16 +2538,15 @@ end
    (`UPDATE shops SET active = 1 WHERE active = 't'`, и так же для `f`).
    Столбец `time` выгружается как `t.text` и читается как строка, которую
    сохранил Rails, `2000-01-01 09:30:00`.
-6. Ограничения: таблица, чей первичный ключ — не столбец `id` (таблица связей),
+6. Ограничения: таблица без первичного ключа из одного столбца (таблица связей),
    выгружается как `create_table "articles_tags", id: false` и не получает
    модели (`spin run gen` печатает
    `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`,
    если её не использует `has_and_belongs_to_many`);
    `has_and_belongs_to_many` читает и пишет таблицу соединения и без модели
    ([has_and_belongs_to_many](associations.md#has_and_belongs_to_many));
-   первичный ключ `id`, который не целое число (`id: :uuid` или `id: :string` в
-   Rails), выгружается так же, а `id` остаётся обычным столбцом без PRIMARY
-   KEY; `ar_internal_metadata` остаётся как есть; таблицу, в `CREATE TABLE`
+   целочисленный или текстовый ключ выгружается с именем и типом ([Ключи,
+   отличные от целочисленного `id`](#keys-that-are-not-an-integer-id)); `ar_internal_metadata` остаётся как есть; таблицу, в `CREATE TABLE`
    которой есть то, чего схема не моделирует, нельзя изменить перестраивающими
    помощниками ([Изменение таблицы](#changing-a-table)); столбцы, зашифрованные
    Rails, шифруются заново ([Шифрование столбца, в котором уже есть

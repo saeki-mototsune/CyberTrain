@@ -1,12 +1,15 @@
 # Cybertrain::Template::Interpreter -- evaluates a compiled template.
 #
 # Values are plain Ruby objects (nil, true/false, Integer, Float, String,
-# Symbol, SafeString, Time, Array, Hash, Model, Errors, Params) held in the
-# environment Hash<String, value>: "post" is both @post and the local post.
+# Symbol, SafeString, Time, Array, Hash, Range, Regexp, MatchData, Closure,
+# Model, Errors, Params) held in the
+# environment Hash<String, value>: "@post" is the instance variable, "post"
+# the local. A name that starts with "__" is the framework's ("__content").
 # Method calls go through per-type allow-lists (call_method), because Spinel
 # has no `send`; helper calls (no receiver) go to the HelperBase object.
 require "cybertrain/blank"
 require "cybertrain/html"
+require "cybertrain/value_text"
 require "cybertrain/errors"
 require "cybertrain/params"
 require "cybertrain/model"
@@ -14,6 +17,7 @@ require "cybertrain/trace_sink"
 require "cybertrain/template/ast"
 require "cybertrain/template/inode"
 require "cybertrain/template/limits"
+require "cybertrain/template/helper_object"
 
 module Cybertrain
   module Views
@@ -45,7 +49,22 @@ module Cybertrain
       # block: the K_BLOCK_CALL INode for `helper do |f| ... end`, else nil;
       # render its body with interp.capture(block, env, arg).
       def helper_call(name, args, kwargs, block, interp, env)
-        raise RuntimeError, "undefined helper '#{name}'"
+        message = HelperBase.undefined_helper(name, env)
+        # `title rescue "-"` is for a local that may not be given.
+        raise UnknownCall, message unless args.empty? && kwargs.empty? && block.nil?
+
+        raise RuntimeError, message
+      end
+
+      # Whether helper_call answers the name, found out without calling it.
+      def helper_defined?(name, interp, env)
+        false
+      end
+
+      # The message for a name that is neither a local nor a helper.
+      def self.undefined_helper(name, env)
+        hint = env.key?("@#{name}") ? " (did you mean @#{name}?)" : ""
+        "undefined helper '#{name}'#{hint}"
       end
 
       # A method call on a value the interpreter has no table for (a
@@ -53,7 +72,7 @@ module Cybertrain
       # and dispatch. block: the call's K_BLOCK INode (`tag.div do ... end`,
       # `x.y { |a| ... }`), else nil; render it with interp.capture(block, env).
       def call_object_method(recv, name_sym, name_str, args, kwargs, block, interp, env)
-        raise RuntimeError, "undefined method '#{name_str}' for #{recv.class.name}"
+        raise UnknownCall, "undefined method '#{name_str}' for #{recv.class.name}"
       end
 
       # The value of a constant (a K_CONST node, which only the console's
@@ -93,6 +112,17 @@ module Cybertrain
         # renders (a mail's text part, docs/design.md D98), as Rails leaves
         # text/plain unescaped.
         @escape = true
+        # Whether the blocks that run are kept in @stack: for the lambdas and
+        # the `rescue`s of a template, so not where it has none (closures.rb).
+        # The blocks around the lambda called now are counted in @lambda_depth.
+        @tracks = true
+        @stack = BlockStack.new
+        @lambda_depth = 0
+        # INode::JUMP_NEXT or JUMP_BREAK while a `next` or `break` with the
+        # value @flow_value is on its way out of its block or loop, else 0
+        # (control.rb).
+        @flow = 0
+        @flow_value = nil
         # The output buffer lives in an ivar rather than being passed down:
         # Spinel strings are immutable C strings that `<<` replaces, and a
         # String parameter appended to inside a nested block call is not
@@ -115,6 +145,9 @@ module Cybertrain
       # sink is told of them (docs/design.md D220): one question to it when
       # it observes none.
       def render(template, env)
+        # A `break` left the block that a helper still renders for.
+        return String.new if @flow != 0
+
         # Checked before anything is saved or changed, so the raise leaves
         # @depth/@name/@out untouched. @name is still the calling template
         # here; the caller's call_helper then adds its "name:line:" prefix.
@@ -126,6 +159,11 @@ module Cybertrain
         saved_digest = @digest
         saved_out = @out
         saved_escape = @escape
+        saved_tracks = @tracks
+        saved_stack = @stack
+        @tracks = template.tracks_blocks?
+        @stack = BlockStack.new if @tracks
+        note_given(template.later_names, env) unless template.later_names.empty?
         @name = template.name
         @digest = template.digest
         @out = String.new
@@ -148,6 +186,8 @@ module Cybertrain
           @digest = saved_digest
           @out = saved_out
           @escape = saved_escape
+          @tracks = saved_tracks
+          @stack = saved_stack
         end
         result
       end
@@ -171,20 +211,47 @@ module Cybertrain
       def current_template_digest = @digest
 
       # Renders a helper block's body, binding its first block parameter
-      # (`|f|`) to arg; the environment is restored afterwards.
+      # (`|f|`) to arg; the environment is restored afterwards, also when the
+      # body raises, as a `rescue` may go on from there.
       def capture(block, env, arg = nil)
+        return String.new if @flow != 0
+
         names = block.inames
-        saved = save_locals(env, names)
-        fresh = fresh_locals(env, block.ipairs)
-        env[names[0]] = arg unless names.empty?
+        hidden = hidden_by(names, block.ilater, env)
+        saved = save_locals(env, hidden)
+        fresh = fresh_locals(env, block.ipairs, block.ilater)
+        depth = @tracks ? open_scope(hidden, fresh, saved) : -1
         saved_out = @out
         @out = String.new
-        exec_nodes(block.ikids, env)
-        result = @out
-        @out = saved_out
-        restore_locals(env, names, saved)
-        drop_locals(env, fresh)
+        begin
+          if block.ib.ikind == INode::K_PARAMS || names.size > 1
+            # Without one a lambda (`&f`) is called with none.
+            args = []
+            args << arg unless arg.nil?
+            bind_arguments(block, env, args)
+          elsif names.size == 1
+            env[names[0]] = arg
+          end
+          exec_nodes(block.ikids, env)
+          print_value(end_flow) if @flow == INode::JUMP_NEXT
+          result = @out
+        ensure
+          @out = saved_out
+          end_block(env, depth, hidden, fresh, saved)
+        end
         result
+      end
+
+      # Whether a `break` left the block rendered last: what it printed is no
+      # result then, and the value of the call that took it is the `break`'s.
+      def left_block? = @flow != 0
+
+      # Copies to env what a template rendered in scope, made from env,
+      # leaves for the rest of the view: its instance variables and its
+      # content_for blocks. Its locals stay its own.
+      def share_view_state(scope, env)
+        scope.each_key { |key| env[key] = scope[key] if key.start_with?("@") || key.start_with?("__content_") }
+        nil
       end
 
       # A `case` instead of `v == false`: `==` on a polymorphic value goes
@@ -248,8 +315,10 @@ module Cybertrain
         when false then "false"
         when Symbol then "#{v}"
         when Time then "#{v}"
-        when Array then "[#{v.map { |x| inspect_value(x) }.join(", ")}]"
+        when Array, Hash then ValueText.inspected(v)
         when Cybertrain::Model then "#<#{v.class.name} id: #{v.id}>"
+        when Range then "#{to_s_value(v.begin)}#{v.exclude_end? ? "..." : ".."}#{to_s_value(v.end)}"
+        when MatchData then v[0].to_s
         else "#{v.to_s}"
         end
       end
@@ -265,6 +334,8 @@ module Cybertrain
         elsif k == INode::K_LVAR
           v = env[n.istr]
           return v unless v.nil? && !env.key?(n.istr)
+          # Assigned in the template, but not on the way here.
+          return nil if n.iint == 1
 
           call_helper(n.istr, eval_args(n, env), eval_kwargs(n, env), nil, n, env)
         elsif k == INode::K_IVAR then env[n.istr]
@@ -306,34 +377,27 @@ module Cybertrain
           buf
         elsif k == INode::K_INDEX then index(eval_expr(n.ia, env), eval_expr(n.ib, env), n)
         elsif k == INode::K_FLOAT then n.iflt
-        elsif k == INode::K_CONST then @helpers.constant(n.istr)
-        elsif k == INode::K_ARRAY
-          items = []
-          elems = n.ikids
-          j = 0
-          while j < elems.size
-            items << eval_expr(elems[j], env)
-            j += 1
-          end
-          items
+        elsif k == INode::K_ARRAY then eval_array(n, env)
         elsif k == INode::K_HASH
           # while, not each_with_index: a block that captures n, env and
           # hash makes Spinel allocate a heap cell for each of them on every
           # call of eval_expr, Hash literal or not (three objects per
           # expression evaluated; docs/performance-next.md 9).
-          return url_literal(n, env) if n.iint == 1
-
           hash = {}
-          keys = n.ipairs
+          keys = n.ikids2
           vals = n.ikids
           j = 0
           while j < keys.size
-            hash[keys[j]] = eval_expr(vals[j], env)
+            key = keys[j]
+            if key.ikind == INode::K_SYM
+              hash[key.isym] = eval_expr(vals[j], env)
+            else
+              hash[key.istr] = eval_expr(vals[j], env)
+            end
             j += 1
           end
           hash
-        else
-          fail_at(n, "cannot evaluate node kind #{k}")
+        else eval_rare(n, env)
         end
       end
 
@@ -343,13 +407,9 @@ module Cybertrain
       # the block in call_object_method; any other block is a SyntaxError.
       def call_method(recv, name_sym, name_str, args, kwargs, block, env, node)
         case name_sym
-        when :nil?, :present?, :blank?
+        when :nil?, :present?, :blank?, :presence, :in?
           no_block(node, type_name(recv), name_str) unless block.nil?
-        end
-        case name_sym
-        when :nil? then return recv.nil?
-        when :present? then return !blank?(recv)
-        when :blank? then return blank?(recv)
+          return any_method(recv, name_sym, name_str, args, node)
         end
 
         unless block.nil?
@@ -360,12 +420,23 @@ module Cybertrain
           when Time
             call_method(recv, name_sym, name_str, args, kwargs, nil, env, node)
             no_block(node, "Time", name_str)
-          when Array then return array_block_method(recv, name_sym, name_str, args, block, env, node)
-          when Hash then return hash_block_method(recv, name_sym, name_str, args, block, env, node)
+          when Array then return array_block_method(recv, name_sym, name_str, args, block, env, node, @no_args)
+          when Hash then return hash_block_method(recv, name_sym, name_str, args, block, env, node, @no_args)
+          when Range then return range_block_method(recv, name_sym, name_str, args, block, env, node)
           when Cybertrain::Errors
-            return array_block_method(recv.objects, name_sym, name_str, args, block, env, node)
-          when SafeString, String, Integer, Float, Symbol, Cybertrain::AttributeError, Cybertrain::Params,
-            Cybertrain::Model, nil, true, false
+            return array_block_method(recv.objects, name_sym, name_str, args, block, env, node, @no_args)
+          when Integer
+            return integer_block_method(recv, name_sym, name_str, args, kwargs, block, env, node)
+          when Cybertrain::Params then return params_block_method(recv, name_sym, name_str, args, block, env, node)
+          when SafeString, String
+            return string_block_method(recv, name_sym, name_str, args, block, env, node)
+          when nil
+            # nil is the answer of `try` alone, which takes a block.
+            return nil if nil_method(name_sym, name_str, args, node).nil?
+
+            no_block(node, "nil", name_str)
+          when Float, Symbol, Regexp, MatchData, Closure, Cybertrain::AttributeError,
+            Cybertrain::Model, true, false
             call_method(recv, name_sym, name_str, args, kwargs, nil, env, node)
             no_block(node, type_name(recv), name_str)
           end
@@ -373,13 +444,14 @@ module Cybertrain
 
         # nil/true/false last: Spinel tests them with a generic equality.
         case recv
-        when SafeString then safe_string_method(recv, name_sym, name_str, node)
+        when SafeString then safe_string_method(recv, name_sym, name_str, args, node)
         when String then string_method(recv, name_sym, name_str, args, node)
-        when Integer then integer_method(recv, name_sym, name_str, args, node)
+        when Integer then integer_method(recv, name_sym, name_str, args, kwargs, node)
         when Float then float_method(recv, name_sym, name_str, args, node)
         when Symbol
-          return recv.to_s if name_sym == :to_s
-          undefined(node, name_str, "Symbol")
+          undefined(node, name_str, "Symbol") unless name_sym == :to_s
+          no_args(args, node, name_str)
+          recv.to_s
         # Time before Array, the order spikes/NOTES.md rule 8 asks for (seen
         # on Spinel 2026.09.12; status 8 has its probe on the pinned build).
         when Time then time_method(recv, name_sym, name_str, args, node)
@@ -393,13 +465,15 @@ module Cybertrain
             return object_method(recv, name_sym, name_str, args, kwargs, block, env, node)
           end
 
-          model_method(recv, name_sym, name_str, node)
-        when nil
-          return "" if name_sym == :to_s
-          undefined(node, name_str, "nil")
-        when true, false
-          return recv.to_s if name_sym == :to_s
-          undefined(node, name_str, recv.to_s)
+          v = model_method(recv, name_sym, name_str, node)
+          no_args(args, node, name_str)
+          v
+        when Range then range_method(recv, name_sym, name_str, args, node)
+        when Regexp then regexp_method(recv, name_sym, name_str, args, node)
+        when MatchData then match_method(recv, name_sym, name_str, args, node)
+        when Closure then closure_method(recv, name_sym, name_str, args, node)
+        when nil then nil_method(name_sym, name_str, args, node)
+        when true, false then truth_method(recv, name_sym, name_str, args, env, node)
         else
           other_method__form(recv, name_sym, name_str, args, kwargs, block, env, node)
         end
@@ -422,7 +496,8 @@ module Cybertrain
         rescue Cybertrain::Template::SyntaxError => e
           raise e
         rescue StandardError => e
-          relocate(e, node)
+          # A `break` has left the helper already.
+          relocate(e, node) if @flow == 0
         end
         result
       end
@@ -437,50 +512,73 @@ module Cybertrain
           idx += 1
           k = n.ikind
           if k == INode::K_TEXT then @out << n.istr
-          elsif k == INode::K_OUT then @out << to_output(eval_expr(n.ia, env))
-          elsif k == INode::K_OUT_RAW then @out << to_s_value(eval_expr(n.ia, env))
+          elsif k == INode::K_OUT
+            # First, as the expression may print itself (`<%= x.each do %>`).
+            text = to_output(eval_expr(n.ia, env))
+            @out << text
+          elsif k == INode::K_OUT_RAW
+            text = to_s_value(eval_expr(n.ia, env))
+            @out << text
           elsif k == INode::K_IF
             exec_nodes(truthy?(eval_expr(n.ia, env)) ? n.ikids : n.ikids2, env)
           elsif k == INode::K_EACH then exec_each(n, env)
           elsif k == INode::K_UNLESS
             exec_nodes(truthy?(eval_expr(n.ia, env)) ? n.ikids2 : n.ikids, env)
-          elsif k == INode::K_BLOCK_CALL
-            call = n.ia
-            v = call_helper(call.istr, eval_args(call, env), eval_kwargs(call, env), n, call, env)
-            @out << to_output(v) if n.iint == 1
+          elsif k == INode::K_BLOCK_CALL then exec_block_call(n, env)
           elsif k == INode::K_STMT then eval_expr(n.ia, env)
           elsif k == INode::K_ASSIGN then env[n.istr] = eval_expr(n.ia, env)
-          elsif k == INode::K_CASE then exec_case(n, env)
+          elsif k == INode::K_CASE then exec_nodes(case_branch(n, env), env)
+          elsif k == INode::K_FLOW
+            exec_nodes(n.ikids, env)
+            return nil if @flow != 0
+          elsif k == INode::K_VALUE_OUT then print_value(eval_expr(n.ia, env))
           end
+        end
+        nil
+      end
+
+      # `<%= helper do %>` and `<% helper do %>`; answers the helper's value.
+      def exec_block_call(n, env)
+        call = n.ia
+        call = local_there?(call, env) ? call.ia : call.ib if call.ikind == INode::K_READING
+        v = call_helper(call.istr, eval_args(call, env), eval_kwargs(call, env), n, call, env)
+        v = end_flow if @flow != 0
+        @out << to_output(v) if n.iint == 1
+        v
+      end
+
+      # The value of a helper's block, as Rails' capture prints it: where the
+      # block printed only blanks, a String takes their place, escaped unless it
+      # is safe, and anything else leaves nothing.
+      def print_value(v)
+        return nil unless Blank.text?(@out)
+
+        @out = String.new
+        case v
+        when SafeString, String then @out << to_output(v)
         end
         nil
       end
 
       # case/when: the subject is evaluated once, then each branch's values in
-      # order until one equals it (case_equal?); else runs when none does.
-      # The slot layout is in cybertrain/template/inode.rb.
-      def exec_case(n, env)
-        subject = eval_expr(n.ia, env)
+      # order until one matches it (when_matches?); the else branch when none
+      # does. The slot layout is in cybertrain/template/inode.rb.
+      def case_branch(n, env)
+        bare = n.ia.ikind == INode::K_NONE
+        subject = bare ? true : eval_expr(n.ia, env)
         branches = n.ikids
         i = 0
         while i + 1 < branches.size
-          values = branches[i].ikids
-          j = 0
-          while j < values.size
-            if case_equal?(subject, eval_expr(values[j], env))
-              exec_nodes(branches[i + 1].ikids, env)
-              return nil
-            end
-            j += 1
-          end
+          return branches[i + 1].ikids if when_matches?(subject, bare, branches[i].ikids, env)
+
           i += 2
         end
-        exec_nodes(n.ikids2, env)
-        nil
+        n.ikids2
       end
 
-      # The template's `==`, with numbers compared by value (Integer 1
-      # matches Float 1.0, as Ruby's `1.0 === 1` does).
+      # `r === l`: the template's `==`, with numbers compared by value (Integer
+      # 1 matches Float 1.0, as Ruby's `1.0 === 1` does), and what a Range, a
+      # regular expression and a lambda make of it.
       def case_equal?(l, r)
         case l
         when SafeString, String
@@ -498,25 +596,42 @@ module Cybertrain
           when Float then return l == r
           end
         end
+        case r
+        when Range then return range_cover?(r, l)
+        when Regexp then return regex_matches?(r, l)
+        when Closure then return truthy?(call_closure(r, list_of(l), r.lambda_node))
+        end
         l == r
       end
 
+      # Answers the collection, or the value of a `break`.
       def exec_each(n, env)
-        coll = eval_expr(n.ia, env)
+        given = eval_expr(n.ia, env)
+        coll = given
+        names = n.inames
+        one = !names.empty?
+        two = names.size > 1
+        patterns = n.ib.ikind == INode::K_PARAMS
         case coll
+        when Range then coll = range_items(coll, n) unless integer_range?(coll)
         when Cybertrain::Errors then coll = coll.objects
         end
-        names = n.inames
-        two = names.size > 1
-        saved = save_locals(env, names)
-        fresh = fresh_locals(env, n.ipairs)
+        hidden = hidden_by(names, n.ilater, env)
+        saved = save_locals(env, hidden)
+        fresh = fresh_locals(env, n.ipairs, n.ilater)
+        depth = @tracks ? open_scope(hidden, fresh, saved) : -1
+        # A block whose locals are its parameters has nothing to do between turns.
+        turns = @tracks || !fresh.empty?
         case coll
         when Array
           i = 0
           while i < coll.size
             item = coll[i]
-            if n.iint == 1
-              env[names[0]] = item
+            next_turn(env, fresh) if turns
+            if patterns
+              bind_turn(n, env, item, i)
+            elsif n.iint == 1
+              env[names[0]] = item if one
               env[names[1]] = i if two
             elsif two
               case item
@@ -527,36 +642,59 @@ module Cybertrain
                 env[names[0]] = item
                 env[names[1]] = nil
               end
-            else
+            elsif one
               env[names[0]] = item
             end
-            reset_locals(env, fresh)
             exec_nodes(n.ikids, env)
+            break if @flow != 0 && left_loop?
+
             i += 1
           end
-        when Hash
-          i = 0
-          coll.each do |key, value|
-            if two && n.iint == 0
-              env[names[0]] = key
-              env[names[1]] = value
-            else
-              pair = []
-              pair << key
-              pair << value
-              env[names[0]] = pair
-              env[names[1]] = i if two
-            end
-            reset_locals(env, fresh)
-            exec_nodes(n.ikids, env)
-            i += 1
-          end
+        when Hash then exec_each_pair(n, env, coll, fresh)
+        when Range then exec_each_number(n, env, coll, fresh)
         when nil then undefined(n, "each", "nil")
         else undefined(n, "each", type_name(coll))
         end
-        restore_locals(env, names, saved)
-        drop_locals(env, fresh)
+        end_block(env, depth, hidden, fresh, saved)
+        @flow == 0 ? given : end_flow
+      end
+
+      # exec_each over a Hash. Apart from it, as what a block captures costs the
+      # method it is in an allocation each, whatever the collection is.
+      def exec_each_pair(n, env, coll, fresh)
+        names = n.inames
+        patterns = n.ib.ikind == INode::K_PARAMS
+        i = 0
+        coll.each do |key, value|
+          next_turn(env, fresh)
+          if names.size > 1 && n.iint == 0 && !patterns
+            env[names[0]] = key
+            env[names[1]] = value
+          else
+            pair = []
+            pair << key
+            pair << value
+            if patterns
+              bind_turn(n, env, pair, i)
+            else
+              env[names[0]] = pair unless names.empty?
+              env[names[1]] = i if names.size > 1
+            end
+          end
+          exec_nodes(n.ikids, env)
+          break if @flow != 0 && left_loop?
+
+          i += 1
+        end
         nil
+      end
+
+      # One turn's arguments, for parameters that are not one or two names.
+      def bind_turn(n, env, item, i)
+        args = []
+        args << item
+        args << i if n.iint == 1
+        bind_arguments(n, env, args)
       end
 
       # Block parameters shadow outer names only inside the block.
@@ -585,22 +723,68 @@ module Cybertrain
         nil
       end
 
-      # Locals first assigned inside a block body (Compile lists them in the
-      # block's ipairs) are block-local, as in Ruby: those that do not exist
-      # yet when the block starts are nil at the start of every iteration and
-      # gone afterwards. A name that already exists outside is the outer
-      # variable, and assignments to it stay visible after the block.
-      def fresh_locals(env, names)
-        return names if names.empty?
+      # Gives the names a block hid their values back, and its own are gone.
+      # depth: where it stands in @stack, -1 when it is not kept there.
+      def end_block(env, depth, names, fresh, saved)
+        return leave_scopes(env, depth) if depth >= 0
 
-        names.reject { |name| env.key?(name) }
+        drop_locals(env, fresh)
+        restore_locals(env, names, saved)
       end
 
-      def reset_locals(env, fresh)
+      # The next turn of a block: its variables are nil.
+      def next_turn(env, fresh)
+        keep_variables(env) if @tracks
         i = 0
         while i < fresh.size
           env[fresh[i]] = nil
           i += 1
+        end
+        nil
+      end
+
+      # What a block hides while it runs: its parameters, names, and the variables
+      # around it that only come further down, later (INode, ilater), unless the
+      # template was given a local of that name. render notes those in env.
+      def hidden_by(names, later, env)
+        return names if later.empty?
+
+        out = Array.new(0) { "" }
+        names.each { |name| out << "#{name}" }
+        later.each { |name| out << "#{name}" unless env.key?("=#{name}") }
+        out
+      end
+
+      # The variables of a block, its ipairs and ilater: it begins without them,
+      # and they are gone after it. One that env has all the same is a local that
+      # the template was given, which its parser cannot know: an assignment to it
+      # stays. Called when save_locals has what hidden_by says.
+      def fresh_locals(env, names, later)
+        return names if names.empty?
+
+        drop_later(later, env) unless later.empty?
+        i = 0
+        while i < names.size
+          return names.reject { |name| env.key?(name) } if env.key?(names[i])
+
+          i += 1
+        end
+        names
+      end
+
+      def drop_later(names, env)
+        names.each { |name| env.delete(name) unless env.key?("=#{name}") }
+        nil
+      end
+
+      # Notes which of the names (Template#later_names) the template was given.
+      def note_given(names, env)
+        names.each do |name|
+          if env.key?(name)
+            env["=#{name}"] = true
+          else
+            env.delete("=#{name}")
+          end
         end
         nil
       end
@@ -621,9 +805,39 @@ module Cybertrain
         return nil if recv.nil? && n.iint == 1
         return index(recv, n.istr, n) if flash_reader?(n, recv)
 
+        return keyword_call(recv, n, env) unless n.ipairs.empty?
+
+        block = n.ib.ikind == INode::K_NONE ? nil : call_block_of(n, env)
+        v = call_method(recv, n.isym, n.istr, eval_args(n, env), @no_kwargs, block, env, n)
+        @flow == 0 ? v : end_flow
+      end
+
+      # A method call with keywords. Of the values with a table here only an
+      # Integer reads any, `1.step(by: 2, to: 9)`; the others must not lose them.
+      def keyword_call(recv, n, env)
+        kwargs = n.isplat ? method_kwargs(recv, n, env) : eval_kwargs(n, env)
+        v = call_method(recv, n.isym, n.istr, eval_args(n, env), kwargs, call_block_of(n, env), env, n)
+        return end_flow if @flow != 0
+        return v if kwargs.empty?
+
+        case recv
+        when Integer then return v if n.isym == :step
+        when nil then return v if n.isym == :try
+        when Cybertrain::Model then return v if @helpers.model_call?(n.isym)
+        when Time, SafeString, String, Float, Symbol, Array, Hash, Range, Regexp, MatchData, Closure,
+          Cybertrain::Errors, Cybertrain::Params, nil, true, false then nil
+        else return v
+        end
+        fail_at(n, "'#{n.istr}' of #{type_name(recv)} takes no keywords")
+      end
+
+      # The K_BLOCK of a call, else nil. Most calls have none: the two frequent
+      # ones ask that themselves.
+      def call_block_of(n, env)
         blk = n.ib
-        block = blk.ikind == INode::K_BLOCK ? blk : nil
-        call_method(recv, n.isym, n.istr, eval_args(n, env), eval_kwargs(n, env), block, env, n)
+        return nil if blk.ikind == INode::K_NONE
+
+        blk.ikind == INode::K_BLOCK ? blk : passed_block(blk, env)
       end
 
       # `flash.notice` and `flash.alert`: `flash` is a Hash in a template.
@@ -637,37 +851,16 @@ module Cybertrain
         from.ikind == INode::K_LVAR || (from.ikind == INode::K_CALL && from.ia.ikind == INode::K_NONE)
       end
 
-      # `link_to "x", { action: :index, host: "a.example" }`: the keys written
-      # as Symbols are Symbols, the options a helper takes from Ruby; a key
-      # written as text stays a parameter (Compile.mark_address). A Hash that
-      # is a value in it is none of this: its keys are text.
-      def url_literal(n, env)
-        keys = n.ipairs
-        texts = n.inames
-        out = URL_LITERAL.dup
-        j = 0
-        while j < keys.size
-          value = eval_expr(n.ikids[j], env)
-          if texts[j] == "text"
-            out[keys[j]] = value
-          else
-            out[keys[j].to_sym] = value
-          end
-          j += 1
-        end
-        out
-      end
-
-      # Seeded with both kinds of keys, and the kinds of values.
-      URL_LITERAL = { "" => [nil, 0, 0.0, "", true, :a][0], a: [nil, 0, 0.0, "", true, :a][0] }
-      URL_LITERAL.clear
-
       def eval_helper_call(n, env)
         if n.istr == "yield"
           key = n.ikids.empty? ? "__content" : "__content_#{to_s_value(eval_expr(n.ikids[0], env))}"
-          return env[key]
+          content = env[key]
+          # As Rails: a slot that nothing filled is an empty text, not nil.
+          return content.nil? ? SafeString.of("") : content
         end
-        call_helper(n.istr, eval_args(n, env), eval_kwargs(n, env), nil, n, env)
+        block = n.ib.ikind == INode::K_NONE ? nil : call_block_of(n, env)
+        v = call_helper(n.istr, eval_args(n, env), eval_kwargs(n, env), block, n, env)
+        @flow == 0 ? v : end_flow
       end
 
       def call_helper(name, args, kwargs, block, node, env)
@@ -686,9 +879,24 @@ module Cybertrain
           # Kept as is too (the message names the file to add).
           raise e
         rescue StandardError => e
-          relocate(e, node)
+          # A `break` has left the helper already.
+          relocate(e, node) if @flow == 0
         end
         result
+      end
+
+      # The items of an Array literal.
+      def eval_array(n, env)
+        return splat_list(n.ikids, env) if n.isplat
+
+        elems = n.ikids
+        items = []
+        i = 0
+        while i < elems.size
+          items << eval_expr(elems[i], env)
+          i += 1
+        end
+        items
       end
 
       # Calls without arguments (most of them) share one empty Array / Hash
@@ -696,6 +904,7 @@ module Cybertrain
       # args or kwargs.
       def eval_args(n, env)
         return @no_args if n.ikids.empty?
+        return splat_list(n.ikids, env) if n.isplat
 
         # while, not each: a block here was a Proc and its closure cells per
         # call, and this runs for nearly every call in a template.
@@ -711,6 +920,7 @@ module Cybertrain
 
       def eval_kwargs(n, env)
         return @no_kwargs if n.ipairs.empty?
+        return splat_kwargs(n, env) if n.isplat
 
         keys = n.ipairs
         values = n.ikids2
@@ -731,7 +941,17 @@ module Cybertrain
       end
 
       def undefined(node, name, type)
-        fail_at(node, "undefined method '#{name}' for #{type}")
+        message = "undefined method '#{name}' for #{type}"
+        case type
+        when "nil", "true", "false" then fail_at(node, message)
+        end
+        unknown_call(node, message)
+      end
+
+      # fail_at with what a `rescue` lets through.
+      def unknown_call(node, message)
+        @last_error = "#{@name}:#{node.iline}: #{message}"
+        raise UnknownCall, @last_error
       end
 
       # A block given to a method that takes none: the template is wrong
@@ -749,6 +969,9 @@ module Cybertrain
       def relocate(error, node)
         raise error if error.message == @last_error
 
+        case error
+        when UnknownCall then unknown_call(node, error.message)
+        end
         fail_at(node, error.message)
       end
 
@@ -768,18 +991,15 @@ module Cybertrain
         when Cybertrain::Errors then "Errors"
         when Cybertrain::AttributeError then "Error"
         when Cybertrain::Params then "Params"
+        when Range then "Range"
+        when Regexp then "Regexp"
+        when MatchData then "MatchData"
+        when Closure then "Proc"
         else v.class.name
         end
       end
 
-      def inspect_value(v)
-        case v
-        when String then v.inspect
-        when nil then "nil"
-        when Symbol then ":#{v}"
-        else to_s_value(v)
-        end
-      end
+      def inspect_value(v) = ValueText.inspected(v)
 
       def blank?(v)
         case v
@@ -840,9 +1060,21 @@ module Cybertrain
             when SafeString then return l + r.to_s
             when String then return l + r
             end
+          elsif kind == INode::K_MUL
+            case r
+            when Integer
+              fail_at(node, "argument must be non-negative") if r < 0
+              return l * r
+            end
+          end
+        when Array
+          case r
+          when Array
+            return l + r if kind == INode::K_ADD
+            return array_difference(l, r) if kind == INode::K_SUB
           end
         end
-        fail_at(node, "undefined operation #{type_name(l)} #{op} #{type_name(r)}")
+        rare_arithmetic(kind, op, l, r, node)
       end
 
       def int_op(kind, l, r, node)
@@ -869,29 +1101,52 @@ module Cybertrain
         end
       end
 
-      # -1, 0 or 1; raises for values Ruby would not compare.
-      def compare(l, r, node)
+      # What order and rank answer for two values that have none.
+      NO_ORDER = 2
+
+      # -1, 0 or 1, as `<` and its kin compare; NO_ORDER for values that they do
+      # not.
+      def order(l, r)
         case l
         when Integer
           case r
           when Integer then return l <=> r
-          when Float then return l.to_f <=> r
+          when Float then return float_order(l.to_f, r)
           end
         when Float
           case r
-          when Integer then return l <=> r.to_f
-          when Float then return l <=> r
+          when Integer then return float_order(l, r.to_f)
+          when Float then return float_order(l, r)
           end
-        when String
+        when SafeString, String
           case r
-          when String then return l <=> r
+          when SafeString, String then return l.to_s <=> r.to_s
           end
         when Time
           case r
           when Time then return l <=> r
           end
+        when Symbol
+          case r
+          when Symbol then return l.name <=> r.name
+          end
         end
+        NO_ORDER
+      end
+
+      # order, and a template error where there is none.
+      def compare(l, r, node)
+        case l
+        when Integer
+          case r
+          when Integer then return l <=> r
+          end
+        end
+        c = order(l, r)
+        return c unless c == NO_ORDER
+
         fail_at(node, "comparison of #{type_name(l)} with #{type_name(r)} failed")
+        0
       end
 
       def index(recv, key, node)
@@ -899,22 +1154,24 @@ module Cybertrain
         when Array
           case key
           when Integer then return recv[key]
+          when Range then return array_slice(recv, key, node)
           end
           fail_at(node, "no implicit conversion of #{type_name(key)} into Integer")
-        when Hash then return recv[key_in(recv, key)]
+        when Hash then return recv[exact_key(key)]
         when Cybertrain::Errors then return recv[symbol_key(key)]
         when Cybertrain::Params then return recv[hash_key(key)]
-        when String
-          case key
-          when Integer then return recv[key]
-          end
-          fail_at(node, "no implicit conversion of #{type_name(key)} into Integer")
+        when SafeString, String then return string_index(recv.to_s, key, node)
+        when MatchData then return match_group(recv, key, node)
+        when Closure
+          args = []
+          args << key
+          return call_closure(recv, args, node)
         when nil then undefined(node, "[]", "nil")
         else undefined(node, "[]", type_name(recv))
         end
       end
 
-      # Template hashes are keyed by String; :key and "key" both find "key".
+      # The text of a key of what is read by Symbol and String alike: params.
       def hash_key(key)
         case key
         when String then key
@@ -923,13 +1180,11 @@ module Cybertrain
         end
       end
 
-      # The key of `h` that `key` finds: itself where the Hash is keyed by
-      # what the columns hold (group(:article_id).count), else its text.
-      def key_in(h, key)
+      # A Hash's key: itself, as in Ruby, where a SafeString is a String.
+      def exact_key(key)
         case key
-        when String then key
-        when Symbol then key.name
-        else h.key?(key) ? key : to_s_value(key)
+        when SafeString then key.to_s
+        else key
         end
       end
 
@@ -943,17 +1198,28 @@ module Cybertrain
 
       # --- per-type method tables -------------------------------------------
 
-      def safe_string_method(s, sym, name, node)
+      # A safe text's own; the answers of the others are no longer safe, as in
+      # Rails.
+      def safe_string_method(s, sym, name, args, node)
         case sym
-        when :to_s then s
-        when :html_safe? then true
-        when :size, :length then s.to_s.length
-        when :empty? then s.to_s.empty?
-        else undefined(node, name, "SafeString")
+        when :to_s, :html_safe
+          no_args(args, node, name)
+          s
+        when :html_safe?
+          no_args(args, node, name)
+          true
+        else string_method(s.to_s, sym, name, args, node)
         end
       end
 
       def string_method(s, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :to_s, :upcase, :downcase, :capitalize, :strip, :size, :length, :empty?, :to_i, :html_safe, :html_safe?
+            no_args(args, node, name)
+          when :include? then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :to_s then s
         when :upcase then s.upcase
@@ -966,13 +1232,27 @@ module Cybertrain
         when :html_safe then SafeString.of(s.to_s)
         when :html_safe? then false
         when :include? then s.include?(string_arg(args, 0, node, name))
-        when :start_with? then s.start_with?(string_arg(args, 0, node, name))
-        when :end_with? then s.end_with?(string_arg(args, 0, node, name))
+        when :start_with?, :end_with?
+          i = 0
+          while i < args.size
+            text = string_arg(args, i, node, name)
+            return true if sym == :start_with? ? s.start_with?(text) : s.end_with?(text)
+
+            i += 1
+          end
+          false
+        when :match?, :match, :sub, :gsub, :scan, :split, :[], :=~, :===
+          string_pattern_method(s, sym, name, args, node)
         else undefined(node, name, "String")
         end
       end
 
-      def integer_method(n, sym, name, args, node)
+      def integer_method(n, sym, name, args, kwargs, node)
+        unless args.empty?
+          case sym
+          when :to_s, :to_i, :to_f, :zero?, :positive?, :negative?, :abs then no_args(args, node, name)
+          end
+        end
         case sym
         when :to_s then n.to_s
         when :to_i then n
@@ -981,11 +1261,19 @@ module Cybertrain
         when :positive? then n > 0
         when :negative? then n < 0
         when :abs then n.abs
+        when :times, :upto, :downto, :step then integer_items(n, sym, name, args, kwargs, node)
         else undefined(node, name, "Integer")
         end
       end
 
       def float_method(f, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :to_s, :to_i, :to_f, :zero?, :positive?, :negative?, :abs, :floor, :ceil
+            no_args(args, node, name)
+          when :round then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :to_s then f.to_s
         when :to_i then f.to_i
@@ -1002,6 +1290,12 @@ module Cybertrain
       end
 
       def time_method(t, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :year, :month, :day, :hour, :min, :sec, :to_s, :to_i then no_args(args, node, name)
+          when :strftime then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :year then t.year
         when :month then t.month
@@ -1017,15 +1311,27 @@ module Cybertrain
       end
 
       def array_method(a, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :size, :length, :count, :empty?, :any?, :none?, :reverse, :to_a, :to_s, :sum, :min, :max, :sort, :uniq,
+            :compact, :flatten, :reverse_each, :each, :find_each, :each_with_index, :to_h, :tally
+            no_args(args, node, name)
+          when :include?, :join, :with_index, :zip then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :size, :length, :count then a.size
         when :empty? then a.empty?
-        when :any?
+        when :any?, :none?
           found = false
           a.each { |x| found = true if truthy?(x) }
-          found
-        when :first then a.first
-        when :last then a.last
+          found == (sym == :any?)
+        when :first then args.empty? ? a.first : array_method(a, :take, name, args, node)
+        when :last
+          return a.last if args.empty?
+
+          count = size_arg(args, node, name)
+          a[a.size > count ? a.size - count : 0, count]
         when :reverse then a.reverse
         # Array#include? on a polymorphic receiver mis-dispatches
         # (spikes/NOTES.md rule 14): compare element by element.
@@ -1036,26 +1342,15 @@ module Cybertrain
           a.each { |x| found = true if x == needle }
           found
         when :join
-          sep = args.empty? ? "" : string_arg(args, 0, node, name)
-          a.map { |x| to_s_value(x) }.join(sep)
+          join_list(a, args.empty? ? "" : string_arg(args, 0, node, name), @no_args, node)
         when :to_a then a
-        when :sum
-          no_args(args, node, name)
-          sum_values(a, node)
-        when :min
-          no_args(args, node, name)
-          extreme(a, a, -1, node)
-        when :max
-          no_args(args, node, name)
-          extreme(a, a, 1, node)
-        when :sort
-          no_args(args, node, name)
-          pick_indices(a, sorted_indices(a, node))
-        when :uniq
-          no_args(args, node, name)
-          uniq_values(a)
+        when :to_s then to_s_value(a)
+        when :sum then sum_values(a, node)
+        when :min then extreme(a, a, -1, node)
+        when :max then extreme(a, a, 1, node)
+        when :sort then pick_indices(a, sorted_indices(a, node))
+        when :uniq then uniq_values(a)
         when :compact
-          no_args(args, node, name)
           out = []
           a.each do |x|
             case x
@@ -1065,9 +1360,8 @@ module Cybertrain
           end
           out
         when :flatten
-          no_args(args, node, name)
           out = []
-          flatten_into(out, a)
+          flatten_into(out, a, @no_args, node)
           out
         when :take
           n = size_arg(args, node, name)
@@ -1086,7 +1380,14 @@ module Cybertrain
             i += 1
           end
           out
+        # What goes over the items without a block answers them, so that the
+        # method called on it finds them (`list.each_with_index.map { }`).
         when :each_slice then slices(a, args, node)
+        when :each_cons then runs_of(a, args, node)
+        when :reverse_each then a.reverse
+        when :each, :find_each then a
+        when :each_with_index, :with_index
+          zip_values(a, numbers(a.size, sym == :with_index ? first_number(args, node) : 0, 1))
         when :zip
           fail_at(node, "wrong number of arguments for 'zip'") if args.empty?
           other = args[0]
@@ -1094,41 +1395,62 @@ module Cybertrain
           when Array then return zip_values(a, other)
           end
           fail_at(node, "'zip' expects an Array, got #{type_name(other)}")
+        when :to_h then hash_of(a, node)
+        when :tally then tally_values(a)
         else undefined(node, name, "Array")
         end
       end
 
       # --- blocks ------------------------------------------------------------
 
-      # The methods an Array takes a block on. The block's value for an
-      # element is block_value's; `each` and `each_slice` iterate with a
-      # `do` block in a <% %> tag instead (EachNode).
-      def array_block_method(a, sym, name, args, block, env, node)
-        # None of the block methods takes an argument: `sum(0.0) { ... }`
-        # would silently drop the 0.0, so it is refused as `sum(10)` is.
+      # The methods an Array takes a block on. seconds: what the block is given
+      # beside each item (the numbers of `map.with_index`), or an empty Array.
+      def array_block_method(a, sym, name, args, block, env, node, seconds)
+        # Few of them take an argument: `sum(0.0) { ... }` would silently drop
+        # the 0.0, so it is refused as `sum(10)` is.
         case sym
         when :map, :collect, :select, :filter, :reject, :find, :detect, :any?, :all?, :none?, :count, :sum, :sort_by,
-          :min_by, :max_by, :group_by
+          :min_by, :max_by, :group_by, :index_by, :to_h, :each, :each_with_index, :reverse_each, :find_each
           no_args(args, node, name)
         end
         case sym
-        when :map, :collect then block_values(block, env, a, name, node)
-        when :select, :filter then pick_truthy(a, block_values(block, env, a, name, node), true)
-        when :reject then pick_truthy(a, block_values(block, env, a, name, node), false)
+        when :map, :collect then block_values(block, env, a, seconds, WANT_VALUES)
+        when :select, :filter then pick_truthy(a, block_values(block, env, a, seconds, WANT_VALUES), true)
+        when :reject then pick_truthy(a, block_values(block, env, a, seconds, WANT_VALUES), false)
         when :find, :detect
-          i = block_find(block, env, a, true, name, node)
-          i < 0 ? nil : a[i]
-        when :any? then block_find(block, env, a, true, name, node) >= 0
-        when :all? then block_find(block, env, a, false, name, node) < 0
-        when :none? then block_find(block, env, a, true, name, node) < 0
-        when :count then pick_truthy(a, block_values(block, env, a, name, node), true).size
-        when :sum then sum_values(block_values(block, env, a, name, node), node)
-        when :sort_by then pick_indices(a, sorted_indices(block_values(block, env, a, name, node), node))
-        when :min_by then extreme(a, block_values(block, env, a, name, node), -1, node)
-        when :max_by then extreme(a, block_values(block, env, a, name, node), 1, node)
-        when :group_by then group_values(a, block_values(block, env, a, name, node))
-        when :each, :each_with_index, :each_slice
-          raise SyntaxError, "#{@name}:#{node.iline}: #{name} takes a do block in a <% %> tag (<% x.each_slice(n) do |y| %>...<% end %> for each_slice)"
+          found = block_values(block, env, a, seconds, WANT_TRUE)
+          found.empty? ? nil : found[0]
+        when :any? then !block_values(block, env, a, seconds, WANT_TRUE).empty?
+        when :all? then block_values(block, env, a, seconds, WANT_FALSE).empty?
+        when :none? then block_values(block, env, a, seconds, WANT_TRUE).empty?
+        when :count then pick_truthy(a, block_values(block, env, a, seconds, WANT_VALUES), true).size
+        when :sum then sum_values(block_values(block, env, a, seconds, WANT_VALUES), node)
+        when :sort_by
+          pick_indices(a, sorted_indices(block_values(block, env, a, seconds, WANT_VALUES), node))
+        when :min_by then extreme(a, block_values(block, env, a, seconds, WANT_VALUES), -1, node)
+        when :max_by then extreme(a, block_values(block, env, a, seconds, WANT_VALUES), 1, node)
+        when :group_by then group_values(a, block_values(block, env, a, seconds, WANT_VALUES))
+        when :index_by then index_values(a, block_values(block, env, a, seconds, WANT_VALUES))
+        when :to_h then hash_of(block_values(block, env, a, seconds, WANT_VALUES), node)
+        when :each, :find_each
+          block_values(block, env, a, @no_args, WANT_NONE)
+          a
+        when :each_with_index
+          block_values(block, env, a, numbers(a.size, 0, 1), WANT_NONE)
+          a
+        when :with_index
+          block_values(block, env, a, numbers(a.size, first_number(args, node), 1), WANT_NONE)
+          a
+        when :each_with_object
+          memo = memo_of(args, node)
+          block_values(block, env, a, repeated(memo, a.size), WANT_NONE)
+          memo
+        when :reverse_each
+          block_values(block, env, a.reverse, @no_args, WANT_NONE)
+          a
+        when :each_slice, :each_cons
+          block_values(block, env, array_method(a, sym, name, args, node), @no_args, WANT_NONE)
+          a
         else
           array_method(a, sym, name, args, node)
           no_block(node, "Array", name)
@@ -1138,12 +1460,19 @@ module Cybertrain
       # A Hash's block methods see [key, value] pairs (two block parameters
       # take them apart); select and reject answer a Hash, the rest what the
       # Array method does over the pairs.
-      def hash_block_method(h, sym, name, args, block, env, node)
+      def hash_block_method(h, sym, name, args, block, env, node, seconds)
         case sym
+        when :fetch
+          fail_at(node, "wrong number of arguments for 'fetch'") if args.empty?
+          key = exact_key(args[0])
+          h.key?(key) ? h[key] : block_value(args[0], block, env)
         when :select, :filter, :reject
           no_args(args, node, name)
           pairs = hash_pairs(h)
-          keep = pick_truthy(pairs, block_values(block, env, pairs, name, node), sym != :reject)
+          # These give a block a key and a value, the others a pair.
+          firsts = seconds.empty? ? h.keys : pairs
+          others = seconds.empty? ? h.values : seconds
+          keep = pick_truthy(pairs, block_values(block, env, firsts, others, WANT_VALUES), sym != :reject)
           out = {}
           keep.each do |pair|
             case pair
@@ -1151,8 +1480,15 @@ module Cybertrain
             end
           end
           out
-        when :map, :collect, :find, :detect, :any?, :all?, :none?, :count, :sum, :sort_by, :min_by, :max_by, :group_by
-          array_block_method(hash_pairs(h), sym, name, args, block, env, node)
+        when :each, :each_with_index, :reverse_each, :each_slice, :each_cons
+          array_block_method(hash_pairs(h), sym, name, args, block, env, node, seconds)
+          h
+        when :each_pair, :each_key, :each_value
+          block_values(block, env, hash_method(h, sym, name, args, node), @no_args, WANT_NONE)
+          h
+        when :map, :collect, :find, :detect, :any?, :all?, :none?, :count, :sum, :sort_by, :min_by, :max_by,
+          :group_by, :index_by, :to_h, :each_with_object
+          array_block_method(hash_pairs(h), sym, name, args, block, env, node, seconds)
         else
           hash_method(h, sym, name, args, node)
           no_block(node, "Hash", name)
@@ -1168,84 +1504,6 @@ module Cybertrain
           pairs << pair
         end
         pairs
-      end
-
-      # The block's value for every item, in order. Block parameters shadow
-      # outer names for the call and are restored after it, as each's are.
-      # A block that raises still restores them (and the output buffer):
-      # the console keeps one environment from line to line. The cleanup is
-      # an `ensure` in a plain method, not a yielding one, as in render.
-      def block_values(block, env, items, name, node)
-        names = block.inames
-        saved = save_locals(env, names)
-        fresh = fresh_locals(env, block.ipairs)
-        saved_out = @out
-        out = []
-        begin
-          i = 0
-          while i < items.size
-            out << block_value(block, env, fresh, items[i], name, node)
-            i += 1
-          end
-        ensure
-          @out = saved_out
-          restore_locals(env, names, saved)
-          drop_locals(env, fresh)
-        end
-        out
-      end
-
-      # The index of the first item whose block value is truthy (want true)
-      # or falsy (want false), or -1; stops there, as Ruby's find and any? do.
-      def block_find(block, env, items, want, name, node)
-        names = block.inames
-        saved = save_locals(env, names)
-        fresh = fresh_locals(env, block.ipairs)
-        saved_out = @out
-        found = -1
-        begin
-          i = 0
-          while found < 0 && i < items.size
-            found = i if truthy?(block_value(block, env, fresh, items[i], name, node)) == want
-            i += 1
-          end
-        ensure
-          @out = saved_out
-          restore_locals(env, names, saved)
-          drop_locals(env, fresh)
-        end
-        found
-      end
-
-      # Binds item to the block's parameters (two parameters take an Array
-      # item apart, as each does) and evaluates the block: a { } block's
-      # expression, or a do block's statements and then its last one, whose
-      # value it is. What the statements print is discarded.
-      def block_value(block, env, fresh, item, name, node)
-        names = block.inames
-        if names.size > 1
-          case item
-          when Array
-            env[names[0]] = item[0]
-            env[names[1]] = item[1]
-          else
-            env[names[0]] = item
-            env[names[1]] = nil
-          end
-        elsif names.size == 1
-          env[names[0]] = item
-        end
-        reset_locals(env, fresh)
-        value = block.ic
-        fail_at(node, "#{name}'s block must end in a value") if value.ikind == INode::K_NONE
-        before = block.ikids2
-        unless before.empty?
-          saved_out = @out
-          @out = String.new
-          exec_nodes(before, env)
-          @out = saved_out
-        end
-        eval_expr(value, env)
       end
 
       def pick_truthy(items, values, want)
@@ -1325,19 +1583,24 @@ module Cybertrain
       end
 
       def no_args(args, node, name)
-        fail_at(node, "wrong number of arguments for '#{name}'") unless args.empty?
+        unknown_call(node, "wrong number of arguments for '#{name}'") unless args.empty?
+        nil
+      end
+
+      def most_args(args, most, node, name)
+        unknown_call(node, "wrong number of arguments for '#{name}'") if args.size > most
         nil
       end
 
       # The item whose key is smallest (dir -1) or largest (dir 1), the first
-      # of equals, or nil for no items; keys compare as `<` does.
+      # of equals, or nil for no items; keys compare as `<=>` does.
       def extreme(items, keys, dir, node)
         return nil if items.empty?
 
         best = 0
         i = 1
         while i < keys.size
-          best = i if compare(keys[i], keys[best], node) * dir > 0
+          best = i if sort_order(keys[i], keys[best], node) * dir > 0
           i += 1
         end
         items[best]
@@ -1366,7 +1629,7 @@ module Cybertrain
             a = lo
             b = mid
             while a < mid && b < hi
-              if compare(keys[src[a]], keys[src[b]], node) > 0
+              if sort_order(keys[src[a]], keys[src[b]], node) > 0
                 dst << src[b]
                 b += 1
               else
@@ -1390,13 +1653,13 @@ module Cybertrain
         src
       end
 
-      # group_by: a Hash from each key (as a String, like every template
-      # Hash) to the items with that key, in first-seen order.
+      # group_by: a Hash from each key to the items with that key, in
+      # first-seen order.
       def group_values(items, keys)
-        groups = {}
+        groups = Interpreter.empty_hash
         i = 0
         while i < items.size
-          key = hash_key(keys[i])
+          key = exact_key(keys[i])
           list = groups[key]
           if list.nil?
             list = []
@@ -1419,17 +1682,47 @@ module Cybertrain
         out
       end
 
-      def flatten_into(out, a)
+      # around: the lists that a is in.
+      def flatten_into(out, a, around, node)
         a.each do |x|
           case x
-          when Array then flatten_into(out, x)
+          when Array
+            flatten_into(out, x, lists_around(x, a, around, "tried to flatten recursive array", node), node)
           else out << x
           end
         end
         nil
       end
 
+      # `a.join(sep)`, which joins the lists in a alike.
+      def join_list(a, sep, around, node)
+        out = +""
+        i = 0
+        while i < a.size
+          x = a[i]
+          out << sep if i > 0
+          case x
+          when String then out << x
+          when Array
+            out << join_list(x, sep, lists_around(x, a, around, "recursive array join", node), node)
+          else out << to_s_value(x)
+          end
+          i += 1
+        end
+        out
+      end
+
+      # around and a, the lists that x is in, which x must not be one of.
+      def lists_around(x, a, around, message, node)
+        lists = []
+        around.each { |list| lists << list }
+        lists << a
+        fail_at(node, message) if ValueText.in_itself?(x, lists)
+        lists
+      end
+
       def slices(a, args, node)
+        most_args(args, 1, node, "each_slice")
         n = int_arg(args, 0, node, "each_slice")
         fail_at(node, "'each_slice' expects a positive size, got #{n}") if n <= 0
         out = []
@@ -1443,6 +1736,20 @@ module Cybertrain
           end
           out << slice
           i += n
+        end
+        out
+      end
+
+      # each_cons
+      def runs_of(a, args, node)
+        most_args(args, 1, node, "each_cons")
+        n = int_arg(args, 0, node, "each_cons")
+        fail_at(node, "'each_cons' expects a positive size, got #{n}") if n <= 0
+        out = []
+        i = 0
+        while i + n <= a.size
+          out << a[i, n]
+          i += 1
         end
         out
       end
@@ -1461,36 +1768,66 @@ module Cybertrain
       end
 
       def size_arg(args, node, name)
+        most_args(args, 1, node, name)
         n = int_arg(args, 0, node, name)
         fail_at(node, "'#{name}' expects a non-negative size, got #{n}") if n < 0
         n
       end
 
       def hash_method(h, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :size, :length, :count, :empty?, :any?, :none?, :keys, :each_key, :values, :each_value, :to_a, :to_h,
+            :to_s, :compact, :each, :each_pair
+            no_args(args, node, name)
+          when :[], :key?, :has_key?, :include?, :member? then most_args(args, 1, node, name)
+          when :fetch then most_args(args, 2, node, name)
+          end
+        end
         case sym
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?
-          h[key_in(h, args[0])]
-        when :key?
-          fail_at(node, "wrong number of arguments for 'key?'") if args.empty?
-          h.key?(key_in(h, args[0]))
+          h[exact_key(args[0])]
+        when :key?, :has_key?, :include?, :member?
+          fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
+          h.key?(exact_key(args[0]))
         when :fetch
           fail_at(node, "wrong number of arguments for 'fetch'") if args.empty?
-          key = key_in(h, args[0])
+          key = exact_key(args[0])
           return h[key] if h.key?(key)
           return args[1] if args.size > 1
           fail_at(node, "key not found: #{inspect_value(args[0])}")
+        when :dig
+          fail_at(node, "wrong number of arguments for 'dig'") if args.empty?
+          value = h[exact_key(args[0])]
+          i = 1
+          while i < args.size && !value.nil?
+            value = index(value, args[i], node)
+            i += 1
+          end
+          value
         when :size, :length, :count then h.size
-        when :empty? then h.empty?
+        when :empty?, :none? then h.empty?
         when :any? then !h.empty?
-        when :keys then h.keys
-        when :values then h.values
-        when :to_a then hash_pairs(h)
+        when :compact then compact_hash(h)
+        when :to_s then to_s_value(h)
+        when :keys, :each_key then h.keys
+        when :values, :each_value then h.values
+        when :to_a, :each, :each_pair then hash_pairs(h)
+        when :to_h then h
+        when :each_with_index, :reverse_each, :each_slice, :each_cons
+          array_method(hash_pairs(h), sym, name, args, node)
         else undefined(node, name, "Hash")
         end
       end
 
       def errors_method(e, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :any?, :empty?, :count, :size, :full_messages then no_args(args, node, name)
+          when :[], :key?, :include? then most_args(args, 1, node, name)
+          end
+        end
         case sym
         when :any? then !e.empty?
         when :empty?, :none?, :blank? then e.empty?
@@ -1512,27 +1849,37 @@ module Cybertrain
         end
       end
 
-      # The Hashes of errors with text for keys, as a template reads a Hash.
+      def params_block_method(p, sym, name, args, block, env, node)
+        params_method(p, sym, name, args, node) unless sym == :fetch && !args.empty?
+        no_block(node, "Params", name) unless sym == :fetch
+        key = hash_key(args[0])
+        p.key?(key) ? p[key] : block_value(args[0], block, env)
+      end
+
+      # What a block makes of one value.
+      def block_value(value, block, env) = block_values(block, env, list_of(value), @no_args, WANT_VALUES)[0]
+
+      # The Hashes of errors with a Symbol for each key, as Rails answers them.
       def named_messages(e)
-        out = { "" => Array.new(0) { "" } }
-        out.delete("")
-        e.attribute_names.each { |attribute| out[attribute.name] = e[attribute] }
+        out = { :_ => Array.new(0) { "" } }
+        out.delete(:_)
+        e.attribute_names.each { |attribute| out[attribute] = e[attribute] }
         out
       end
 
       def named_details(e)
-        out = { "" => [named_options(Cybertrain::Errors::NO_OPTIONS)] }
-        out.delete("")
+        out = { :_ => [named_options(Cybertrain::Errors::NO_OPTIONS)] }
+        out.delete(:_)
         e.attribute_names.each do |attribute|
-          out[attribute.name] = e.where(attribute).map { |error| named_options(error.details) }
+          out[attribute] = e.where(attribute).map { |error| named_options(error.details) }
         end
         out
       end
 
       def named_options(options)
-        out = { "" => ["", 0, 0.0, true, nil, :x][0] }
-        out.delete("")
-        options.each { |key, value| out[key.name] = value }
+        out = { :_ => ["", 0, 0.0, true, nil, :x][0] }
+        out.delete(:_)
+        options.each { |key, value| out[key] = value }
         out
       end
 
@@ -1554,6 +1901,13 @@ module Cybertrain
       end
 
       def params_method(p, sym, name, args, node)
+        unless args.empty?
+          case sym
+          when :empty? then no_args(args, node, name)
+          when :[], :key?, :has_key?, :include?, :member? then most_args(args, 1, node, name)
+          when :fetch then most_args(args, 2, node, name)
+          end
+        end
         case sym
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?
@@ -1606,3 +1960,8 @@ module Cybertrain
     end
   end
 end
+
+require "cybertrain/template/rare_values"
+require "cybertrain/template/value_methods"
+require "cybertrain/template/control"
+require "cybertrain/template/pattern_methods"

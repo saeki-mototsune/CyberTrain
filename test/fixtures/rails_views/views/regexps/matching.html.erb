@@ -1,0 +1,3 @@
+<%= text.match?(/QUICK/i) %> <%= text =~ /quick/ %> <%= (text =~ /slow/).nil? %> <%= text !~ /slow/ %> <%= /fox$/ === text %>
+<%= text.match(/(q\w+) (?<after>b\w+)/).nil? %> <%= text.match(/(q\w+) (b\w+)/)[2] %> <%= text.match(/(?<word>q\w+)/)[:word] %>
+<%= "a\nb" =~ /^b/ %> <%= "a/b".match?(%r{a/b}) %> <%= text.match?(/#{"bro"}wn/) %>

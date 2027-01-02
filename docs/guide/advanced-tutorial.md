@@ -56,12 +56,12 @@ Replace the generated template with the comment's markup, and give the helper
 its one method:
 
 ```erb app/components/comment_component.html.erb
-<div class="comment" id="<%= dom_id(comment) %>">
-  <p><%= comment_author(comment) %> wrote:</p>
+<div class="comment" id="<%= dom_id(@comment) %>">
+  <p><%= comment_author(@comment) %> wrote:</p>
 
-  <p><%= comment.body %></p>
+  <p><%= @comment.body %></p>
 
-  <%= button_to "Destroy comment", article_comment_path(comment.article_id, comment), method: :delete %>
+  <%= button_to "Destroy comment", article_comment_path(@comment.article_id, @comment), method: :delete %>
 </div>
 ```
 
@@ -88,11 +88,10 @@ Then render the component where the page rendered the partial, and delete
 ```
 
 <!-- list: points -->
-- The template sees the component's instance variables as locals (`comment`)
-  and its public methods without parameters by name. It is given the comment
-  only, not the page's `@article`, so the button's path is built from
-  `comment.article_id`.
-- `dom_id(comment)` is `comment_7` for the comment with id 7: the element id
+- The template reads the component's instance variables (`@comment`) and calls
+  its public methods by name. It has the component's only, not the page's
+  `@article`, so the button's path is built from `@comment.article_id`.
+- `dom_id(@comment)` is `comment_7` for the comment with id 7: the element id
   the next step's broadcasts aim at.
 - A component is named as a partial is, by its snake-case name without
   `_component`: templates cannot name constants.

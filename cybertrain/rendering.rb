@@ -27,10 +27,11 @@ module Cybertrain
 
   # @api private
   module Rendering
-    # What a template sees: the controller's assigns, then the locals
-    # (extra, keyed by String), then flash (a Hash of the current messages),
-    # params and the directory partials are looked up in.
-    # @param assigns [Hash{String => Object}] the instance variables
+    # What a template sees: the controller's assigns (`post` is `@post`), the
+    # locals (extra, keyed by String), flash (a Hash of the current
+    # messages), params and the directory partials are looked up in.
+    # @param assigns [Hash{String => Object}] the instance variables, by
+    #   their names without `@`
     # @param extra [Hash{String => Object}] the locals ({.stringify_locals})
     # @param flash [Flash, nil]
     # @param params [Params]
@@ -42,17 +43,24 @@ module Cybertrain
       assign_keys = assigns.keys
       i = 0
       while i < assign_keys.size
-        env[assign_keys[i]] = assigns[assign_keys[i]]
+        env["@#{assign_keys[i]}"] = assigns[assign_keys[i]]
         i += 1
       end
       extra_keys = extra.keys
       i = 0
       while i < extra_keys.size
+        Template::Helpers.local_name!(extra_keys[i])
         env[extra_keys[i]] = extra[extra_keys[i]]
         i += 1
       end
-      env["flash"] = Template::Helpers.flash_messages(flash)
-      env["params"] = params
+      env["local_assigns"] = Template::Helpers.assigns_of(extra_keys, extra) unless extra_keys.empty?
+      # Under the framework's names too, for the partials: a local of the
+      # page's own takes the plain one (Template::Helpers#partial_env).
+      messages = Template::Helpers.flash_messages(flash)
+      env["__flash"] = messages
+      env["__params"] = params
+      env["flash"] = messages unless extra.key?("flash")
+      env["params"] = params unless extra.key?("params")
       env["__template_dir"] = dir
       env
     end
@@ -129,7 +137,7 @@ module Cybertrain
       end
 
       path = partial_file(dir, name, format)
-      Template::Helpers.check_locals(engine.template(path), given.keys)
+      Template::Helpers.settle_locals(engine.template(path), given.keys, env)
       engine.render(path, env, helpers)
     end
 

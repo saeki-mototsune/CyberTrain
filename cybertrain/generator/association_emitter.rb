@@ -21,10 +21,10 @@ module Cybertrain
         return "    #{n}_preloaded = nil\n" if plan.kind == :has_many
         return "    #{n}_loaded = false\n    #{n}_record = nil\n" if plan.kind == :has_one
 
-        no_key = plan.polymorphic? || plan.fk_integer ? "0" : "\"\""
+        no_key = plan.fk_integer ? "0" : "\"\""
         src = +"    #{n}_loaded = false\n    #{n}_loaded_key = #{no_key}\n    #{n}_record = nil\n"
         src << "    #{n}_loaded_type = \"\"\n" if plan.polymorphic?
-        src << "    #{ivar_name(plan.foreign_key)}_was = #{plan.fk_null ? "nil" : "0"}\n" if plan.counter_cache
+        src << "    #{plan.key_ivar}_was = #{plan.fk_null ? "nil" : key_seed(!plan.fk_integer)}\n" if plan.counter_cache
         src
       end
 
@@ -92,7 +92,7 @@ module Cybertrain
           find = "#{plan.model}.find_by(#{type_condition(plan)}#{plan.foreign_key}: #{owner_key(plan)})\n"
           find = "#{children_relation(plan)}.first\n" if plan.scoped__assoc?
           src = +"  def #{n}\n    return @#{n}_record if @#{n}_loaded\n"
-          src << "    return nil if @id == 0\n\n"
+          src << "    return nil if #{no_key?(plan.own_text, plan.own_ivar)}\n\n"
           src << "    require_attribute!(\"#{plan.primary_key}\")\n" unless plan.primary_key == "id"
           # `autosave: true` saves what was read of it.
           return src << autosaved_one(plan, find, back) if plan.saves_changed? && !plan.inverse_early?
@@ -106,7 +106,7 @@ module Cybertrain
           return src << "    found = " << find << "    found.#{back}_preload!(self) unless found.nil?\n    found\n  end\n"
         end
 
-        key = ivar_name(plan.foreign_key)
+        key = plan.key_ivar
         src = +"  def #{n}\n"
         # The key is read from its ivar: a record whose select left it out
         # raises, as its reader does (issue #358).
@@ -135,11 +135,14 @@ module Cybertrain
       # The value a has_many's or has_one's children have in their key: the
       # record's id, or its `primary_key:` column, whose nil matches none.
       def self.owner_key(plan)
-        return "@id" if plan.primary_key == "id"
+        return plan.own_ivar if plan.primary_key == "id"
 
         key = ivar_name(plan.primary_key)
         plan.pk_null ? "#{key}.nil? ? Cybertrain::Cast.empty_array : #{key}" : key
       end
+
+      # Whether the record with the key `expr` has none yet.
+      def self.no_key?(text, expr) = "#{expr} == #{key_seed(text)}"
 
       # Gives the parent in the variable `parent` this record as the one its
       # has_one reads, when that is the inverse of the belongs_to; "" else.
@@ -177,7 +180,7 @@ module Cybertrain
                "unless record.nil? || record.is_a?(#{plan.model})\n"
         src << "\n"
         src << inverse_ones_left(plan)
-        none = plan.primary_key == "id" ? "record.nil? || record.id == 0" : "record.nil?"
+        none = plan.primary_key == "id" ? "record.nil? || #{no_key?(plan.target_text, "record.id")}" : "record.nil?"
         src << "    write_attribute(:#{plan.foreign_key}, #{none} ? nil : record.#{reader_name(plan.primary_key)})\n"
         src << "    #{n}_preload!(record)\n"
         src << inverse_ones(plan, "record", "    ")
@@ -229,7 +232,7 @@ module Cybertrain
         if plan.polymorphic?
           return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n#{linked}" \
                  "    @#{n}_loaded_type = Cybertrain::Cast.str(#{ivar_name(plan.type_column)})\n" \
-                 "    @#{n}_loaded_key = #{key_expr(plan, ivar_name(plan.foreign_key))}\n    nil\n  end\n"
+                 "    @#{n}_loaded_key = #{key_expr(plan, plan.key_ivar)}\n    nil\n  end\n"
         end
         if plan.kind == :has_many
           return "  def #{n}_preload!(records)\n    @#{n}_preloaded = records\n    nil\n  end\n"
@@ -247,7 +250,7 @@ module Cybertrain
       # other column's text. Cast to an Integer, "1x" would be the key "1".
       # A copy, since the key's String can be changed in place.
       def self.loaded_key_expr(plan)
-        key = ivar_name(plan.foreign_key)
+        key = plan.key_ivar
         return "Cybertrain::Cast.str(#{key}).dup" unless plan.fk_integer
 
         plan.fk_null ? "Cybertrain::Cast.int(#{key})" : key
@@ -339,11 +342,11 @@ module Cybertrain
           return src
         end
         target = plan.target_table
-        key = plan.primary_key
+        key = plan.primary_column
         on = if plan.kind == :belongs_to
-               "Cybertrain::Relation.join_on(\"#{target}\", \"#{key}\", \"#{table.name}\", \"#{plan.foreign_key}\")"
+               join_on(target, key, table.name, plan.foreign_column)
              else
-               "Cybertrain::Relation.join_on(\"#{target}\", \"#{plan.foreign_key}\", \"#{table.name}\", \"#{key}\")"
+               join_on(target, plan.foreign_column, table.name, key)
              end
         unless plan.type_value == ""
           type = "Cybertrain::Relation.join_type(\"#{target}\", \"#{plan.type_column}\", \"#{plan.type_value}\")"
@@ -387,8 +390,8 @@ module Cybertrain
         add = "        Cybertrain::Relation.add_join(way, passed, kind, "
         if path.habtm?
           return add + "\"#{first.step_table}\", " \
-                       "#{join_on(first.step_table, first.step_key, table.name, "id")})\n" + add +
-                 "\"#{last.step_table}\", #{join_on(last.step_table, "id", first.step_table, last.step_from)})\n"
+                       "#{join_on(first.step_table, first.step_key, table.name, first.from_column)})\n" + add +
+                 "\"#{last.step_table}\", #{join_on(last.step_table, last.key_column, first.step_table, last.step_from)})\n"
         end
         walk = "        #{model}Relation.join_path("
         return walk + "\"#{path.via}.#{path.source_assoc}\", kind, way, passed)\n" unless plan.source_type?
@@ -396,7 +399,7 @@ module Cybertrain
         middle = path.via_plans[0].target_table
         walk + "\"#{path.via}\", kind, way, passed)\n" \
                "        way << (way.pop.to_s#{types_on(last.from_types, middle)})\n" + add +
-          "\"#{last.step_table}\", #{join_on(last.step_table, last.step_key, middle, last.step_from)})\n"
+          "\"#{last.step_table}\", #{join_on(last.step_table, last.key_column, middle, last.from_column)})\n"
       end
 
       # What a `where` Hash asks of an association's name (Relation, "hooks
@@ -474,6 +477,8 @@ module Cybertrain
       # `expr`, the value of a foreign key column, as the Integer it is
       # matched by: a nullable or non-integer column through Cast.int.
       def self.key_expr(plan, expr)
+        return "Cybertrain::Cast.str(#{expr})" if plan.poly_text?
+
         plan.fk_null || !plan.fk_integer ? "Cybertrain::Cast.int(#{expr})" : expr
       end
 
@@ -682,7 +687,7 @@ module Cybertrain
         src << "      end\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        if plan.primary_key != "id"
+        if plan.primary_key != "id" || text
           given = "index[#{match_key(text, plan.fk_null, plan.fk_integer, "raw")}]"
           src << "        raw = records[i].#{fk}\n"
           src << "        records[i].#{plan.name}_preload!(#{plan.fk_null ? "raw.nil? ? nil : " : ""}#{given})\n"
@@ -716,10 +721,10 @@ module Cybertrain
       def self.through_relation(plan)
         path = plan.through_path
         step = path.steps[0]
-        key = path.owner_key == "" ? "@id" : ivar_name(path.owner_key)
+        key = path.owner_key == "" ? plan.own_ivar : ivar_name(path.owner_key)
         key = "#{key}.nil? ? Cybertrain::Cast.empty_array : #{key}" if step.from_null
         way = "#{path.path_owner}Relation.#{through_method(plan)}#{path.owner_scoped? ? "(self)" : ""}"
-        "#{way}.owned__assoc(\"#{step.step_table}\", \"#{step.joined_as}\", \"#{step.step_key}\", #{key})"
+        "#{way}.owned__assoc(\"#{step.step_table}\", \"#{step.joined_as}\", \"#{step.key_column}\", #{key})"
       end
 
       def self.through_method(plan) = "through_#{plan.name}__assoc"
@@ -769,9 +774,9 @@ module Cybertrain
       # as the join of a belongs_to has it, and the types of both.
       def self.step_on(step, before)
         on = if step.step_parent?
-               join_on(step.joined_as, step.step_key, before.joined_as, step.step_from)
+               join_on(step.joined_as, step.key_column, before.joined_as, step.from_column)
              else
-               join_on(before.joined_as, step.step_from, step.joined_as, step.step_key)
+               join_on(before.joined_as, step.from_column, step.joined_as, step.key_column)
              end
         on + types_on(step.key_types, step.joined_as) + types_on(step.from_types, before.joined_as)
       end
@@ -826,20 +831,20 @@ module Cybertrain
         chunk = path.scoped_steps? ? "chunk" : "step"
         src << "      keys.clear if way.no_rows__sql?\n" if path.scoped_steps?
         src << "      chunk = step - way.binds.size\n" if path.scoped_steps?
-        src << "      index = { 0 => #{model}.new }\n"
-        src << "      index.delete(0)\n"
+        src << "      index = { #{key_seed(plan.target_text)} => #{model}.new }\n"
+        src << "      index.delete(#{key_seed(plan.target_text)})\n"
         src << "      once = eager_loaded__assoc?(\"#{plan.name}\")\n"
         src << "      start = 0\n"
         src << "      while start < keys.size\n"
-        src << "        part = way.owned__assoc(\"#{step.step_table}\", \"#{step.joined_as}\", \"#{step.step_key}\", " \
+        src << "        part = way.owned__assoc(\"#{step.step_table}\", \"#{step.joined_as}\", \"#{step.key_column}\", " \
                "keys[start, #{chunk}], true)\n"
-        src << "        rows = part.owner_rows__assoc(\"#{step.joined_as}\", \"#{step.step_key}\", " \
-               "\"#{ways.map { |s| s.joined_as }.join(",")}\")\n"
+        src << "        rows = part.owner_rows__assoc(\"#{step.joined_as}\", \"#{step.key_column}\", " \
+               "\"#{ways.map { |s| s.own_key == "id" ? s.joined_as : "#{s.joined_as}.#{s.own_key}" }.join(",")}\")\n"
         src << "        part.new_records__assoc(rows, index).each { |rec| loaded << rec }\n"
         src << "        j = 0\n"
         src << "        while j < rows.size\n"
         src << "          list = groups[Cybertrain::Cast.#{text ? "str" : "int"}(rows[j][\"cybertrain_owner\"])]\n"
-        src << "          found = index[Cybertrain::Cast.int(rows[j][\"id\"])]\n"
+        src << "          found = index[Cybertrain::Cast.#{plan.target_text ? "str" : "int"}(rows[j][\"#{plan.target_key}\"])]\n"
         src << "          list << found unless list.nil? || found.nil? || (once && list.include?(found))\n"
         src << "          j += 1\n"
         src << "        end\n"
@@ -988,7 +993,7 @@ module Cybertrain
         src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
         held = "@#{n}_loaded && @#{n}_loaded_key == #{AssociationWriteEmitter.asked_key(plan)}"
         src << "    return @#{n}_record if #{held} && @#{n}_loaded_type == Cybertrain::Cast.str(#{type_iv})\n"
-        src << polymorphic_locals(plan, "    ", type_iv, ivar_name(plan.foreign_key))
+        src << polymorphic_locals(plan, "    ", type_iv, plan.key_ivar)
         src << "    return nil if type == \"\"\n"
         src << "\n"
         src << "    unless #{plan.targets.map { |t| "type == \"#{t}\"" }.join(" || ")}\n"
@@ -1026,16 +1031,19 @@ module Cybertrain
       def self.polymorphic_writer(plan)
         n = plan.name
         type_iv = ivar_name(plan.type_column)
-        key_iv = ivar_name(plan.foreign_key)
+        key_iv = plan.key_ivar
         src = +"  def #{n}=(record)\n"
         src << "    case record\n"
         src << "    when nil\n"
         src << "      #{type_iv} = #{plan.type_null ? "nil" : "\"\""}\n"
-        src << "      #{key_iv} = #{plan.fk_null ? "nil" : "0"}\n"
+        src << "      #{key_iv} = #{plan.fk_null ? "nil" : key_seed(plan.poly_text?)}\n"
         plan.targets.each do |t|
           src << "    when #{t}\n"
           src << "      #{type_iv} = \"#{t}\"\n"
-          src << "      #{key_iv} = record.id#{plan.fk_null ? " == 0 ? nil : record.id" : ""}\n"
+          given = "record.id"
+          given = "record.no_key__id? ? #{plan.fk_null ? "nil" : "\"\""} : record.id.to_s" if plan.poly_text?
+          given = "record.id == 0 ? nil : record.id" if plan.fk_null && !plan.poly_text?
+          src << "      #{key_iv} = #{given}\n"
         end
         src << "    else\n"
         src << "      message = \"#{n}= takes #{target_list(plan, "or")} (or nil)\"\n"
@@ -1045,7 +1053,7 @@ module Cybertrain
         src << "    @#{n}_record = record\n"
         src << "    @#{n}_loaded = true\n"
         src << "    @#{n}_loaded_type = Cybertrain::Cast.str(#{type_iv})\n"
-        src << "    @#{n}_loaded_key = Cybertrain::Cast.int(#{key_iv})\n"
+        src << "    @#{n}_loaded_key = Cybertrain::Cast.#{plan.poly_text? ? "str" : "int"}(#{key_iv})\n"
         src << inverse_ones(plan, "record", "    ")
         src << linked_parent(plan)
         src << inverse_manys(plan)
@@ -1065,14 +1073,16 @@ module Cybertrain
         tc = reader_name(plan.type_column)
         src = +""
         ones = plan.targets.map { |t| one_of(plan, t) }
+        seed = key_seed(plan.poly_text?)
+        as_key = plan.poly_text? ? ".to_s" : ""
         plan.targets.each_with_index do |t, k|
-          src << "      ids_#{n}_#{k} = Array.new(0) { 0 }\n"
-          src << "      seen_#{n}_#{k} = { 0 => true }\n"
-          src << "      seen_#{n}_#{k}.delete(0)\n"
-          src << "      index_#{n}_#{k} = { 0 => #{t}.new }\n"
-          src << "      index_#{n}_#{k}.delete(0)\n"
+          src << "      ids_#{n}_#{k} = Array.new(0) { #{seed} }\n"
+          src << "      seen_#{n}_#{k} = { #{seed} => true }\n"
+          src << "      seen_#{n}_#{k}.delete(#{seed})\n"
+          src << "      index_#{n}_#{k} = { #{seed} => #{t}.new }\n"
+          src << "      index_#{n}_#{k}.delete(#{seed})\n"
           src << "      loaded_#{n}_#{k} = Array.new(0) { #{t}.new }\n"
-          src << firsts_seed("0", "firsts_#{n}_#{k}") unless ones[k] == ""
+          src << firsts_seed(seed, "firsts_#{n}_#{k}") unless ones[k] == ""
         end
         src << "      i = 0\n"
         src << "      while i < records.size\n"
@@ -1096,9 +1106,9 @@ module Cybertrain
                  ".where(id: ids_#{n}_#{k}[start, step]).to_a\n"
           src << "        j = 0\n"
           src << "        while j < found_#{n}_#{k}.size\n"
-          src << "          index_#{n}_#{k}[found_#{n}_#{k}[j].id] = found_#{n}_#{k}[j]\n"
+          src << "          index_#{n}_#{k}[found_#{n}_#{k}[j].id#{as_key}] = found_#{n}_#{k}[j]\n"
           unless ones[k] == ""
-            src << "          found_#{n}_#{k}[j].#{ones[k]}_preload!(firsts_#{n}_#{k}[found_#{n}_#{k}[j].id])\n"
+            src << "          found_#{n}_#{k}[j].#{ones[k]}_preload!(firsts_#{n}_#{k}[found_#{n}_#{k}[j].id#{as_key}])\n"
           end
           src << "          loaded_#{n}_#{k} << found_#{n}_#{k}[j]\n"
           src << "          j += 1\n"
@@ -1353,12 +1363,12 @@ module Cybertrain
           # touched as the object this one holds, never as another of its row:
           # that would leave its lock_version stale.
           taken = "@destroyed_by__assoc == \"#{plan.foreign_key}\" && !@#{plan.name}_loaded"
-          src << touch_block(plan, "#{ivar_name(plan.foreign_key)}.nil? || (#{taken})", "self.#{plan.name}")
+          src << touch_block(plan, "#{plan.key_ivar}.nil? || (#{taken})", "self.#{plan.name}")
         end
         src << "    nil\n  end\n\n"
         src << "  def touch_moved__touch\n"
         touched.each do |plan|
-          key = ivar_name(plan.foreign_key)
+          key = plan.key_ivar
           src << touch_block(plan, "#{key}__saved_was.nil? || #{key}__saved_was == #{key}",
                              "#{plan.model}.find_by(#{plan.primary_key}: #{key}__saved_was)")
         end
@@ -1394,34 +1404,34 @@ module Cybertrain
         return "" if cached.empty?
 
         src = +"  def counter_cache_created\n"
-        cached.each { |plan| src << "    #{counter_update(plan, ivar_name(plan.foreign_key), 1)}\n" }
+        cached.each { |plan| src << "    #{counter_update(plan, plan.key_ivar, 1)}\n" }
         src << "    nil\n  end\n\n"
         src << "  def counter_cache_destroyed\n"
         src << "    return nil unless @counter_cache_found\n\n"
         cached.each do |plan|
-          key = ivar_name(plan.foreign_key) + "_was"
+          key = plan.key_ivar + "_was"
           guard = " unless @destroyed_by__assoc == \"#{plan.foreign_key}\""
           guard += " || #{key}.nil?" if plan.fk_null
           src << "    #{counter_update(plan, key, -1)}#{guard}\n"
         end
         src << "    nil\n  end\n\n"
         cached.each { |plan| src << counter_method(plan) }
-        columns = cached.map { |plan| dialect.quote_ident(plan.foreign_key) }.join(", ")
-        sql = "SELECT #{columns} FROM #{dialect.quote_ident(table.name)} WHERE #{dialect.quote_ident("id")} = ?"
+        columns = cached.map { |plan| dialect.quote_ident(plan.foreign_column) }.join(", ")
+        sql = "SELECT #{columns} FROM #{dialect.quote_ident(table.name)} WHERE #{dialect.quote_ident(table.key_name)} = ?"
         src << "  def counter_cache_was\n"
-        src << "    id = @id\n"
+        src << "    id = #{KeyEmitter.key_ivar(table)}\n"
         src << "    found = Cybertrain::DB.with { |c| c.execute(#{ruby_string(sql)}, [id]) }\n"
         src << "    @counter_cache_found = !found.empty?\n"
         cached.each do |plan|
-          cast = plan.fk_null ? "int_or_nil" : "int"
-          src << "    #{ivar_name(plan.foreign_key)}_was = Cybertrain::Cast.#{cast}(found.empty? ? nil : " \
-                 "found[0][\"#{plan.foreign_key}\"])\n"
+          cast = (plan.fk_integer ? "int" : "str") + (plan.fk_null ? "_or_nil" : "")
+          src << "    #{plan.key_ivar}_was = Cybertrain::Cast.#{cast}(found.empty? ? nil : " \
+                 "found[0][\"#{plan.foreign_column}\"])\n"
         end
         src << "    nil\n  end\n\n"
         src << "  def counter_cache_moved\n"
         src << "    return nil unless @counter_cache_found\n\n"
         cached.each do |plan|
-          key = ivar_name(plan.foreign_key)
+          key = plan.key_ivar
           src << "    unless #{key}_was == #{key}\n"
           src << "      #{counter_update(plan, key + "_was", -1)}\n"
           src << "      #{counter_update(plan, key, 1)}\n"
@@ -1449,7 +1459,7 @@ module Cybertrain
         n = "@" + plan.name
         src = +"  def count_#{plan.name}__counter(key, by)\n"
         src << "    parent = #{n}_record\n"
-        held = "#{n}_loaded && #{n}_loaded_key == key && #{ivar_name(plan.foreign_key)} == key"
+        held = "#{n}_loaded && #{n}_loaded_key == key && #{plan.key_ivar} == key"
         src << "    if #{held} && !parent.nil? && parent.persisted?\n"
         src << "      parent.increment!(:#{plan.counter_column}, by)\n"
         src << "    else\n"

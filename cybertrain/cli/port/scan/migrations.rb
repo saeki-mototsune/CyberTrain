@@ -23,13 +23,13 @@ module Cybertrain
                    select_all select_one select_rows select_value select_values exec_query exec_update exec_delete
                    query_value schema_search_path with_options].freeze
         TYPES = %w[string text integer int bigint float decimal numeric boolean bool datetime timestamp timestamptz
-                   date binary blob json jsonb exact_decimal references belongs_to].freeze
+                   date uuid binary blob json jsonb exact_decimal references belongs_to].freeze
         # The types that a `t.<type>` names and there is no column of.
-        OTHER_TYPES = %i[uuid inet cidr macaddr citext hstore tsvector tsquery vector halfvec time virtual interval
+        OTHER_TYPES = %i[inet cidr macaddr citext hstore tsvector tsquery vector halfvec time virtual interval
                          money xml bit bit_varying ltree point line lseg box path polygon circle oid enum
                          attachment int4range int8range numrange tsrange tstzrange daterange geometry unsigned_integer
                          unsigned_bigint].freeze
-        IDS = %w[primary_key integer bigint serial bigserial].freeze
+        IDS = %w[primary_key integer bigint serial bigserial uuid string].freeze
         # The place of the type among the arguments of a step.
         TYPED = { add_column: 2, change_column: 2, column: 1, change: 1 }.freeze
         # Steps whose options describe what was there, for a rollback.
@@ -92,18 +92,20 @@ module Cybertrain
 
           at = TYPED[call.name]
           type = at && Ast.positional(call)[at]&.then { |node| Ast.literal(node) }
-          !type.nil? && !TYPES.include?(type) && !(call.name.start_with?("change") && IDS.include?(type))
+          !type.nil? && !TYPES.include?(type) && !(call.name.start_with?("change") && type == "primary_key")
         end
 
         def other_table?(call, options)
           return false unless %i[create_table create_join_table].include?(call.name)
 
-          id = options["id"]
-          key = options["primary_key"]
-          return true if key && Ast.literal(key) != "id"
+          return true if options["primary_key"].is_a?(Prism::ArrayNode)
 
+          id = options["id"]
+          if id.is_a?(Prism::HashNode)
+            id = id.elements.grep(Prism::AssocNode).find { |pair| Ast.key(pair.key) == "type" }&.value
+          end
           kind = id && Ast.literal(id)
-          id.is_a?(Prism::HashNode) || (!kind.nil? && !IDS.include?(kind))
+          !kind.nil? && !IDS.include?(kind)
         end
 
         def other_option?(name, options)
@@ -111,8 +113,9 @@ module Cybertrain
           type = options["type"]&.then { |node| Ast.literal(node) }
           return true if using && using != "btree" && name.match?(/index\z|\Areferences\z|_reference\z/)
           return true if type && name.match?(/index\z/)
-          return true if name != :create_table && on?(options["primary_key"]) && !name.match?(/foreign_key/)
-          return true if type && name.match?(/references?\z|belongs_to\z/) && !%w[integer bigint].include?(type)
+          return true if name == :add_column && on?(options["primary_key"])
+          refers = name.match?(/references?\z|belongs_to\z/)
+          return true if type && refers && !%w[integer bigint uuid string].include?(type)
 
           %w[array deferrable nulls_not_distinct].any? { |key| on?(options[key]) }
         end

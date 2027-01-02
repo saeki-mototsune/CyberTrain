@@ -1,0 +1,7 @@
+ok   a key of the other kind, by every way to read one, and the edit
+ok   a Hash of the template's own, and one a partial is given
+ok   a Hash that something else may fill: a warning
+ok   silent: the key it has, one it has not, both, and a Hash not known
+ok   silent: a Hash that Ruby writes more keys in
+ok   a count_by, whose keys are Strings, read by an Integer
+6 tests, 57 assertions, 0 failures

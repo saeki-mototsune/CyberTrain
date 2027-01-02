@@ -45,19 +45,19 @@ module Cybertrain
         out
       end
 
-      # Schema::Table -> the full CREATE TABLE statement, implicit "id"
+      # Schema::Table -> the full CREATE TABLE statement, the
       # primary key first (none for an `id: false` table), then declared
       # columns, then foreign keys. `name`
       # replaces the table's own name (rebuild_table's "<table>_new").
       def self.create_table(table, name = "")
         table_name = name == "" ? table.name : name
         parts = Array.new(0) { "" }
-        parts << "id INTEGER PRIMARY KEY AUTOINCREMENT" unless table.without_id?
+        parts << key_def(table) unless table.without_id?
         table.columns.each do |c|
           parts << column_def(c.name, c.type, c.null, c.default, c.limit, c.precision, c.scale, c.declared)
         end
         table.foreign_keys.each do |fk|
-          parts << "FOREIGN KEY (#{ident(fk.column)}) REFERENCES #{ident(fk.to_table)}(id)" +
+          parts << "FOREIGN KEY (#{ident(fk.column)}) REFERENCES #{ident(fk.to_table)}(#{ident(fk.to_key)})" +
                    Cybertrain::DB::DDLText.on_delete_clause(fk.on_delete)
         end
         table.check_constraints.each do |check|
@@ -67,6 +67,14 @@ module Cybertrain
         buf << parts.join(", ")
         buf << ")"
         buf
+      end
+
+      # The primary key's definition. SQLite takes NULL for a key that is no
+      # integer, unless it is told not to.
+      def self.key_def(table)
+        return "#{ident(table.key_name)} INTEGER PRIMARY KEY AUTOINCREMENT" unless table.text_key?
+
+        "#{column_def(table.key_name, :string, false, nil, table.key_limit)} PRIMARY KEY"
       end
 
       # Migration::Operation -> the Array<String> of statements it takes to
@@ -128,7 +136,7 @@ module Cybertrain
         temp = "#{table_name}_new"
         names = Array.new(0) { "" }
         # A table without id (`id: false`, a join table) has none to copy.
-        names << "id" unless table.without_id?
+        names << table.key_name unless table.without_id?
         table.columns.each { |c| names << c.name if c.name != added }
         columns = idents(names)
         stmts << create_table(table, temp)
@@ -163,11 +171,10 @@ module Cybertrain
       # COLLATE clause", "a generated column", "an ON UPDATE action", "an ON
       # DELETE SET DEFAULT action", "a DEFERRABLE foreign key", "an ON
       # CONFLICT clause", "a MATCH clause", "a foreign
-      # key to <table>(<column>)" (a column other than id), "the untyped
+      # key to <table>(<columns>)" (several), "the untyped
       # column <name>" (the copy would turn its integers into text), "a
-      # primary key on <name>" (one other than id), "a non-integer primary
-      # key on id" (a varchar id, Rails' id: :uuid), "the table option
-      # <word>" (WITHOUT ROWID, STRICT). "" when there is nothing. Words
+      # primary key on <name>" (one that is neither an integer nor a text),
+      # "the table option <word>" (WITHOUT ROWID, STRICT). "" when there is nothing. Words
       # inside quotes and comments do not count.
       def self.rebuild_refusal(create_sql)
         tokens = sql_tokens(create_sql)
@@ -287,18 +294,18 @@ module Cybertrain
         expected.size
       end
 
-      # "a foreign key to t(col)" when the REFERENCES at `at` names a
-      # column list with anything but id, else "".
+      # "a foreign key to t(a, b)" when the REFERENCES at `at` names more
+      # than one column, else "".
       def self.refused_reference(tokens, at)
         return "" if at + 2 >= tokens.size || tokens[at + 2] != "("
         target = identifier_text(tokens[at + 1])
+        names = Array.new(0) { "" }
         j = at + 3
         while j < tokens.size && tokens[j] != ")"
-          name = identifier_text(tokens[j])
-          return "a foreign key to #{target}(#{name})" if tokens[j] != "," && name.downcase != "id"
+          names << identifier_text(tokens[j]) if tokens[j] != ","
           j += 1
         end
-        ""
+        names.size > 1 ? "a foreign key to #{target}(#{names.join(", ")})" : ""
       end
 
       # The column definitions and table options: an untyped column, a
@@ -353,9 +360,7 @@ module Cybertrain
           word = token.upcase
           return "a generated column" if depth == 0 && word == "AS"
           next unless depth == 0 && word == "PRIMARY"
-          return "a primary key on #{name}" if name.downcase != "id"
-          # Rails' id: :uuid / id: :string: the rebuilt id would be INTEGER.
-          return "a non-integer primary key on id" unless segment[1].upcase.include?("INT")
+          return "a primary key on #{name}" unless Cybertrain::Schema::Table.key_type?(segment[1])
         end
         ""
       end
@@ -475,11 +480,11 @@ module Cybertrain
       # clause on the column ALTER TABLE ADD COLUMN creates. Its ON DELETE
       # is the reference's own `on_delete` (Base#add_reference records the
       # same action on both operations).
-      def self.add_reference_statements(op, to_table = "")
+      def self.add_reference_statements(op, to_table = "", to_key = "id")
         table = op.table_text
         column = add_column_sql(op)
         on_delete = Cybertrain::DB::DDLText.on_delete_clause(op.on_delete)
-        column = "#{column} REFERENCES #{ident(to_table)}(id)#{on_delete}" if to_table != ""
+        column = "#{column} REFERENCES #{ident(to_table)}(#{ident(to_key)})#{on_delete}" if to_table != ""
         [column, index_sql(table, [op.name], false, "")]
       end
 

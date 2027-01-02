@@ -92,7 +92,7 @@ does not is in the models guide, "Taking over a database Rails created".
 
 Rails' migrations run as they are written, from `ActiveRecord::Migration[4.2]`
 to `[8.2]`. `cybertrain db migrate` stops at one with a step that is not there
-(a uuid column, an array, an extension, a view, a model of the application); the
+(an array, an extension, a view, a model of the application); the
 models guide, "Rails' migrations", says what to write, and the report lists them
 under `database.migration_step` and `database.migration_code`. Where only a few stop, change those lines. Where many
 do, write one migration instead of all of them, from the statements that `sqlite3

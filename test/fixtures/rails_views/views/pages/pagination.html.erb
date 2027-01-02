@@ -1,0 +1,9 @@
+<% page = 5; last = 12 -%>
+<nav>
+<% if page > 1 %><a href="?page=<%= page - 1 %>">&laquo;</a><% end %>
+<% ([page - 2, 1].max..[page + 2, last].min).each do |n| %>
+  <% if n == page %><b><%= n %></b><% next; end %>
+  <a href="?page=<%= n %>"><%= n %></a>
+<% end %>
+<%= "…" if page + 2 < last %>
+</nav>

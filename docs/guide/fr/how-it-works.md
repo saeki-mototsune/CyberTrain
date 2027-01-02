@@ -1,5 +1,5 @@
 ---
-source_sha256: de9867eb2e36dd0e68cc53aefb7ae131d3440d1db0fa9d43b46f1ecf69ac3c4d
+source_sha256: 35c39ad05b0c78d8568d75f50c5b55df4c3ae60a49b4f1d528fb72d8f5d41a3c
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -159,7 +159,7 @@ Les tests sont réduits par les mêmes lignes&nbsp;: le programme que lance `cyb
 
 ## Les vues sont interprétées
 
-Les fichiers `app/views/**/*.html.erb` ressemblent à de l’ERB de Rails, mais sont analysés en un AST au moment de la requête, puis parcourus par un interpréteur qui parcourt l’arbre. Spinel n’a pas d’`eval`, il s’agit donc d’une grammaire fermée (littéraux, lectures de `@ivar`/variables locales, affectation d’une variable locale, appels via des tables de dispatch fixes par type, `if`/`unless`/`case`, boucles `each`/`each_with_index`/`each_slice`, blocs sur un ensemble fixe de méthodes d’Array et de Hash, sur le constructeur `tag` et sur des helpers), pas de vrai Ruby. La grammaire complète, les helpers et les lacunes se trouvent dans la [référence du langage de templates](template-language.md).
+Les fichiers `app/views/**/*.html.erb` s’écrivent comme les vues de Rails, mais Spinel n’a pas d’`eval`&nbsp;: ils sont donc analysés en un AST, que parcourt un interpréteur. Celui-ci accepte presque toute la grammaire de Ruby&nbsp;; les méthodes que l’on peut appeler sur une valeur forment une table fixe pour chaque type, et les constantes ne sont pas accessibles. Les tables, les helpers et les lacunes se trouvent dans la [référence du langage de templates](template-language.md).
 
 L’origine du source dépend du mode&nbsp;:
 
@@ -346,7 +346,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | `where`, `order`, `merge`, `find_or_create_by`, `find_each` et les autres méthodes de requête | Les mêmes écritures, sauf les quelques formes de [Formes qui lèvent une erreur](models.md#forms-that-raise). Une chaîne renvoie une nouvelle relation ([Une chaîne renvoie une nouvelle relation](models.md#a-chain-answers-a-new-relation))&nbsp;; `page` restreint celle sur laquelle elle est appelée |
 | N’importe quel nom de colonne&nbsp;; une association peut masquer `errors` | Des identifiants ASCII uniquement&nbsp;; une colonne nommée comme une méthode du framework ou un mot-clé Ruby est générée sous `<column>_column`, une association qui entre en conflit sous un nom de repli ([Noms de colonnes](models.md#column-names)) |
 | `order("lower(title)")`, `order("posts.title")`, `order(params[:sort])` | Pareil&nbsp;; les données de la requête passent par une liste blanche, et tout autre SQL est marqué avec `Arel.sql` ([Tri](models.md#ordering)). Des paramètres mal formés ou trop imbriqués donnent une 400 ([Chaînes de requête et corps](requests.md#query-strings-and-bodies)) |
-| ERB est compilé en méthode&nbsp;; n’importe quel objet, n’importe quelle méthode | Interprété selon une grammaire/table de dispatch fixe ([Langage de templates](template-language.md)) |
+| ERB est compilé en méthode&nbsp;; n’importe quel objet, n’importe quelle méthode | Interprété&nbsp;: la grammaire de Ruby, une table fixe de méthodes pour chaque type, pas de constantes ([Langage de templates](template-language.md)) |
 | Propshaft, importmap-rails | La même organisation (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), avec empreinte par `spin run gen` dans `public/assets/`&nbsp;; `cybertrain importmap pin [--download]` au lieu de `bin/importmap pin`, Turbo non fourni ([Assets](assets.md)) |
 | L’i18n de Rails, les dictionnaires de rails-i18n, `I18n.t`, `t(".title")` | La même API et les mêmes clés, l’anglais et le japonais fournis&nbsp;; `config/locales/*.yml` compilés dans le programme par `spin run gen` depuis un sous-ensemble de YAML (sans ancres, alias ni tags), les listes par `I18n.translate_list` ([Internationalisation](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | Les mêmes noms de helpers, dans le paquet cybertrain-hotwire, sur des flux signés, livrés en Server-Sent Events ou en WebSocket depuis une seule table de la base de l’application&nbsp;; pas de classes de canaux ([Temps réel](realtime.md)) |

@@ -41,9 +41,9 @@ module RoomsHelper
   end
 
   # A message's boosts grouped by content, in the order first given:
-  # one Hash per group with "content", "count" and "names" (who gave it).
+  # one Hash per group with :content, :count and :names (who gave it).
   def boost_groups(message)
-    groups = Array.new(0) { { "" => "" } }
+    groups = Array.new(0) { { content: "" } }
     case message
     when Message
       order = Array.new(0) { "" }
@@ -59,7 +59,7 @@ module RoomsHelper
       end
       order.each do |key|
         list = names[key]
-        groups << { "content" => key, "count" => list.size.to_s, "names" => list.join(", ") }
+        groups << { content: key, count: list.size.to_s, names: list.join(", ") }
       end
     end
     groups

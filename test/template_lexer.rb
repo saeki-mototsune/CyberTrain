@@ -61,6 +61,26 @@ test "a code tag sharing its line with text is not trimmed" do
   assert_equal ["a ", "if x", "b\n"], texts(tokens)
 end
 
+test "a tag's line is taken as Rails takes it" do
+  assert_equal ["a\n", "x", "\nb"], texts(Lexer.tokenize("a\n  <% x -%>\n\nb", "t"))
+  # Not alone on its line, <%- and -%> take nothing.
+  assert_equal ["a ", "x", " b\n  ", "y", " c\n"], texts(Lexer.tokenize("a <%- x -%> b\n  <%- y -%> c\n", "t"))
+  assert_equal ["a", "x", "\nb"], texts(Lexer.tokenize("a<% x -%>\nb", "t"))
+  assert_equal ["x", " y\n"], texts(Lexer.tokenize("<%= x -%> y\n", "t"))
+  assert_equal ["x", "y", "b"], texts(Lexer.tokenize("<%= x -%>  \n  <% y %>\t\nb", "t"))
+  # The end of the source is no line end.
+  assert_equal ["a\n  ", "x"], texts(Lexer.tokenize("a\n  <% x %>", "t"))
+  assert_equal ["x", "y", "\nb"], texts(Lexer.tokenize("<% x %><% y %>\nb", "t"))
+end
+
+test "a line end is a newline in the page, whatever the source has" do
+  assert_equal ["a\n", "x", "b\n"], texts(Lexer.tokenize("a\r\n  <% x %>\r\nb\r\n", "t"))
+  assert_equal ["a\nb ", "x", "c\n"], texts(Lexer.tokenize("a\r\nb <%= x -%>\r\nc\r\n", "t"))
+  tokens = Lexer.tokenize("\r\n<% x %>\r\nb<%=\r\n  y %>", "t")
+  assert_equal [1, 2, 3, 3], tokens.map { |t| t.line }
+  assert_equal [1, 2, 3, 4], tokens.map { |t| t.code_line }
+end
+
 test "explicit <%- -%> trimming" do
   tokens = Lexer.tokenize("a\n    <%- x -%>\nb\n", "t")
   assert_equal "text code text", kinds(tokens)
@@ -73,6 +93,7 @@ test "<%% is a literal <% and %%> inside a tag is a literal %>" do
   tokens = Lexer.tokenize("a <%% b %> c", "t")
   assert_equal "text", kinds(tokens)
   assert_equal "a <% b %> c", tokens[0].text
+  assert_equal ["<% b %>\n", "x", "c"], texts(Lexer.tokenize("<%% b %>\n  <% x %>\nc", "t"))
   tokens = Lexer.tokenize("<%= \"50%%>\" %>", "t")
   assert_equal "output", kinds(tokens)
   assert_equal "\"50%>\"", tokens[0].text
@@ -83,31 +104,17 @@ test "unterminated tag is a SyntaxError with the line" do
   assert_equal "posts/show:2: unterminated <% tag", msg
 end
 
-test "locals comment on line 1 declares strict locals" do
+test "a locals comment makes the locals strict, wherever it stands" do
   tokens = Lexer.tokenize("<%# locals: (post:, title:) %>\n<%= post %>", "t")
   assert_equal "comment output", kinds(tokens)
   assert Lexer.strict_locals?(tokens)
-  assert_equal ["post", "title"], Lexer.strict_locals(tokens, "t")
-end
-
-test "empty locals comment means no locals are allowed" do
-  tokens = Lexer.tokenize("<%# locals: () %>\nhi", "t")
-  assert Lexer.strict_locals?(tokens)
-  assert_equal 0, Lexer.strict_locals(tokens, "t").size
-end
-
-test "no locals comment is not strict" do
-  tokens = Lexer.tokenize("<%# just a note %>\nhi", "t")
-  refute Lexer.strict_locals?(tokens)
-  assert_equal 0, Lexer.strict_locals(tokens, "t").size
-  tokens = Lexer.tokenize("\n<%# locals: (a:) %>", "t")
-  refute Lexer.strict_locals?(tokens)
-end
-
-test "malformed locals comment is a SyntaxError" do
-  tokens = Lexer.tokenize("<%# locals: (post, x:) %>", "p/_form")
-  msg = assert_raises("SyntaxError") { Lexer.strict_locals(tokens, "p/_form") }
-  assert_equal "p/_form:1: bad strict locals entry 'post' (expected name:)", msg
+  assert Lexer.strict_locals?(Lexer.tokenize("<%# locals: () -%>\nhi", "t"))
+  assert Lexer.strict_locals?(Lexer.tokenize("a\n<%# locals: (a:) %>", "t"))
+  refute Lexer.strict_locals?(Lexer.tokenize("<%# just a note %>\nhi", "t"))
+  # As in Rails, which reads none of these.
+  refute Lexer.strict_locals?(Lexer.tokenize("<%#locals: (a:) %>", "t"))
+  refute Lexer.strict_locals?(Lexer.tokenize("<%# locals:(a:) %>", "t"))
+  refute Lexer.strict_locals?(Lexer.tokenize("<%# locals: (\n a:\n) %>", "t"))
 end
 
 test "a tag's src_at is where its code starts in the source, on its own line" do
@@ -124,7 +131,7 @@ end
 def fault(src)
   at = -1
   begin
-    Lexer.strict_locals(Lexer.tokenize(src, "t"), "t")
+    Lexer.tokenize(src, "t")
   rescue Cybertrain::Template::SyntaxError => e
     at = e.src_at
   end
@@ -133,8 +140,6 @@ end
 
 test "a lexer error says where it is" do
   assert_equal "<%= x\n", fault("a\nb <%= x\n")
-  assert_equal "locals: post %>", fault("<%# locals: post %>")
-  assert_equal "locals: (a) %>", fault("<%#  locals: (a) %>")
 end
 
 Cybertrain::Test.run!

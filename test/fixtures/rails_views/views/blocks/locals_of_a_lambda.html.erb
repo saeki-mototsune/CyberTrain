@@ -1,0 +1,3 @@
+<% f = ->(n) { own = n; own + 1 } %><%= f.call(1) %> <%= defined?(own) ? "left" : "gone" %>
+<% kept = 0; g = ->(n) { kept += n } %><% g.call(2); g.call(3) %><%= kept %>
+<% h = ->(name) { name } %><%= h.call("inner") %> <%= name %>

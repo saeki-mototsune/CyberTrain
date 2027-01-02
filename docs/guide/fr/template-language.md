@@ -1,16 +1,36 @@
 ---
-description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 49c6306aac9f0bb4e96dcc255ccc832a8922e5f197216b6972ee0c0179915149
+description: "Ce que peut contenir une vue CyberTrain : les balises ERB de Rails et la grammaire de Ruby, interprétées à l’exécution, et ce qu’un template peut appeler."
+source_sha256: b089964522a1cf801cf587700eabd159babb740222f3dd0ebed04c0190e9e11d
 ---
 # Référence du langage de templates de Cybertrain
 
-Les vues de Cybertrain (`app/views/**/*.html.erb`) ressemblent à de l’ERB de Rails, mais ne sont pas du Ruby&nbsp;: elles sont analysées à l’exécution (depuis `app/views/` sur le disque en développement et en test&nbsp;; dans un binaire de production, depuis la table de chaînes que `cybertrain build` intègre via `gen/views.rb`), découpées en lexèmes et analysées en un AST, compilées une fois en un arbre de nœuds plat, puis parcourues par un interpréteur qui parcourt l’arbre.
-
-Ce document décrit exactement ce que ce pipeline accepte et exécute. Là où il diverge de `docs/design.md` (D9, la décision sur les templates) ou de ce qu’attendrait un développeur Rails, c’est le code qui a raison, et ce document le dit (cherchez «&nbsp;**Tel qu’implémenté**&nbsp;»).
+Les vues de Cybertrain (`app/views/**/*.html.erb`) s’écrivent comme celles de Rails&nbsp;: les balises, presque toute la grammaire de Ruby, et des partiels, des variables locales et des Hash qui se comportent comme dans Rails 8.1. Ce n’est pas du Ruby compilé, elles sont interprétées&nbsp;: ce qu’un template peut appeler est donc une liste. Cette page est cette liste, et dit aussi ce qui manque.
 
 ## Ce qui est du Ruby ici, et ce qui n’en est pas
 
-Les templates ne sont **pas** du Ruby. Spinel (le compilateur AOT de Ruby de Matz que vise cybertrain) n’a pas d’`eval`, donc «&nbsp;interpréter le Ruby propre à la vue au moment de la requête&nbsp;» n’a jamais été envisageable (D9 dans `docs/design.md`)&nbsp;; ce qui s’exécute à la place est une petite grammaire fermée qui ne fait qu’emprunter une syntaxe d’allure ERB/Ruby. Il n’y a pas de Ruby arbitraire dans une balise — seulement ce que `ExprParser` (`parser.rb`) reconnaît comme instruction ou expression. Il n’y a pas d’`eval`, de `send`, d’`instance_eval`, de définitions de méthodes/classes/modules, de `require`, d’exceptions (`begin/rescue`), d’intervalles, de regex, ni d’affectation multiple. Les blocs n’existent que là où ce document les énumère&nbsp;: les boucles `each`/`each_with_index`/`each_slice`, un ensemble fixe de méthodes d’Array et de Hash (`map`, `select`, `sum`, `group_by`... — voir [Blocs](#blocks)), les appels de helpers (`form_with(...) do |f| ... end`) et le constructeur `tag`. Chaque appel de méthode (`recv.name`) est résolu par des tables de dispatch `case` écrites à la main dans `interpreter.rb`, indexées par la classe Ruby du receveur à l’exécution&nbsp;; un nom absent de la table de ce type échoue avec une `RuntimeError` — il n’y a pas de `method_missing`, pas de réflexion, et (d’après `Interpreter#call_method`) c’est précisément l’absence de `send` dans Spinel qui fait que c’est un `case` et non une recherche par métaprogrammation. Un template ne peut faire que ce que décrit ce document.
+Spinel, le compilateur, n’a pas d’`eval`&nbsp;: un template est donc analysé, puis exécuté par un interpréteur (D9 dans `docs/design.md`), en développement comme en production. Sa grammaire est celle de Ruby, ses méthodes ne le sont pas&nbsp;: chaque type en a une table fixe ([Table des méthodes par type](#per-type-method-table)), et il n’y a ni `send` ni `method_missing`. Une méthode absente de la table est une erreur qui la nomme&nbsp;; rien n’est ignoré en silence.
+
+### Ce qu’un template ne peut pas dire
+
+Chacune de ces constructions est une `SyntaxError` qui donne la ligne, trouvée par [`cybertrain check`](check.md) et au démarrage du binaire&nbsp;:
+
+| Pas dans un template | À écrire à la place |
+| --- | --- |
+| les constantes&nbsp;: `Time.now`, `Post::STATES`, `when String` | une valeur venant du contrôleur, ou un [helper](#application-helpers) |
+| `begin ... rescue ... end`, `ensure` | `value rescue other` ([`rescue`](#rescue)), ou un helper |
+| `def`, `class`, `module`, `return`, `self` | un helper&nbsp;; `next if x` quitte un bloc |
+| les heredocs | une String sur plusieurs lignes |
+| `$1`, `$~` et les autres variables globales | `m = text.match(/(\d+)/)`, puis `m[1]` |
+| les paramètres nommés et le paramètre `&block` d’un bloc ou d’une lambda | des paramètres positionnels |
+| `record.title = "x"` | une variable locale, ou le contrôleur |
+| les motifs `case ... in`, `3r`, `2i` | `when`, un Float |
+| `defined?(post.title)`, `defined?(yield)` | `defined?(title)`, `defined?(@title)`&nbsp;: le nom d’une variable seulement |
+
+Trois autres différences apparaissent à l’exécution du template&nbsp;:
+
+- **Une String n’est pas partagée.** Après `b = a; a << "x"`, `b` garde l’ancien texte, alors que Ruby change les deux. `<<` sur une String demande une variable locale ou une variable d’instance à sa gauche. Les Array et les Hash sont partagés, comme en Ruby.
+- **`rescue` n’attrape pas une méthode que l’interpréteur n’a pas** ([`rescue`](#rescue)).
+- **Au plus 24 niveaux** de blocs et de lambdas autour de l’appel d’une lambda&nbsp;: une lambda qui s’appelle elle-même ne va donc pas plus loin.
 
 <details><summary>Où cela se trouve dans le source — les fichiers du pipeline de templates</summary>
 
@@ -18,11 +38,13 @@ Le pipeline se trouve dans `cybertrain/template/`&nbsp;:
 
 | Fichier | Rôle |
 | --- | --- |
-| `lexer.rb` | Sépare le source en balises `<% %>`/`<%= %>`/`<%== %>`/`<%# %>` et en texte brut |
-| `parser.rb` | `TreeBuilder` imbrique les balises en un AST&nbsp;; `ExprParser` analyse la grammaire des expressions à l’intérieur d’une balise |
+| `lexer.rb` | Sépare le source en balises `<% %>`/`<%= %>`/`<%== %>`/`<%# %>` et en texte, et rogne les espaces comme Rails |
+| `parser.rb`, `expr_parser.rb`, `expr_lexer.rb`, `expr_literals.rb`, `statements.rb`, `control_flow.rb` | Lisent toutes les balises d’un template comme un seul programme Ruby, et en font un AST |
+| `local_names.rb` | Les variables locales que le parseur a vu affecter |
 | `ast.rb` | Les classes de nœuds de l’AST que produit le parseur |
 | `inode.rb` | `Compile` aplatit l’AST en `INode` monomorphes (un «&nbsp;kind&nbsp;» entier plus des emplacements typés) pour une interprétation rapide |
-| `interpreter.rb` | Parcourt les `INode` dans un `env` (`Hash<String, value>`)&nbsp;; détient toutes les tables par type de «&nbsp;quelles méthodes existent&nbsp;» |
+| `interpreter.rb` | Parcourt les `INode`&nbsp;; détient, pour chaque type, la table de «&nbsp;quelles méthodes existent&nbsp;» |
+| `rare_values.rb`, `control.rb`, `closures.rb`, `pattern_methods.rb`, `value_methods.rb` | Les opérateurs plus rares de l’interpréteur, ses instructions, ses lambdas, les méthodes des intervalles et des expressions régulières, et celles de toute valeur et de `nil`, `true` et `false` |
 | `helpers.rb` | `link_to`, `form_with`, `render`, `pluralize`, ... — tout ce qu’un template appelle sans receveur |
 | `form_builder.rb` | Le `f` passé par `form_with(...) do \|f\| ... end` |
 | `engine.rb` | Charge les sources `.html.erb` — depuis le disque sous une racine, ou depuis la table intégrée `gen/views.rb` (`Engine.embedded`) —, les analyse (et éventuellement les met en cache), et les rend avec un layout |
@@ -36,213 +58,188 @@ Le pipeline se trouve dans `cybertrain/template/`&nbsp;:
 
 | Balise | Signification |
 | --- | --- |
-| `<% code %>` | Exécute une instruction&nbsp;; ne produit aucune sortie |
-| `<%= expr %>` | Évalue `expr` et l’affiche, échappé pour le HTML |
-| `<%== expr %>` | Évalue `expr` et l’affiche **sans** échappement |
-| `<%# comment %>` | Ignoré (sauf la forme `locals:` de la ligne 1, ci-dessous) |
+| `<% code %>` | Exécute des instructions&nbsp;; n’affiche rien par elle-même |
+| `<%= expr %>` | Affiche la valeur, échappée pour le HTML |
+| `<%== expr %>` | Affiche la valeur **sans** échappement |
+| `<%# comment %>` | Ignoré, sauf le [commentaire `locals:`](#the-strict-locals-comment) |
 
-Contrôle des espaces (`Lexer.tokenize`)&nbsp;:
+Les espaces et les fins de ligne sont ceux de Rails&nbsp;:
 
-- Une balise `<% %>`/`<%# %>` qui est la **seule** chose sur sa ligne (rien que des espaces/tabulations de part et d’autre jusqu’aux sauts de ligne) avale silencieusement sa propre indentation et son saut de ligne final, comme le mode trim de l’ERB de Rails. `<%= %>`/`<%== %>` ne sont **jamais** rognées automatiquement de cette façon, même seules sur une ligne.
-- `<%-` supprime explicitement les espaces/tabulations qui précèdent la balise, et `-%>` supprime le saut de ligne qui la suit immédiatement — pour tout type de balise. Les deux sont sans effet quand autre chose que des espaces occupe ce côté de la ligne.
-- `<%%` dans le texte est un `<%` littéral&nbsp;; `%%>` dans une balise est un `%>` littéral qui ne ferme pas la balise.
-- `<% # a Ruby-style comment %>` (une balise de code dont le contenu commence par `#`) est ignorée comme `<%# %>`. Un commentaire **après** du vrai code dans la même balise n’est pas pris en charge — `<% x = 1 # note %>` est une `SyntaxError`.
-- Les balises non terminées lèvent une erreur dès l’analyse lexicale&nbsp;: `"posts/show:2: unterminated <% tag"`.
+- Une balise `<% %>` ou `<%# %>` seule sur sa ligne emporte toute la ligne&nbsp;: les structures de contrôle ne laissent donc pas de lignes vides dans le HTML.
+- `<%= x -%>` supprime la fin de ligne qui la suit. Sur les autres balises, `-%>` et `<%-` ne changent rien.
+- `<%%` dans le texte est un `<%` littéral, jusqu’au prochain `%>`&nbsp;; `%%>` dans une balise est un `%>` littéral qui ne la ferme pas, ce que Rails n’a pas.
+- Un commentaire peut terminer une balise (`<% x = 1 # note %>`).
+
+Une balise contient autant d’instructions que vous voulez, sur des lignes ou séparées par `;`, et une instruction peut commencer dans une balise et finir dans une autre, plus loin.
 
 ### Le commentaire de locals stricts
 
-Une balise de commentaire dont le contenu commence par `locals:` **et qui se trouve sur la ligne 1**, déclare les seules variables locales qu’accepte un template (presque toujours un partiel)&nbsp;:
+Un commentaire qui commence par `locals:` déclare les variables locales que prend un template, presque toujours un partiel&nbsp;:
 
 ```erb
-<%# locals: (post:, comment:) %>
-<%= post.title %>
+<%# locals: (post:, size: 1, label: "No. #{size}", **options) %>
+<%= tag.h2 post.title, **options %>
 ```
 
-- `<%# locals: () %>` (liste vide) signifie «&nbsp;ce partiel ne prend aucune variable locale&nbsp;».
-- Chaque entrée doit être un simple `name:` en minuscules (`Lexer.identifier?` n’accepte que `[a-z_][a-z0-9_]*`). **Tel qu’implémenté&nbsp;:** contrairement à Rails 7.1, les entrées ne peuvent pas porter de valeur par défaut — `<%# locals: (post:, comment: nil) %>`, la forme exacte que prend en charge Rails 7.1, est une `SyntaxError`&nbsp;: `"t:1: bad strict locals entry 'comment: nil' (expected name:)"`, car `comment: nil` ne se termine pas par `:`. Chaque variable locale déclarée est de fait obligatoire. Une spécification mal formée (parenthèses manquantes) lève `"t:1: bad strict locals comment (expected locals: (name:, ...))"`.
-- **Sans** ce commentaire, un template ne déclare aucune liste de variables locales&nbsp;: `render` transmet toutes les variables locales qu’il reçoit, sans vérification, et le template peut aussi lire tout ce qui est déjà présent dans l’environnement de l’appelant (voir [Layouts, `yield`, `content_for`, partiels](#layouts-yield-content_for-partials)).
-- Si quoi que ce soit précède le commentaire sur une ligne antérieure (ne serait-ce qu’une ligne vide), ce n’est qu’un commentaire ordinaire et inerte, pas une déclaration de locals.
+- Un nom sans valeur par défaut est obligatoire, une valeur par défaut peut utiliser les noms qui la précèdent, et `**options` prend le reste sous forme de Hash à clés Symbol. `<%# locals: () %>` signifie que le partiel n’en prend aucune.
+- Une variable locale manquante ou inconnue est une erreur&nbsp;: `"missing local 'post' for posts/_form.html.erb"`, `"unknown local 'extra' for posts/_form.html.erb"`.
+- Comme dans Rails, le commentaire peut se trouver n’importe où dans le fichier, sur une seule ligne, avec une espace après `<%#`. `<%#locals: ... %>` et un commentaire sur plusieurs lignes sont de simples commentaires.
+- Sans lui, un partiel prend tout ce qu’on lui passe&nbsp;; `local_assigns` en est le Hash (`local_assigns[:size]`, `local_assigns.key?(:size)`, `local_assigns.fetch(:size, 1)`).
 
 ## Expressions
 
 ### Littéraux
 
-| Littéral | Syntaxe | Remarques |
-| --- | --- | --- |
-| Integer | `1`, `1_000` | tirets bas autorisés&nbsp;; ni hexadécimal, ni octal, ni binaire, ni exposant |
-| Float | `2.5`, `12_3.4_5` | un chiffre est requis de chaque côté du `.`&nbsp;; pas de forme à exposant |
-| String | `"..."`, `'...'` | les guillemets doubles interpolent et acceptent les échappements&nbsp;; les guillemets simples ne comprennent que `\'` et `\\` |
-| Symbol | `:title` | caractères d’identifiant uniquement — pas de `:"quoted"`, pas de symboles d’opérateur à la `:+` |
-| `nil` / `true` / `false` | | |
-| Array | `[1, "a", :b]`, `[]` | les éléments sont des expressions complètes |
-| Hash | `{ a: 1, b: "x" }`, `{ "data-id": 1 }`, `{ "data-id" => 1, :b => 2 }`, `{}` | les arguments nommés prennent les mêmes clés (`class_names("item", "item--unread" => @unread)`)&nbsp;; chaque clé est une String, donc `:b` et `"b"` sont une seule clé&nbsp;; une clé entre guillemets ne prend pas d’interpolation |
+Les nombres, String, Symbol, Array, Hash, intervalles et expressions régulières s’écrivent comme en Ruby&nbsp;: `1_000`, `0xff`, `1e3`, `"a #{b}"`, `%w[a b]`, `%i[a b]`, `:"a b"`, `[*list, 4]`, `{ id:, "data-x" => 1, **rest }`, `1..5`, `/ab+/i`.
 
-Les chaînes entre guillemets doubles interpolent `#{...}` (n’importe quelle expression complète, imbricable) et acceptent `\n \t \r \0 \e \s`, `\"`, `\\`&nbsp;; tout autre caractère échappé passe tel quel. Une chaîne sans `#{}` se compile en un littéral simple&nbsp;; une chaîne avec interpolation se compile en une séquence de morceaux littéraux et d’expressions.
+Un Hash a les clés qui sont écrites, comme en Ruby. `{ size: 1 }` a le Symbol `:size`, `{ "size" => 1 }` a le texte, et l’un ne trouve pas l’autre&nbsp;:
+
+```erb
+<% h = { size: 1 } %>
+<%= h[:size] %>         <%# 1 %>
+<%= h["size"] %>        <%# nothing: there is no such key %>
+<%= counts[post.id] %>  <%# the key 7 of Comment.group(:post_id).count %>
+```
+
+`params` et `flash` se lisent aussi bien par Symbol que par texte.
 
 ### Variables
 
-- **`@ivar`** lit directement `env["ivar"]` — le `@` n’est que de la syntaxe de surface&nbsp;; selon D9, «&nbsp;post est à la fois `@post` et la variable locale `post`&nbsp;» dans un seul Hash d’environnement. Une ivar absente vaut simplement `nil`&nbsp;: `[<%= @missing %>]` rend `[]`, jamais une erreur.
-- Un **nom local nu** (`post`, `title`) lit aussi `env["name"]`, mais si la clé n’existe **pas du tout**, l’interpréteur le traite plutôt comme un appel de helper sans argument. Si la clé existe (même liée à `nil`, comme avec `render "row", post: nil`), sa valeur est renvoyée sans repli sur un helper. C’est pourquoi `<%= csrf_meta_tags %>` et `<%= flash %>` fonctionnent sans parenthèses, et pourquoi `<%= nope %>` échoue avec `"undefined helper 'nope'"` plutôt qu’avec une erreur «&nbsp;pas de telle variable locale&nbsp;».
-- Les variables locales viennent des paramètres de bloc de `each`/`each_with_index`, du paramètre de bloc de `form_with`, des locals stricts d’un partiel et de `<% name = expr %>`.
+- **`@title` et `title` sont deux variables.** `@title` est la variable d’instance que l’action a définie, et vaut `nil` si rien ne l’a fait. `title` est une variable locale, ou un appel du helper `title`.
+- Un nom nu qui n’est ni l’un ni l’autre est une erreur, avec une indication quand une variable d’instance porte ce nom&nbsp;: `"undefined helper 'title' (did you mean @title?)"`.
+- Les variables locales viennent des affectations, des paramètres de bloc, de `render "form", post: @post` et du `render locals:` d’un contrôleur. [Ce que voit un partiel](#what-a-partial-sees) dit quel template voit quoi.
 
 ### Appels de méthode
 
 ```erb
-recv.method
-recv.method(arg1, key: value)
-recv&.method             # sûr face à nil : court-circuite vers nil, arguments non évalués, si recv vaut nil
-method(arg1, key: value) # un appel de helper : pas de receveur
-method arg1, key: value  # même appel, sans parenthèses (syntaxe « commande »)
+post.title
+post.comments.first(3)
+post.author&.name               <%# nil when there is no author %>
+link_to "Show", post_path(post), class: "button"
+link_to("Show", post, **options)
+names.map(&:upcase)
 ```
 
-- Une liste d’arguments sans parenthèses («&nbsp;commande&nbsp;») n’est ouverte que pour l’appel **le plus externe** d’une expression&nbsp;: `link_to "Show", post_path(post)` fonctionne, mais `link_to "Show", post_path post` est une `SyntaxError` — les appels internes ont besoin de leurs propres parenthèses.
-- Aucun espace n’est autorisé entre la cible d’un appel et sa `(` ouvrante&nbsp;: `link_to("x")` et `link_to "x"` fonctionnent tous deux&nbsp;; `link_to ("x")` est une `SyntaxError`.
-- `yield` et `yield :key` sont toujours analysés comme des appels (voir [Layouts, `yield`, `content_for`, partiels](#layouts-yield-content_for-partials)).
-- Un mot nu commençant par une majuscule est rejeté d’emblée — `"constants are not supported: 'Time'"` — les templates ne peuvent pas atteindre les constantes Ruby.
-- Ces mots sont réservés et rejetés avec un message dédié (`"'x' is not supported in templates"`) partout où une expression est attendue&nbsp;: `and or not do end if unless elsif else then while until def class module begin rescue return`. `case` et `when` sont des instructions à part entière ([`case`](#case))&nbsp;; à l’intérieur d’une expression (`<%= case x %>`), ils sont rejetés de la même façon.
+Les espaces et les parenthèses se lisent comme en Ruby, ce qui se voit à deux endroits. `items.size -1` appelle `size` avec `-1` et est une erreur&nbsp;: écrivez `items.size - 1`. Et `show (1), 2` ou `list [0]` ont le même sens qu’en Ruby, selon que le nom est ou non une variable locale.
 
-### Opérateurs, priorité (de la plus faible à la plus forte)
+Un helper prend ses options sous forme d’arguments nommés ou de `**options`. Tous les helpers ne lisent pas encore un Hash entre accolades&nbsp;: n’entourez donc pas les options de `{ }`.
 
-```
-?:            ternary, right-associative on both branches
-||
-&&
-==  !=
-<  >  <=  >=
-+  -
-*  /  %
-!  -            (unary, prefix)
-.  &.  []       (method call / safe-nav / indexing, left-to-right chaining)
-```
+Un Hash dont les clés sont du texte, comme ce que le client a envoyé, ne peut pas définir une option qui change ce que fait un helper&nbsp;: `render(**hash)` avec la clé `"partial"` est une erreur, et `"host"` dans un helper de chemin est un paramètre de requête.
 
-`&&`/`||` renvoient l’opérande, pas un booléen converti (`nothing || title` s’évalue en `title`, pas en `true`). Les conditions testent la **véracité**&nbsp;: seuls `nil` et `false` sont faux, comme en Ruby — `0`, `""` et les tableaux/hashs vides sont vrais (`<% if 0 %>yes<% end %>` affiche `yes`).
+### Opérateurs
 
-L’indexation s’écrit `target[index]` **sans espace** avant `[` (`items [0]` est une erreur de syntaxe, `items[0]` non), et s’enchaîne comme tout suffixe&nbsp;: `h["k"].first`, `params[:id]`.
+Tous ceux de Ruby, avec la priorité de Ruby&nbsp;: l’arithmétique et `**`, `==` `!=` `<=>` `===` `<` `>` `<=` `>=`, `=~` `!~`, `&&` `||` `!`, `and` `or` `not`, `? :`, `..` `...`, `&.`, `<<`, `& | ^ ~`, `defined?` (du nom d’une variable seulement).
+
+- L’arithmétique prend des Integer et des Float. `+` joint aussi des String et des Array, `-`, `&` et `|` prennent des Array, `*` répète une String ou un Array, et `"%d of %d" % [1, 2]` met en forme.
+- Un Integer à une puissance négative est une erreur, car il n’y a pas de rationnels&nbsp;; un Integer divisé par 0 donne l’erreur `"divided by 0"`.
+- `==` entre deux enregistrements sauvegardés compare le modèle et l’`id`. Une `SafeString` est égale à une String de même texte.
 
 ## Instructions
 
-Une balise `<% %>` contient exactement une instruction&nbsp;: une affectation, ou une expression évaluée pour son effet de bord (valeur ignorée). `<%= %>`/`<%== %>` ne contiennent jamais qu’une expression — `<%= x = 1 %>` est une `SyntaxError`.
-
-### Conditions
+### Conditions et `case`
 
 ```erb
-<% if cond %>...<% elsif other %>...<% else %>...<% end %>
-<% unless cond %>...<% else %>...<% end %>
-```
+<% if @posts.empty? %>None<% elsif @posts.size > 9 %>Many<% else %>Some<% end %>
+<%= link_to "Edit", edit_post_path(@post) if admin? %>
 
-`unless`/`else`/`elsif` suivent les règles de Ruby&nbsp;; un `elsif` après `else`, un `else`/`elsif`/`end` isolé, ou un bloc jamais fermé par `end` sont tous des `SyntaxError` qui nomment la ligne d’ouverture.
-
-### `case`
-
-```erb
-<% case @article.status %>
-  <% when :draft, :review %>
-  <span class="badge">unpublished</span>
-  <% when :published %>
-  <span class="badge">live</span>
-  <% else %>
-  <span class="badge">?</span>
+<% case @post.status %>
+<% when "draft", "review" %>unpublished
+<% when /\Apub/ %>live
+<% else %>?
 <% end %>
 ```
 
-- Le sujet est évalué une fois&nbsp;; les valeurs de chaque `when` (une ou plusieurs, séparées par des virgules) sont comparées dans l’ordre avec le `==` du template, et la première branche qui a une valeur égale s’exécute. Les nombres se comparent par valeur (`1` correspond à `1.0`)&nbsp;; les Strings et les Symbols par valeur et par type (`"a"` ne correspond pas à `:a`)&nbsp;; les enregistrements comme le fait `==` (nom du modèle et `id`, enregistrements sauvegardés seulement)&nbsp;; les Arrays et les Hashs comme le fait `==` (par valeur, élément par élément)&nbsp;; une `SafeString` et une `String` de même texte sont égales. Il n’y a pas de `===`&nbsp;: ni intervalles, ni classes, ni regex après `when`.
-- `else` s’exécute quand aucune valeur n’a correspondu&nbsp;; sans `else` et sans correspondance, rien n’est affiché.
-- Seul du texte blanc (indentation, retours à la ligne) peut se trouver entre `case` et son premier `when`&nbsp;; il est ignoré. Tout autre chose à cet endroit est une `SyntaxError` (`"text between 'case' and its first 'when'"`).
-- Un `when` hors d’un `case` (`"'when' without 'case'"`), un `case` sans sujet ou sans `when`, un `when` sans valeur ou après `else`, et un `case` jamais fermé par `end` sont des `SyntaxError` qui nomment la ligne. `then` reste réservé&nbsp;: `<% when :a then x %>` est une `SyntaxError`.
-- Une variable locale affectée pour la première fois dans une branche suit la règle de localité au bloc du bloc où elle se trouve, comme avec `if`.
+`if`, `unless` et `case` sont aussi des valeurs&nbsp;: `<% css = if @on then "on" else "off" end %>`. `when` compare comme le `===` de Ruby avec une valeur, un intervalle ou une expression régulière&nbsp;; une classe est une constante, qu’un template ne peut pas nommer. Un `case` sans sujet prend des conditions.
 
 ### Boucles
 
 ```erb
-<% @posts.each do |post| %>...<% end %>
-<% @counts.each do |name, n| %>...<% end %>          <%# Hash: name=key, n=value %>
-<% items.each_with_index do |item, i| %>...<% end %>
+<% @posts.each_with_index do |post, i| %>
+  <% next if post.hidden? %>
+  <%= i + 1 %>. <%= post.title %>
+  <% break if i == 9 %>
+<% end %>
 ```
 
-- `each`/`each_with_index` ne sont reconnus que comme suffixe de l’en-tête du bloc (`x.each do |...|`)&nbsp;; la collection peut être n’importe quelle expression, y compris un appel qui prend un bloc (`<% items.group_by { |i| i.kind }.each do |kind, list| %>`). **Tel qu’implémenté**, les deux exigent de déclarer un ou deux paramètres de bloc — `xs.each do end` est une `SyntaxError` («&nbsp;takes one or two block parameters&nbsp;»), là où le Ruby ordinaire en accepte zéro.
-- `<% x.each_slice(n) do |slice| %>...<% end %>` parcourt les tranches de `n` éléments (la dernière peut être plus courte), et exige lui aussi un ou deux paramètres&nbsp;; avec deux, une tranche est déstructurée (`do |a, b|`), le second valant `nil` quand la tranche est courte.
-- Array + un paramètre&nbsp;: l’élément. Array + deux paramètres&nbsp;: un élément `Array` est déstructuré (`a, b = item[0], item[1]`)&nbsp;; sinon, le second vaut `nil`.
-- `each_with_index` sur un Array&nbsp;: `item, i`. Sur un Hash&nbsp;: le premier paramètre est une paire `[key, value]`, le second l’index.
-- `each` sur un Hash avec deux paramètres&nbsp;: directement `key, value`&nbsp;; avec un paramètre&nbsp;: une paire `[key, value]`.
-- Itérer sur `nil`, un `Time` ou n’importe quel scalaire est une `RuntimeError` (`"undefined method 'each' for Time"`) — jamais une absence d’effet silencieuse.
-- Un paramètre de bloc masque une variable locale externe du même nom uniquement pendant la boucle, et est supprimé ensuite (`refute env.key?("item")` une fois la boucle terminée). Une variable qui existait avant le bloc est la *même* variable à l’intérieur (visible aussi après la boucle)&nbsp;; une variable **affectée pour la première fois dans** le bloc est locale au bloc — `nil` au début de chaque itération, disparue ensuite.
+`each` et ses semblables, `3.times`, `1.upto(5)`, `for x in list`, `while`, `until` et `loop do` affichent leur corps à chaque tour, avec `next` et `break`, qui peuvent porter une valeur. `next` et `break` sont des instructions à part entière&nbsp;: écrivez `<% next if x %>`, pas `y = x || next`.
 
-### Appels avec bloc (helpers)
-
-`do ... end` est aussi la façon dont un appel de helper sans receveur prend un bloc (pour un appel avec receveur, voir [Blocs](#blocks))&nbsp;:
-
-```erb
-<%= form_with(model: @post) do |f| %>...<% end %>   <%# printed: form_with returns the <form> HTML %>
-<% content_for :title do %>Hi<% end %>              <%# not printed: content_for returns "" %>
-```
-
-L’affichage ou non du résultat du bloc suit la balise&nbsp;: `<%= helper do |x| %>` l’affiche, `<% helper do |x| %>` l’ignore. Exactement un paramètre de bloc est lié, toujours&nbsp;; un bloc de helper ne reçoit jamais d’index ni de seconde valeur.
+Une boucle sur un intervalle d’entiers n’en garde pas la liste&nbsp;: sa longueur ne coûte rien, et `(1..).each` tourne jusqu’à son `break`. `map`, `select` et `to_a` construisent la liste.
 
 ### Blocs
 
-Un appel avec receveur peut prendre un bloc, `{ |x| expr }` ou `do |x| ... end`, avec zéro, un ou deux paramètres. Les méthodes qui en acceptent un sont fixées par type&nbsp;; un bloc ailleurs est une `SyntaxError` levée à l’exécution de l’appel (`"String#upcase takes no block"`), et une méthode que le type n’a pas donne l’habituel `"undefined method 'x' for Array"`, avec ou sans bloc.
+Un bloc est `{ |x| ... }` ou `do |x| ... end`, dans une balise ou sur plusieurs, avec les paramètres positionnels de Ruby&nbsp;: `|a, b = 1, *rest|`, `|(key, value), i|`, `it`, `_1`. `&:name`, `&method(:helper)` et `&block` en transmettent un.
 
-| Receveur | Méthodes qui prennent un bloc | La valeur du bloc sert de |
-| --- | --- | --- |
-| `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | valeur transformée, test, terme de la somme, clé de tri, clé de groupe |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | la même chose, le bloc voyant `\|key, value\|` (un seul paramètre reçoit la paire `[key, value]`)&nbsp;; `select`/`filter`/`reject` renvoient un Hash, les autres ce que la méthode d’Array renvoie sur les paires |
-| le constructeur `tag` | chaque élément (`tag.div do ... end`) | sa **sortie** est le contenu de l’élément ([Le constructeur tag](#the-tag-builder)) |
+| Appelé sur | Méthodes qui prennent un bloc |
+| --- | --- |
+| Array, intervalle | `each` `each_with_index` `each_with_object` `each_slice` `each_cons` `reverse_each` `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` `index_by` `to_h` |
+| Hash | les mêmes, sur ses paires&nbsp;; `each_pair` `each_key` `each_value`&nbsp;; `fetch(key) { }` |
+| Integer | `times` `upto` `downto` `step` |
+| String | `sub` `gsub` |
+| un helper | `form_with`, `content_for`, `content_tag`, `tag.div` et d’autres, et [les vôtres](#application-helpers) |
+
+- `with_index` suit `each`, `map` et les autres&nbsp;: `<% posts.each.with_index(1) do |post, n| %>`.
+- `select` et `reject` d’un Hash renvoient un Hash. `group_by` a pour clés les valeurs du bloc, un Symbol ou un nombre restant tel quel.
+- `sum` additionne des nombres&nbsp;; pour des String, utilisez `join`.
+- `inject`, `reduce`, `flat_map`, `filter_map`, `partition` et `sort { }` n’existent pas. Utilisez `each_with_object`, `sum`, `map` et `sort_by`, ou calculez la valeur dans un helper.
+- Une variable affectée pour la première fois dans un bloc disparaît avec lui&nbsp;; une variable du dehors est la même variable au-dedans, comme en Ruby.
+
+### Lambdas
 
 ```erb
-<%= @items.map { |i| i.name }.join(", ") %>
-<%= @line_items.sum { |li| li.price } %>
-<% @items.group_by { |i| i.kind }.each do |kind, list| %>
-  <h2><%= kind %></h2> <%= list.size %>
+<% row = ->(name, value = "-") do %>
+  <tr><th><%= name %></th><td><%= value %></td></tr>
 <% end %>
-<% total = @line_items.sum do |li| %>
-  <% li.price * li.quantity %>
-<% end %>
+<% row.call("Author", @post.author) %>
+<% row.("Views") %>
 ```
 
-- **La valeur, pas la sortie.** Pour les méthodes d’Array et de Hash, c’est la *valeur* du bloc qui compte&nbsp;: l’expression d’un bloc `{ }`, ou la dernière instruction d’un bloc `do`, qui doit être une instruction-expression (`<% x * 2 %>`)&nbsp;; sinon `"map's block must end in a value"` (une affectation, ou du texte). Ce qu’affichent les instructions précédentes d’un bloc `do` est ignoré. Un bloc `do` sur une telle méthode occupe sa propre balise, affecté (`<% total = items.sum do |li| %>`) ou affiché (`<%= items.map do |x| %>`).
-- **Pas de mutation.** Les templates n’ont aucun moyen de modifier un accumulateur, donc `each_with_object` et `inject` ne sont pas dans la table (`"undefined method 'each_with_object' for Array"`)&nbsp;: utilisez `map`, `select`, `sum` ou `group_by`.
-- Deux paramètres déstructurent un élément d’Array, comme le fait `each` (`pairs.map { |a, b| a }`).
-- La `sum` d’un Array vide vaut `0`&nbsp;; des Integers donnent un Integer, un Float n’importe où donne un Float (additionné avec la même compensation que Ruby, donc `[0.1, 0.2, 0.3].sum` vaut `0.6`)&nbsp;; les Strings sont refusées (`"sum: use join for Strings"`), comme tout ce qui n’est pas un nombre.
-- `sort_by`, `min_by`, `max_by` (et `sort`, `min`, `max` sans bloc) comparent comme `<` (nombres, Strings, Times&nbsp;; `"comparison of String with Integer failed"` sinon). `sort_by` est stable&nbsp;: les clés égales gardent leur ordre. `min_by`/`max_by` d’un Array vide valent `nil`.
-- `group_by` renvoie un Hash de chaque clé **sous forme de String** (`:fruit` et `"fruit"` forment un seul groupe) vers les éléments qui ont cette clé, dans l’ordre de première apparition.
-- `each`, `each_with_index` et `each_slice` prennent leur bloc dans une balise `<% %>` ([Boucles](#loops))&nbsp;; `items.each { |x| x }` est une `SyntaxError`.
-- Un bloc sur une méthode de `FormBuilder` ou de `Page` est refusé de la même façon (`"FormBuilder#label takes no block"`), et les méthodes d’Array sans bloc ne prennent pas d’argument (`nums.sum(10)` donne `"wrong number of arguments for 'sum'"`).
-- Si un bloc lève une exception, ses paramètres et ses variables locales sont restaurés avant que l’erreur ne quitte l’appel.
-- Un bloc `{ }` a besoin d’un receveur&nbsp;: `shout { |x| x }` est une `SyntaxError` (les appels de helpers prennent `do ... end`).
-- Les paramètres de bloc masquent les noms externes pendant l’appel et sont restaurés ensuite&nbsp;; une variable locale affectée pour la première fois dans un bloc `do` est locale au bloc, comme dans `each`.
+`lambda { }`, `proc { }` et `->(x) { }` voient les variables qui les entourent. Appelez-en une avec `.call`, `.()` ou `[]`, ou passez-la comme `&row`.
 
 ### Affectation
 
 ```erb
-<% total = 0 %><% total = total + 2 %><%= total %>   <%# => 2 %>
+<% total = 0 %>
+<% @posts.each { |post| total += post.views } %>
+<% first, *rest = @posts.to_a %>
+<% @title ||= "Posts" %>
+<% options[:class] = "wide" %>
 ```
 
-Uniquement `name = expr` pour une seule variable locale simple — pas de `@ivar = ...`, pas de `arr[0] = ...`/`h[:k] = ...`, pas de `a, b = ...`. La même règle de localité au bloc que pour `each` s’applique aux affectations dans des `if`/`unless` imbriqués dans un bloc.
+Les variables locales, les variables d’instance et les éléments d’un Array ou d’un Hash acceptent `=` et tous les `op=`&nbsp;; `a, (b, *c) = list` décompose une liste. Une affectation est aussi une valeur&nbsp;: `<% if (user = @post.author) %>`.
+
+### `rescue`
+
+`<%= @post.author.name rescue "unknown" %>` attrape ce qui échoue avec une valeur&nbsp;: une méthode appelée sur `nil`, la comparaison d’une String et d’un nombre, une division par zéro, une erreur que lève un helper.
+
+Il n’attrape pas une méthode, ou un helper appelé avec des arguments, qui n’existe pas ici (`title.titleise rescue "-"`)&nbsp;: cela cacherait un manque ou une faute de frappe derrière la valeur de repli. L’erreur est `Cybertrain::Template::UnknownCall`.
 
 ## Table des méthodes par type
 
-`nil?`, `present?` et `blank?` sont vérifiés **avant** le dispatch par type, ils fonctionnent donc sur toutes les valeurs, y compris les modèles et les objets renvoyés par des helpers (`blank?` vaut `false` pour tout sauf `nil`/`false`, une `SafeString` ou une `String` vide ou faite seulement d’espaces (ceux d’Unicode compris), et un `Array`/`Hash`/`Errors`/`Params` vide). L’arithmétique (`+ - * / %`) et la comparaison (`== != < > <= >=`) n’existent que comme **opérateurs infixes**, jamais comme appels `.method` — un symbole d’opérateur ne peut jamais suivre un `.` dans cette grammaire.
+Ces méthodes peuvent être appelées sur une valeur, en plus des [opérateurs](#operators) et des méthodes de la section [Blocs](#blocks). `nil?`, `present?`, `blank?`, `presence` et `in?(list)` existent sur toute valeur&nbsp;; un texte fait seulement d’espaces est blank, y compris ceux d’Unicode.
 
 | Type | Méthodes | Exemple |
 | --- | --- | --- |
-| `SafeString` | `to_s` `html_safe?` `size`/`length` `empty?` | `raw('<b>').size` |
-| `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s)` `end_with?(s)` | `title.strip.upcase` |
+| `String` | `upcase` `downcase` `capitalize` `strip` `size`/`length` `empty?` `to_s` `to_i` `html_safe` `html_safe?` `include?(s)` `start_with?(s, ...)` `end_with?(s, ...)` `match?(re)` `match(re)` `sub` `gsub` `scan` `split`, `s[0]`, `s[0..3]`, `s[/re/]` | `title.strip.upcase` |
+| `SafeString` | `html_safe` `html_safe?` `to_s`, et les méthodes d’une String, dont le résultat n’est plus sûr | `raw('<b>').size` |
 | `Integer` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` | `post.comments.size.zero?` |
 | `Float` | `to_s` `to_i` `to_f` `zero?` `positive?` `negative?` `abs` `round` `round(n)` `floor` `ceil` | `price.round(2)` |
 | `Time` | `year` `month` `day` `hour` `min` `sec` `strftime(fmt)` `to_s` `to_i` | `post.created_at.strftime('%Y-%m-%d')` |
-| `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)` (un Array d’Arrays) `zip(other)`, et les méthodes à bloc de [Blocs](#blocks) | `post.comments.any?` |
-| `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` (les paires `[key, value]`), plus `h[key]` et les méthodes à bloc de [Blocs](#blocks) | `flash.key?(:notice)` |
+| `Array` | `size`/`length`/`count` `empty?` `any?` `none?` `first` `first(n)` `last` `last(n)` `take(n)` `drop(n)` `reverse` `include?(x)` `join(sep)` `to_a` `to_h` `tally` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `zip(other)` `to_s`, `a[0]`, `a[1..]`, `a[0, 2]` | `post.comments.any?` |
+| `Hash` | `h[key]` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `key?(k)` `size`/`length`/`count` `empty?` `any?` `none?` `keys` `values` `compact` `to_a` `to_s` | `options.fetch(:size, 1)` |
+| `Range` | `begin` `end` `first(n)` `last(n)` `include?(x)` `cover?(x)` `step(n)` `to_a`, et les méthodes d’un Array | `(1..5).to_a.join(" ")` |
+| `Regexp`, `MatchData` | `match?(s)` `match(s)` `source`&nbsp;; `m[1]` `m[:name]` `captures` `named_captures` `pre_match` `post_match` `to_a` | `title.match(/(\d+)/)` |
+| une lambda ou une proc | `call(...)` `.(...)` `[...]` | `row.call(1)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `full_messages_for(a)` `messages` `details` `attribute_names` `key?(a)`/`include?(a)` `added?(a, type)` `of_kind?(a, type)` `objects` `first`, plus `errors[:attr]` et les méthodes à bloc de [Blocs](#blocks) | `post.errors.full_messages.join(', ')` |
 | `Error` (une de `errors`) | `attribute` `type` `message` `full_message` `options` `details` | `error.full_message` |
 | `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
-| `true`/`false` | `to_s` | `published.to_s` |
-| `nil` | `to_s` (renvoie `""`) | |
+| `true`, `false` | `to_s` `inspect` `try` | `admin?.to_s` |
+| `nil` | `to_s` `to_a` `to_h` `to_i` `to_f` `inspect`, et `try`, qui répond `nil` | `@posts.to_a.size` |
 
-L’indexation (`x[key]`) est une production distincte de la grammaire ([Expressions](#expressions)), pas un appel `.[]`&nbsp;: `Array`/`String` prennent un index entier, `Hash` prend un Symbol par son texte (`h[:k]` et `h["k"]` sont la même entrée) et toute autre clé telle quelle, puis par son texte (`counts[article.id]` trouve la clé `1`, celle de `group(:article_id).count`, et la clé `"1"`), `Errors` par symbole, `Params` par `to_s`.
+Une méthode absente de la table est une `RuntimeError` (`"undefined method 'first' for Time"`), tout comme des arguments que ne prend pas une méthode qui y figure.
 
-Affichage (`<%= %>`/interpolation) au-delà du `to_s` ci-dessus&nbsp;: un `Array` s’affiche comme une liste à la manière d’inspect — `[1, "a", nil]` rend le texte `[1, "a", nil]` (puis est échappé, les guillemets deviennent donc `&quot;`)&nbsp;; un `Hash` se rabat sur le `Hash#to_s` de Ruby&nbsp;; un `Cybertrain::Model` s’affiche `#<Post id: 7>` (jamais ses attributs)&nbsp;; tout le reste s’affiche via son propre `to_s`. Une méthode non listée sur l’un de ces types est une `RuntimeError` (`"undefined method 'first' for Time"`). La division/le modulo d’un `Integer` par zéro donne `"divided by 0"`&nbsp;; la division d’un `Float` suit plutôt l’IEEE-754 (`Infinity`/`NaN`, sans erreur)&nbsp;; le modulo d’un `Float` par zéro est laissé à `Float#%` (CRuby lève `ZeroDivisionError`).
+Affichés avec `<%= %>`, un Array et un Hash apparaissent comme le montre `inspect`, guillemets échappés (`{size: 1, "a" => nil}`, comme l’écrit Ruby 3.4)&nbsp;; un enregistrement s’affiche `#<Post id: 7>`, dans un Array ou un Hash aussi, jamais avec ses attributs&nbsp;; toute autre valeur affiche son `to_s`.
 
 ## Les modèles dans les templates
 
@@ -429,7 +426,7 @@ end
 
 ```erb app/components/card_component.html.erb
 <%= tag.div(class: class_names("card", tone_class)) do %>
-  <h3><%= title %></h3><p><%= value_text %></p><%= content %>
+  <h3><%= @title %></h3><p><%= value_text %></p><%= content %>
 <% end %>
 ```
 
@@ -440,7 +437,7 @@ end
 <% end %>
 ```
 
-- Le template voit les variables d’instance du composant comme des variables locales (`title`), ses méthodes publiques sans paramètre par leur nom (`value_text`), ses méthodes publiques avec paramètres comme des appels dont les arguments sont vérifiés comme ceux d’un helper (`label_for(user, tone: "warm")`), et `content`, ce qu’a affiché le bloc `do` (`""` sans bloc). Il se rend sans layout, peut rendre des partiels et d’autres composants, et compte pour `max_render_depth` comme un partiel. Un partiel qu’il rend ne voit pas les méthodes du composant. Un nom de partiel sans répertoire dans le template d’un composant (`render "chip"`) est cherché sous `app/components/` (`app/components/_chip.html.erb`) ; un nom avec répertoire (`render "shared/note"`) sous `app/views/`, comme d’habitude.
+- Le template lit les variables d’instance du composant (`@title`), ses méthodes publiques sans paramètre et ses `attr_reader` par leur nom (`value_text`&nbsp;; `title` demande un `attr_reader :title`), ses méthodes publiques avec paramètres comme des appels dont les arguments sont vérifiés comme ceux d’un helper (`label_for(user, tone: "warm")`), et `content`, ce qu’a affiché le bloc `do` (`""` sans bloc). Il se rend sans layout, peut rendre des partiels et d’autres composants, et compte pour `max_render_depth` comme un partiel. Un partiel qu’il rend voit les variables d’instance du composant, pas ses méthodes. D’une classe parente comme `ApplicationComponent` il ne voit rien&nbsp;: ni méthode, ni `attr_reader`, ni variable d’instance. Le nom d’un helper du framework l’emporte&nbsp;: `spin run gen` refuse donc une méthode publique ou un `attr_reader` du même nom (`tag`)&nbsp;; donnez-lui un autre nom, ou lisez `@tag`. Un nom de partiel sans répertoire dans le template d’un composant (`render "chip"`) est cherché sous `app/components/` (`app/components/_chip.html.erb`) ; un nom avec répertoire (`render "shared/note"`) sous `app/views/`, comme d’habitude.
 - Un composant est désigné par son nom en snake_case sans `_component`, comme un partiel l’est par son chemin&nbsp;: `"card"` pour `CardComponent`, `"admin/user_row"` pour `Admin::UserRowComponent` (`app/components/admin/user_row_component.rb`). Les templates ne peuvent pas nommer de constantes.
 - `spin run gen` écrit `gen/components.rb` à partir d’une analyse lexicale, comme pour les helpers&nbsp;: la ligne de classe, les affectations `@x =`, les `def` publics avec leurs paramètres (lus comme ceux d’un helper&nbsp;; un `def` qui prend un bloc, `*rest` ou `...` est refusé) et les mots-clés d’`initialize`. `initialize` ne prend que des mots-clés (au plus trois optionnels), et son template doit exister&nbsp;; un mot-clé manquant ou inconnu est une `ArgumentError` au rendu. Un composant inconnu est un `Cybertrain::Component::Unknown`&nbsp;: `` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``. `content` est réservé&nbsp;: un mot-clé d’`initialize` ou une variable d’instance `@content` de ce nom serait écrasé par la sortie du bloc, donc `spin run gen` le refuse en nommant le fichier et la ligne. `app/views/components/` reste un répertoire de vues comme un autre (celui d’un `ComponentsController`)&nbsp;; seul `app/views/__components/` est réservé, les noms sous lesquels sont rangés les templates des composants.
 - `cybertrain generate component card title value:integer` écrit la classe, son template et un test qui le rend avec `render_inline` et le vérifie avec `assert_select` ([Tester les flux et les composants](testing.md#testing-streams-and-components)).
@@ -458,14 +455,14 @@ Les deux renvoient le HTML sous forme de String, avec les helpers de l’applica
 
 ## Layouts, `yield`, `content_for`, partiels
 
-`Engine#render_with_layout(name, layout, env, helpers)` rend `name` dans `env["__content"]` (une `SafeString`), puis rend `layout` avec le même `env`&nbsp;:
+La page est rendue d’abord, puis le layout qui l’entoure&nbsp;:
 
 ```erb
 <title><%= yield :title %></title>
 <%= yield %>
 ```
 
-`yield` affiche `env["__content"]`&nbsp;; `yield :key` affiche `env["__content_key"]`, ou rien s’il n’est pas défini. `yield` est traité à part directement dans l’interpréteur et ne peut pas être redéfini comme helper. Une page remplit un emplacement avec `content_for`, n’importe où dans son corps (l’ordre par rapport à `yield` n’a pas d’importance — la page est entièrement rendue avant le layout)&nbsp;:
+`yield` affiche la page&nbsp;; `yield :key` affiche ce qu’a recueilli `content_for :key`, ou un texte vide. Le layout lit les variables d’instance, y compris celles que la page a affectées, et les variables locales du `render locals:` du contrôleur, mais pas une variable locale affectée par la page&nbsp;: donnez-lui `@heading` ou `content_for`. Une page remplit un emplacement avec `content_for`, n’importe où dans son corps (l’ordre par rapport à `yield` n’a pas d’importance — la page est entièrement rendue avant le layout)&nbsp;:
 
 ```erb
 <% content_for :title do %>Post: <%= @post.title %><% end %>
@@ -501,9 +498,12 @@ end
 ```
 
 - Un nom nu sans `/` se résout dans le **propre répertoire du template courant** (via une clé d’env que définit la mécanique de rendu, `__template_dir`)&nbsp;: `render "form"` depuis `posts/show` cherche `posts/_form.html.erb`. Un nom contenant `/` est un chemin explicite&nbsp;; seul son dernier segment reçoit le préfixe `_` (`"comments/comment"` → `comments/_comment.html.erb`).
-- Le partiel reçoit **une copie de tout l’environnement de l’appelant** (ivars et toutes les variables locales déjà visibles) plus les variables locales explicitement passées à `render` — il n’est pas cloisonné à ce qui lui a été passé. Les locals stricts ne valident que les noms **explicitement passés à cet appel de `render`** par rapport à la liste déclarée&nbsp;; ils n’empêchent pas le partiel de lire aussi un autre nom qu’il hérite de l’environnement de l’appelant.
-- Seules les clés de `content_for` (`__content_*`) sont recopiées de la portée d’un partiel vers celle de l’appelant&nbsp;; les variables locales ordinaires qu’il affecte ne remontent pas.
-- Des variables locales manquantes/en trop par rapport à une déclaration `<%# locals: %>` sont des `RuntimeError`&nbsp;: `"missing local 'post' for posts/_form.html.erb"`, `"unknown local 'extra' for posts/_form.html.erb"`.
+- Les variables locales peuvent aussi venir d’un Hash&nbsp;: `render "form", options`, ou `render "form", **options`.
+
+### Ce que voit un partiel
+
+- Les variables d’instance, `params`, `flash`, et les variables locales qu’on lui passe. Pas les variables locales de l’appelant&nbsp;: passez `post: post`.
+- Ce qu’il rend à son appelant&nbsp;: les variables d’instance qu’il affecte et son `content_for`. Ses propres variables locales finissent avec lui. Un [composant](#components) ne rend rien d’autre que son HTML.
 
 ### Collections
 
@@ -514,7 +514,7 @@ end
 <%= render component: "comment", collection: @comments %>
 ```
 
-- `collection:` rend le partiel une fois par élément d’un Array, sous la variable locale nommée par `as:` (par défaut le nom du partiel), avec `<as>_counter` qui compte à partir de 0, les `locals:` donnés à chacun et `spacer_template:` (un partiel) entre les éléments&nbsp;; une collection vide ne rend rien. Un partiel à locals stricts ne reçoit le compteur que s’il le déclare, et l’élément l’emporte sur une variable locale du même nom.
+- `collection:` rend le partiel une fois par élément d’un Array, sous la variable locale nommée par `as:` (par défaut le nom du partiel), avec `<as>_counter` qui compte à partir de 0, les `locals:` donnés à chacun et `spacer_template:` (un partiel) entre les éléments&nbsp;; une collection vide ne rend rien et répond `nil`, si bien que `<%= render(@posts) || "None yet" %>` affiche le texte de remplacement. Un partiel à locals stricts ne reçoit le compteur que s’il le déclare, et l’élément l’emporte sur une variable locale du même nom.
 - `render @comments` choisit le partiel de chaque enregistrement d’après son modèle, `<plural>/_<singular>` (`admin/notes/_note` pour un `Admin::Note`), si bien qu’une liste peut mêler des modèles.
 - Un composant dont l’unique mot-clé requis porte son nom (`CommentComponent` avec `comment:`) reçoit `CommentComponent.with_collection(items)`, et `render component: "comment", collection: @comments` le rend une fois par élément, en passant `comment_counter:` quand `initialize` le déclare. `collection:` n’accepte aucun autre mot-clé (`render component: "comment", collection: @comments, extra: 1` est une erreur qui le nomme)&nbsp;; le contenu du bloc n’est pas transmis.
 
@@ -526,10 +526,11 @@ Les recherches de fichiers résolvent la racine des vues et le chemin du templat
 
 ## Erreurs
 
-Deux classes d’exception, toutes deux dans l’espace de noms `Cybertrain::Template` de `ast.rb` (distinctes de `::SyntaxError`/`::RuntimeError`)&nbsp;:
+Les classes d’exception, dans l’espace de noms `Cybertrain::Template` de `ast.rb` (distinctes de `::SyntaxError`/`::RuntimeError`)&nbsp;:
 
-- **`SyntaxError`** — levée pendant le découpage en lexèmes/l’analyse, avant toute interprétation. Forme&nbsp;: `"<template>:<line>: <what>"`, par ex. `"posts/show:2: 'if' without 'end'"`, `"posts/show:1: unterminated <% tag"`, `"posts/show:1: unexpected ')' in 'foo(1))'"`. Levée directement par `Engine#template` (et donc par `#render`/`#render_with_layout`) quand un fichier de page ou de layout ne s’analyse pas — jamais attrapée ni réemballée par l’interpréteur.
+- **`SyntaxError`** — levée pendant l’analyse d’un template, avant que rien n’en soit exécuté. Forme&nbsp;: `"<template>:<line>: <what>"`, par ex. `"posts/show:2: 'if' without 'end'"`, `"posts/show:1: unterminated <% tag"`, `"posts/show:1: constants are not supported: 'Time'"`. Levée directement par `Engine#template` (et donc par `#render`/`#render_with_layout`) quand un fichier de page ou de layout ne s’analyse pas — jamais attrapée ni réemballée par l’interpréteur.
 - **`RuntimeError`** — levée pendant l’évaluation, même forme de message, mais `<template>` est le template *en cours de rendu* (`Interpreter#render` permute `@name` à l’entrée et à la sortie) — l’erreur propre à un partiel garde le nom et la ligne du partiel, jamais ceux de l’appelant&nbsp;: `"posts/_row:1: undefined method 'bogus' for String"`.
+- **`UnknownCall`** — une `RuntimeError` pour une méthode ou un helper qui n’existe pas ici, ou pour des arguments qu’une méthode ne prend pas. Un `rescue` dans un template la laisse passer ([`rescue`](#rescue)).
 
 Toute `StandardError` ordinaire venant d’un helper ou d’un appel de méthode de `FormBuilder`/d’objet personnalisé (un simple `raise "text"`, `ArgumentError`, `KeyError`, voire une `Cybertrain::Template::RuntimeError` venant d’un `render` imbriqué) est attrapée et «&nbsp;relocalisée&nbsp;»&nbsp;: réécrite en `"<current template>:<current line>: <original message>"`, sauf si c’est déjà exactement le dernier message relocalisé (un `render` imbriqué a déjà apposé sa propre localisation, plus précise), auquel cas elle passe inchangée. Une `Cybertrain::Template::SyntaxError` levée par un helper (un partiel qui ne s’analyse pas, en plein rendu) n’est jamais réemballée — elle garde son propre message `"<partial>:<line>: ..."` et sa classe, de sorte qu’un partiel cassé est toujours signalé comme une `SyntaxError` le concernant, et non comme une `RuntimeError` concernant celui qui l’a rendu.
 
@@ -541,22 +542,19 @@ Toute `StandardError` ordinaire venant d’un helper ou d’un appel de méthode
 
 | ERB de Rails | Cybertrain |
 | --- | --- |
-| Compilé en méthode Ruby&nbsp;; n’importe quel Ruby, n’importe quel objet, n’importe quelle méthode fonctionne | Interprété selon des tables de dispatch fixes par type&nbsp;; seul ce que liste la [table des méthodes par type](#per-type-method-table) peut être appelé |
-| `ActiveSupport::SafeBuffer` est une sous-classe de `String` | `SafeString` est une classe d’enveloppe distincte — seuls `to_s`/`html_safe?`/`size`/`length`/`empty?` peuvent être appelés dessus |
-| Blocs&nbsp;: `each`, `{ }`, `map`, n’importe quelle méthode d’Enumerable | `{ }` et `do...end` sur une liste fixe de méthodes d’Array/Hash (pas `each_with_object`, `inject`), les boucles `each`/`each_with_index`/`each_slice`, les appels de helpers et `tag` |
-| `xs.each { }` — zéro paramètre de bloc, c’est permis | `each`/`each_with_index` exigent de déclarer 1 ou 2 paramètres de bloc |
+| Compilé en une méthode Ruby&nbsp;; n’importe quelle méthode de n’importe quel objet fonctionne | Interprété&nbsp;: une valeur a les méthodes de la [table des méthodes par type](#per-type-method-table) |
+| Constantes, heredocs, `$1`, `begin ... rescue ... end`, `def` | Rien de tout cela ([Ce qu’un template ne peut pas dire](#what-a-template-cannot-say)) |
+| Un bloc ou une lambda prend des paramètres nommés et `&block` | Uniquement des paramètres positionnels |
+| Après `b = a; a << "x"`, les deux String ont changé | `b` garde l’ancien texte |
+| `x.typo rescue "-"` affiche `-` | L’erreur reste&nbsp;: `rescue` n’attrape pas une méthode que l’interpréteur n’a pas ([`rescue`](#rescue)) |
+| Une lambda peut s’appeler elle-même des milliers de fois | Au plus 24 niveaux de blocs et de lambdas autour de l’appel d’une lambda |
+| `ActiveSupport::SafeBuffer` est une sous-classe de `String` | `SafeString` est une classe à part, avec peu des méthodes d’une String |
 | `link_to text, path, method: :delete` (piloté par JS) | Pas de `method:` sur `link_to` — utilisez `button_to` pour un vrai formulaire autre que GET |
-| Les locals stricts acceptent `name: default_expr` (Rails 7.1) | Uniquement un `name:` nu (obligatoire)&nbsp;; une entrée avec valeur par défaut est une `SyntaxError` |
-| Une ivar/variable locale non définie se résout via Ruby / les méthodes du contexte de vue | `@x` est une simple lecture de l’env qui n’échoue jamais&nbsp;; une variable locale nue non définie est une tentative explicite et fermée d’appel de helper (`"undefined helper"` en l’absence de correspondance) |
-| `case/when` avec `===` (intervalles, classes, regex) | `case/when` avec `==` seulement (les nombres par valeur) |
-| `and`/`or`/`not`, intervalles, regex, affectation multiple fonctionnent tous | Rien de tout cela n’existe&nbsp;; un mot réservé au début d’une expression échoue avec un message spécifique «&nbsp;not supported in templates&nbsp;» (`<%= not x %>`), et un mot réservé après une expression avec le message de l’analyseur `unexpected 'and' in 'a and b'` |
-| Littéraux numériques&nbsp;: hexadécimal, octal, binaire, exposants, rationnels | Uniquement des entiers/flottants décimaux avec des séparateurs `_` facultatifs |
-| `:"quoted symbol"`, symboles d’opérateur `:+` | Les symboles ne contiennent que des caractères d’identifiant |
-| `foo (x)`, `foo [x]` (espace toléré, parfois avec un avertissement) | Les deux sont des `SyntaxError` franches — pas d’espace avant la `(` d’un appel ni le `[` d’une indexation |
-| Appels imbriqués sans parenthèses résolus par le propre parseur de Ruby | Seul l’appel le plus externe d’une expression reçoit des arguments sans parenthèses |
+| Un nom non défini est cherché dans le contexte de vue | C’est une erreur (`"undefined helper 'x'"`), sauf si c’est une variable locale ou un [helper](#helpers-and-the-form-builder) de la liste |
+| `when String` | `when` prend des valeurs, des intervalles et des expressions régulières&nbsp;; une classe est une constante |
 | Un attribut non déclaré/mal orthographié lève de façon fiable `NoMethodError` | Un modèle généré lève `"undefined method 'x' for Post"` (une `Template::RuntimeError`) et affiche vide un attribut existant qui vaut `nil`&nbsp;; un modèle écrit à la main qui ne redéfinit pas `attribute_or_method?` affiche un nom inconnu comme vide |
 | `1 / 0` lève `ZeroDivisionError`&nbsp;; `1.0 / 0` vaut `Infinity` | Pareil, sauf que la division/le modulo d’un `Integer` par zéro lève une `Template::RuntimeError` (`"divided by 0"`)&nbsp;; la division d’un `Float` suit l’IEEE-754 (`Infinity`/`NaN`), sans erreur&nbsp;; le modulo d’un `Float` par zéro est laissé à `Float#%` (CRuby lève `ZeroDivisionError`) |
 | `distance_of_time_in_words`/la pluralisation prennent en charge les locales i18n | `time_ago_in_words`, `distance_of_time_in_words`, les helpers de nombres et `time_tag` lisent le dictionnaire de la locale&nbsp;; `pluralize` n’infléchit que l’anglais ([Internationalisation](i18n.md#helpers-that-follow-the-locale)) |
 | Chaque module de `app/helpers` est mélangé dans la vue&nbsp;; n’importe quelle signature&nbsp;; un helper peut en remplacer un du framework | Les modules sont analysés à la compilation en un `case` généré&nbsp;: paramètres nommés seulement, au plus trois optionnels, aucun nom de helper du framework et pas de terminaison `_path`/`_url` ([Helpers de l’application](#application-helpers)) |
 | ViewComponent&nbsp;: `render CardComponent.new(title: "x")`, `with_collection`, slots | `render component: "card", title: "x"` par nom, `content` venant du bloc, `collection:` pour un composant qui porte le nom de son unique mot-clé requis&nbsp;; pas de slots ([Composants](#components), [Collections](#collections)) |
-| Une ligne `layout` ultérieure remplace une antérieure | La première déclaration `layout` qui s’applique l’emporte ([Layouts par contrôleur](#per-controller-layouts)) |
+| `capture`, `provide`, la lecture avec `content_for(:key)`, `render object:`, `post_iteration` dans une collection | Rien de tout cela&nbsp;; `render partial:` ignore `layout:`, sans erreur |

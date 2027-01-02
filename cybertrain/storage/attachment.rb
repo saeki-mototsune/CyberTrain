@@ -20,7 +20,7 @@ module Cybertrain
       attr_reader :name
       # @return [String] the record's base model name
       attr_reader :record_type
-      # @return [Integer]
+      # @return [Integer, String]
       attr_reader :record_id
 
       def initialize(attrs = {})

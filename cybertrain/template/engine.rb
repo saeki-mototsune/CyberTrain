@@ -25,16 +25,17 @@ module Cybertrain
     end
 
     # One parsed template: its compiled nodes plus the strict locals its
-    # line-1 `<%# locals: (post:) %>` comment declares.
+    # `<%# locals: (post:) %>` comment declares.
     class Template
-      attr_reader :name, :nodes, :locals, :source_path, :digest
+      # later_names: what Interpreter#hidden_by and #given? ask for.
+      attr_reader :name, :nodes, :source_path, :digest, :strict, :later_names
 
       def self.parse(source, name, source_path = "")
         tokens = Lexer.tokenize(source, name)
         nodes = Compile.convert(Parser.parse(tokens, name))
-        locals = Lexer.strict_locals(tokens, name)
-        template = Template.new(name, nodes, locals, Lexer.strict_locals?(tokens), source_path)
+        template = Template.new(name, nodes, Parser.strict_locals(tokens, name), source_path)
         template.digest!(Template.digest_of(source))
+        template.reads_assigns! if source.include?("local_assigns")
         template
       end
 
@@ -50,13 +51,32 @@ module Cybertrain
         h.to_s(16).rjust(8, "0")
       end
 
-      def initialize(name, nodes, locals, strict_locals, source_path)
+      # strict: a StrictLocals.
+      def initialize(name, nodes, strict, source_path)
         @name = name
         @nodes = nodes
-        @locals = locals
-        @strict_locals = strict_locals
+        @strict = strict
         @source_path = source_path
         @digest = ""
+        @tracks_blocks = Compile.tracks?(nodes)
+        @later_names = Array.new(0) { "" }
+        Compile.later_names(nodes, @later_names)
+        @reads_assigns = false
+      end
+
+      # Whether it makes a lambda or has a `rescue` (Interpreter's @tracks).
+      def tracks_blocks?
+        @tracks_blocks
+      end
+
+      # Whether it may use `local_assigns`.
+      def reads_assigns?
+        @reads_assigns
+      end
+
+      def reads_assigns!
+        @reads_assigns = true
+        nil
       end
 
       # Sets the source digest (Template.parse).
@@ -67,7 +87,7 @@ module Cybertrain
 
       # True when the template declares its locals (even an empty list).
       def strict_locals?
-        @strict_locals
+        @strict.strict_declared
       end
     end
 
@@ -109,7 +129,7 @@ module Cybertrain
       # An engine over an embedded table (Gen::Views::SOURCES).
       # An empty Array<Template>, typed by the block (never called).
       def self.no_templates
-        Array.new(0) { Template.new("", INode.list, Array.new(0) { "" }, false, "") }
+        Array.new(0) { Template.new("", INode.list, StrictLocals.new(false), "") }
       end
 
       # Every template is parsed here, at boot, so requests only read the
@@ -191,12 +211,16 @@ module Cybertrain
 
       # Renders name, then the layout around it: the layout's <%= yield %>
       # prints env["__content"], and <%= yield :title %> env["__content_title"]
-      # (which the content_for helper sets while the page renders).
+      # (which the content_for helper sets while the page renders). The
+      # layout sees the locals in env, not those the page assigned.
       def render_with_layout(name, layout, env, helpers)
         interp = Interpreter.new(helpers, @max_render_depth)
         page = template(name)
         frame = template(layout)
-        env["__content"] = SafeString.of(interp.render(page, env))
+        scope = env.dup
+        html = interp.render(page, scope)
+        interp.share_view_state(scope, env)
+        env["__content"] = SafeString.of(html)
         interp.render(frame, env)
       end
 

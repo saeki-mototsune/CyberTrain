@@ -82,7 +82,7 @@ test "upsert_tail is the row alias's ON DUPLICATE KEY UPDATE c = excluded.c, c =
   assert_equal " ON DUPLICATE KEY UPDATE `x` = `x`", Dialect.upsert_tail(["`x`", "`y`"], Array.new(0) { "" })
   assert_equal " AS excluded ON DUPLICATE KEY UPDATE `n` = `t`.`n` + 1",
                Dialect.bulk_writes_upsert_tail(["`k`"], ["`n` = `t`.`n` + 1"])
-  assert_equal " ON DUPLICATE KEY UPDATE `id` = `id`", Dialect.bulk_writes_ignore_tail
+  assert_equal " ON DUPLICATE KEY UPDATE `id` = `id`", Dialect.bulk_writes_ignore_tail("id")
   assert_equal "", Dialect.bulk_writes_returning_tail(["`id`", "`title`"])
   assert_equal false, Dialect.returning?
   conn = blog_db

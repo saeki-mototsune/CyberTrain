@@ -1,0 +1,6 @@
+<% a, b = 1, 2 %><%= a %><%= b %> <% a, b = b, a %><%= a %><%= b %>
+<% first, *rest = words %><%= first %>|<%= rest.size %>
+<% *most, last = numbers %><%= most %>|<%= last %>
+<% a, (b, c), d = 1, [2, 3], 4 %><%= [a, b, c, d] %>
+<% a, b = 9 %><%= a %>|<%= b.nil? %> <% a, b, c = [1, 2] %><%= c.nil? %>
+<% head, (x, *tail) = "h", numbers %><%= head %><%= x %><%= tail %>

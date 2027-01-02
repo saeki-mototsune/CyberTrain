@@ -70,6 +70,63 @@ test "public defs with parameters are callable with arguments; a block parameter
   assert_includes message, "helper parameters must be named"
 end
 
+test "attr_reader makes a name the template calls, a private one too" do
+  info = scan(<<~'RUBY', "row_component.rb")
+    class RowComponent < Cybertrain::Component
+      attr_reader :title, # the heading
+                  :tone
+      attr_accessor(:size)
+
+      def initialize(title:)
+        @title = title
+      end
+
+      private attr_reader :one
+
+      private
+
+      attr_reader "two", :content
+      attr_writer :three
+    end
+  RUBY
+  assert_equal ["title"], info.ivars
+  assert_equal ["title", "tone", "size", "one", "two"], info.view_methods
+  assert_equal ["title"], info.keywords_required
+end
+
+test "attr_reader takes its names from the lines after its parenthesis" do
+  info = scan(<<~'RUBY', "row_component.rb")
+    class RowComponent < Cybertrain::Component
+      attr_reader(
+        :title, # the heading (a text)
+        :tone
+      )
+      private attr_reader(
+        :size
+      )
+      def label = "x"
+    end
+  RUBY
+  assert_equal ["title", "tone", "size", "label"], info.view_methods
+end
+
+test "attr_reader with a splat is an error" do
+  ["attr_reader(*%i[a b])", "attr_reader *NAMES", "attr_accessor :a, *NAMES"].each do |line|
+    message = scan_error("class RowComponent < Cybertrain::Component\n  #{line}\nend\n", "row_component.rb")
+    assert_equal "app/components/row_component.rb:2: gen reads the names of #{line[/attr_\w+/]} as they are written; write each one (:title, :tone) in place of the *", message
+  end
+end
+
+test "a public reader or method with a helper's name is an error: the helper would answer" do
+  { "attr_reader :size, :tag" => "tag", "def excerpt = \"x\"" => "excerpt", "def t(key) = key" => "t" }.each do |line, name|
+    message = scan_error("class CardComponent < Cybertrain::Component\n  #{line}\nend\n", "card_component.rb")
+    assert_equal "app/components/card_component.rb:2: in a template '#{name}' is the framework's helper, never this method; give it another name " \
+                 "(a template can read @#{name} as it is), or make it private", message
+  end
+  info = scan("class CardComponent < Cybertrain::Component\n  def initialize(tag:)\n    @tag = tag\n  end\n\n  private\n\n  attr_reader :tag\nend\n", "card_component.rb")
+  assert_equal "tag", info.view_methods.join(",")
+end
+
 test "a class that is not a component is skipped, and so is ApplicationComponent" do
   assert_nil scan("class Card < Struct\nend\n")
   assert_nil scan("class ApplicationComponent < Cybertrain::Component\nend\n", "application_component.rb")
@@ -143,7 +200,7 @@ EXPECTED_CARD = <<~'RUBY'
 
   class CardComponent < Cybertrain::Component
     def view_assigns
-      { "value" => @value }
+      { "title" => @title, "value" => @value }
     end
 
     def call_view_method(name)

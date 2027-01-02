@@ -1,0 +1,3 @@
+<% sign = ->(n) { next "-" if n < 0; "+" } %><%= sign.call(-1) %><%= sign.call(1) %>
+<% down = ->(n) { n.zero? ? "0" : "#{n}#{down.call(n - 1)}" } %><%= down.call(3) %>
+<% adder = ->(a) { ->(b) { a + b } } %><%= adder.call(2).call(3) %>

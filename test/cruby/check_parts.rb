@@ -223,7 +223,7 @@ test "every rule has a family, a name of its own and a severity" do
   assert_equal ids.uniq, ids
   assert_equal %w[gen-refused stale-lock stale-gen ruby-syntax template-syntax template-missing-partial
                   render-missing-template template-strict-locals template-component template-unknown-helper
-                  template-helper-arguments route-unknown-helper route-helper-arguments
+                  template-helper-arguments template-helper-for-ivar route-unknown-helper route-helper-arguments
                   route-unloaded-class route-encoded-pattern
                   route-missing-action callback-undefined-method callback-declared-again callback-after-order
                   csrf-unprotected-session request-format-symbol session-value-text truncate-bytes-omission errors-each-pair
@@ -231,7 +231,7 @@ test "every rule has a family, a name of its own and a severity" do
                   render-refused-option redirect-other-host answered-twice json-empty-only answer-is-true model-undefined-method
                   integer-never-blank model-unknown-column
                   query-unsupported query-request-sql association-keeps-rows query-ambiguous-column relation-result-unused
-                  model-unassignable-key template-unknown-method i18n-missing-argument i18n-missing-key
+                  model-unassignable-key template-unknown-method template-hash-key i18n-missing-argument i18n-missing-key
                   form-field-dropped form-missing-scope form-unknown-field params-never-sent params-unassignable
                   params-name-on-value validates-unknown-attribute callback-unknown-action template-unassigned-ivar template-ignored-argument
                   i18n-locale-gap i18n-argument-mismatch n-plus-one index-foreign-key index-uniqueness

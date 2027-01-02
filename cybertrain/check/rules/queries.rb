@@ -194,7 +194,7 @@ module Cybertrain
             table = @app.schema.table(plan ? plan.target_table : key)
             return @findings.leave_unjudged if table.nil? || !value.is_a?(Prism::HashNode)
 
-            names = table.columns.map(&:name) + ["id"] + aliases_of(table)
+            names = table.columns.map(&:name) + ["id", table.key_name].uniq + aliases_of(table)
             value.elements.grep(Prism::AssocNode).each do |pair|
               name = Classes.literal(pair.key)
               direction(pair.value) if ORDERS.include?(@use.name)

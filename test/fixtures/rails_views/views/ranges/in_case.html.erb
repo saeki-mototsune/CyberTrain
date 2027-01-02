@@ -1,0 +1,3 @@
+<% [5, 15, 25, 99].each do |n| -%>
+<%= case n when 0..9 then "low" when 10...20 then "mid" when 20..30 then "high" else "off" end %>
+<% end -%>

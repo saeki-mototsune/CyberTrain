@@ -1,0 +1,5 @@
+<% numbers.each do |n| %><% break if n == 2 %><%= n %>,<% end %>
+<% first = words.each { |word| break word if word.size > 5 } %><%= first %>
+<% i = 0; while true; i += 1; break if i > 4; end %><%= i %>
+<% words.each do |word| %><% pairs.each do |key, _| %><% break if key == "b" %><%= key %><% end %><%= word %>;<% end %>
+<%= [1, 2, 3].find { |n| break "left" if n == 2 } %>

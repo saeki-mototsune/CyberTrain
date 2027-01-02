@@ -1,0 +1,39 @@
+=== options/aria
+<nav aria-label="Main &amp; more" aria-current="page">x</nav>
+<b aria-label="y" aria-expanded="false">x</b>
+=== options/booleans_and_nils
+<input type="checkbox" checked="checked">
+<p hidden="hidden" title="" data-x="1">x</p>
+=== options/class_names
+a b d
+row row--current x y
+<p class="a b">Ann</p>
+<p class="active x y">Ann</p>
+=== options/conditional_arguments
+<p class="current">Ann</p>
+<p id="a">Ann</p>
+=== options/content_tag_with_a_hash
+<p class="s" id="t">Ann</p>
+=== options/data
+<p data-controller="dialog" data-dialog-open="true" data-dialog-target="x" data-id="5">Ann</p>
+<p data-a-b="1">Ann</p>
+=== options/data_with_lists
+<p data-list="[1,&quot;a&quot;]" data-map="{&quot;a&quot;:1}" data-no="false">y</p>
+=== options/locals
+1-2
+
+3-4
+3-4
+
+=== options/locals_as_a_hash
+3-4
+
+5-6
+
+=== options/options_as_a_hash
+the qui... the quick~
+=== options/options_over_lines
+<div id="bubble" class="bubble" data-controller="bubble" data-action="turbo:morph-element-&gt;bubble#update:self">
+  <span>Ann</span>
+</div>
+\ No newline at the end

@@ -310,11 +310,11 @@ module Cybertrain
       nil
     end
 
-    # The held records that have a row, by its id.
+    # The held records that have a row, by its id as text.
     def target_by_id
-      out = { 0 => Model.new }
-      out.delete(0)
-      @target_records.each { |record| out[record.id] = record if record.persisted? }
+      out = { "" => Model.new }
+      out.delete("")
+      @target_records.each { |record| out[record.id.to_s] = record if record.persisted? }
       out
     end
 
