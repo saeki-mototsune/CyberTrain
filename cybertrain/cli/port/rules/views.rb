@@ -29,27 +29,9 @@ module Cybertrain
 
         # --- built-in helpers ------------------------------------------------
 
-        define "views.link_block", :rewrite, :S, doc: helpers,
-          found: "`link_to` / `button_to` with a block",
-          write: "`tag.a href: ..., class: ... do`; `form_with url: ..., method: ... do |f|` around a `<button>`"
-        define "views.link_options", :rewrite, :S, doc: helpers,
-          found: "`target:`, `rel:`, `style:` and others on `link_to`",
-          write: "`tag.a \"text\", href: ..., target: ...`",
-          silent: "the attribute is dropped; only `class:`, `id:`, `title:`, `data:` and `data_confirm:` are written"
-        define "views.link_method", :rewrite, :S, doc: template,
-          found: "`link_to ..., method:`",
-          write: "`button_to \"text\", path, method: :delete`"
-        define "views.button_options", :rewrite, :S, doc: helpers,
-          found: "`params:`, `form:`, `aria:` and others on `button_to`",
-          write: "`form_with url: ..., method: ... do |f|` with `hidden_field_tag` and a `<button>`",
-          silent: "the option is dropped, `params:` too; only `method:`, `class:` and `data:` are read"
         define "views.form_options", :rewrite, :M, doc: helpers,
           found: "`builder:` on `form_with` or `form_for`, or an option that only the other one has",
           write: "helpers of the application for a builder; the option's own name, which the error says"
-        define "views.url_options", :rewrite, :S, doc: helpers,
-          found: "`:back`, or `controller:` and `action:` without braces, in `link_to`, `button_to` or `current_page?`",
-          write: "the route's helper, `articles_path(page: 2)`, or `link_to \"All\", { action: :index }`; " \
-                 "for `:back`, an `@back = request.referer` of the action"
         define "views.stylesheet", :rewrite, :S, doc: assets,
           found: "`:app` or `:all` in `stylesheet_link_tag`, or in `javascript_include_tag` with no such file",
           write: "`stylesheet_link_tag \"application\", \"print\"`, each by its name"
@@ -64,25 +46,9 @@ module Cybertrain
           write: "the signature in the helper table of the template guide",
           silent: "the option does nothing (`rails_blob_path @a, only_path:`)"
         define "views.dropped_block", :rewrite, :S, doc: helpers,
-          found: "a block given to a helper that takes none (`submit_tag`, `mail_to`, `link_to_if`)",
-          write: "`tag.label for: ... do`, `tag.a href: \"mailto:...\" do`, or an `if`",
-          silent: "the block is dropped and the default text is shown"
-        define "views.translate_scope", :rewrite, :S, doc: "docs/guide/i18n.md",
-          found: "`t(\"x\", scope: ...)`",
-          write: "the whole key: `t(\"scope.x\")`",
-          silent: "`scope:` is ignored, so the key is not found"
-        define "views.tag_call", :rewrite, :S, doc: template,
-          found: "`tag(:meta, ...)`",
-          write: "`tag.meta ...`",
-          silent: "it prints nothing"
-        define "views.tag_attributes", :rewrite, :S, doc: template,
-          found: "`tag.attributes`",
-          write: "the attributes in the element's own tag",
-          silent: "it prints an `<attributes>` element"
-        define "views.data_array", :rewrite, :S, doc: template,
-          found: "an Array or a Hash as a `data:` value",
-          write: "its JSON text from a helper",
-          silent: "an Array is joined with spaces, not written as JSON; a Hash raises"
+          found: "a block given to `t`",
+          write: "the text in a variable before the markup around it: `label = t(\"x\")`",
+          silent: "the block is dropped and the translation is shown as it is"
         define "views.request_objects", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "`session`, `cookies` or `headers` in a view, or a method of `request` and `controller` that it has not",
           write: "a `helper_method` of the controller"

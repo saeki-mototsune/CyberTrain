@@ -8,7 +8,6 @@ module Cybertrain
       # sources.
       module TemplateHelpers
         ANY = nil # every other keyword becomes an attribute (or an interpolation)
-        LINK = %w[class id title data_confirm data].freeze
 
         # The tags of an input with a name, a value and attributes.
         INPUT_TAGS = %w[email_field_tag search_field_tag url_field_tag telephone_field_tag phone_field_tag
@@ -29,7 +28,7 @@ module Cybertrain
 
         # name => [fewest arguments, most arguments, keywords]
         BUILT_IN = {
-          "asset_path" => [1, 1, %w[type extname skip_pipeline host protocol]], "button_to" => [2, 2, %w[method class data]],
+          "asset_path" => [1, 1, %w[type extname skip_pipeline host protocol]], "button_to" => [0, 3, ANY],
           "cache" => [0, 1, %w[expires_in skip_digest]], "cache_if" => [1, 2, %w[expires_in skip_digest]],
           "cache_unless" => [1, 2, %w[expires_in skip_digest]], "check_box_tag" => [1, 3, ANY],
           "capture" => [0, 99, []], "class_names" => [0, 99, ANY], "concat" => [1, 1, []],
@@ -37,7 +36,7 @@ module Cybertrain
           "content_security_policy_nonce" => [0, 0, []], "content_tag" => [1, 2, ANY], "csp_meta_tag" => [0, 0, ANY],
           "csrf_meta_tags" => [0, 0, []], "csrf_meta_tag" => [0, 0, []],
           "csrf_token" => [0, 0, []], "current_cycle" => [0, 1, []],
-          "current_page?" => [1, 1, []], "cycle" => [1, 99, %w[name]],
+          "current_page?" => [0, 1, ANY], "cycle" => [1, 99, %w[name]],
           "distance_of_time_in_words" => [1, 2, %w[include_seconds scope locale]],
           "distance_of_time_in_words_to_now" => [1, 1, %w[include_seconds scope locale]], "dom_id" => [1, 2, []], "escape" => [1, 1, []], "escape_javascript" => [1, 1, []],
           "excerpt" => [2, 2, %w[radius omission separator]], "fields_for" => [1, 2, %w[index child_index namespace as include_id skip_id]], "flash" => [0, 0, []],
@@ -46,9 +45,9 @@ module Cybertrain
           "hidden_field_tag" => [1, 2, ANY], "highlight" => [2, 2, %w[highlighter sanitize]],
           "image_tag" => [1, 1, ANY], "javascript_importmap_tags" => [0, 1, []],
           "javascript_include_tag" => [0, 99, ANY], "javascript_tag" => [0, 1, ANY],
-          "l" => [1, 1, ANY], "label_tag" => [0, 2, ANY], "link_to" => [2, 2, LINK], "link_to_if" => [3, 3, LINK],
+          "l" => [1, 1, ANY], "label_tag" => [0, 2, ANY], "link_to" => [0, 3, ANY], "link_to_if" => [2, 4, ANY],
           "local_assigns" => [0, 0, []],
-          "link_to_unless" => [3, 3, LINK], "link_to_unless_current" => [2, 2, LINK], "localize" => [1, 1, ANY],
+          "link_to_unless" => [2, 4, ANY], "link_to_unless_current" => [1, 3, ANY], "localize" => [1, 1, ANY],
           "mail_to" => [1, 2, ANY], "number_to_currency" => [1, 1, %w[unit precision format minor_units]],
           "number_to_human" => [1, 1, %w[precision units minor_units]], "number_to_human_size" => [1, 1, []],
           "number_to_percentage" => [1, 1, %w[precision]],
@@ -73,7 +72,7 @@ module Cybertrain
           "signed_stream_name" => [0, 99, %w[streams]], "simple_format" => [1, 3, ANY], "sms_to" => [1, 2, ANY],
           "stream_source_path" => [0, 99, %w[streams mode]], "strip_links" => [1, 1, []], "strip_tags" => [1, 1, []],
           "stylesheet_link_tag" => [0, 99, ANY], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
-          "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, %w[include_seconds scope locale]],
+          "tag" => [0, 4, ANY], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, %w[include_seconds scope locale]],
           "token_list" => [0, 99, ANY],
           "time_tag" => [1, 2, ANY], "translate" => [1, 1, ANY],
           "truncate" => [1, 1, %w[length omission separator escape]], "turbo_frame_tag" => [1, 99, ANY],
@@ -205,6 +204,11 @@ module Cybertrain
                                 form_for form_tag fields_for] +
                              INPUT_TAGS).freeze
 
+        # The helpers whose other options are all attributes of the element.
+        ATTRIBUTE_TAGS = (%w[content_tag text_field_tag hidden_field_tag password_field_tag file_field_tag text_area_tag
+                             textarea_tag check_box_tag checkbox_tag radio_button_tag label_tag button_tag submit_tag
+                             image_submit_tag field_set_tag fieldset_tag select_tag] + INPUT_TAGS).freeze
+
         # simple_format's own, which come behind the attributes.
         FORMAT_OPTIONS = %w[sanitize wrapper_tag sanitize_options].freeze
 
@@ -214,20 +218,17 @@ module Cybertrain
 
         # The helpers that ignore a keyword, or an argument too many, that
         # they do not know; the others raise.
-        IGNORES = %w[button_to csrf_token flash
-                     link_to link_to_if link_to_unless link_to_unless_current paginate params
-                     rails_blob_path rails_blob_url request_path].freeze
+        IGNORES = %w[csrf_token flash paginate params rails_blob_path rails_blob_url request_path].freeze
 
-        TAKES_BLOCK = %w[button_tag cache cache_if cache_unless capture content_for content_tag field_set_tag fields_for
-                         fieldset_tag form_for form_tag form_with javascript_tag label_tag
-                         picture_tag provide render tag time_tag truncate turbo_frame_tag turbo_stream].freeze
+        # What Rails gives the block of these, they do not: `t` leaves the
+        # block out, and highlight raises. A block that Rails ignores, as
+        # `submit_tag ... do`, is ignored here too.
+        BLOCK_RULES = { "t" => "views.dropped_block", "translate" => "views.dropped_block",
+                        "highlight" => "views.helper_options" }.freeze
 
         # The rule for arguments a helper refuses or ignores, where there is
         # a better one than views.helper_options / views.dropped_options.
         ARGUMENT_RULES = {
-          "link_to" => "views.link_options", "link_to_if" => "views.link_options",
-          "link_to_unless" => "views.link_options", "link_to_unless_current" => "views.link_options",
-          "button_to" => "views.button_options",
           "turbo_frame_tag" => "views.frame",
           "paginate" => "views.paginate"
         }.freeze

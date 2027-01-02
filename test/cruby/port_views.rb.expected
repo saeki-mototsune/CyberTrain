@@ -8,6 +8,10 @@ ok   an asset's address that app/helpers asks for, unless a route may have the n
 ok   pwa templates that a route draws are to be moved
 ok   a gem's directory with a controller of the application's own holds its views
 ok   the columns come from schema.rb, structure.sql or the migrations; without any, no name is unknown
+ok   a form builder is the name of its own block, and a record's column is no method of it
+ok   a Hash for an attribute that is no list of names
+ok   a block's tag is no builder of elements
+ok   a block that Rails uses and a helper here does not
 ok   the line and the text of a finding are the template's own
 ok   a partial's local is not taken for Rails' name
 ok   notice and alert are read from the flash
@@ -39,4 +43,4 @@ ok   the options of render partial: are those it takes
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-41 tests, 771 assertions, 0 failures
+45 tests, 758 assertions, 0 failures

@@ -86,8 +86,10 @@ module Cybertrain
         def prepare(tree)
           @skip = {}.compare_by_identity      # said already with a node around it
           @shorthand = {}.compare_by_identity # the values `title:` leaves out
-          @builders = {}                      # the names of the form builders
-          @parts = {}                         # what a field's block gets => the methods it answers
+          # The blocks' names of the form builders, and of what a field's
+          # block gets, each with the places it has in the file.
+          @builders = Hash.new { |names, name| names[name] = [] }
+          @parts = Hash.new { |names, name| names[name] = [] }
           Ast.calls(tree).each { |call| builder(call) unless buffer?(call) }
         end
 
@@ -96,11 +98,21 @@ module Cybertrain
         # `profile_form_with`).
         def builder(call)
           parts = T::FORM_PARTS[call.name.to_s] if call.receiver
-          return block_names(call).first(1).each { |name| @parts[name] = parts } if parts
+          return block_names(call).first(1).each { |name| @parts[name] << [place(call.block), parts] } if parts
           return unless call.name.match?(/(\A|_)form(_|\z)|fields_for|\Afields\z/)
 
           name = block_names(call).first
-          @builders[name] = true unless name.nil?
+          @builders[name] << place(call.block) unless name.nil?
+        end
+
+        def place(node) = node.location.start_offset...node.location.end_offset
+
+        # What the block of a label or of a collection's field gets answers
+        # these, nil for another name.
+        def part(node, name)
+          return nil unless node.is_a?(Prism::LocalVariableReadNode) && @parts.key?(name)
+
+          @parts[name].reverse.find { |block, _| block.cover?(node.location.start_offset) }&.last
         end
 
         def block_names(call)
@@ -219,20 +231,19 @@ module Cybertrain
 
         def built_in(node, name)
           return render(node) if name == "render"
-          return if name == "tag" && node.arguments && found("views.tag_call", node)
-          return if url_options(node, name)
           return found("views.stylesheet", node) if every_file?(node, name)
           return found("views.helper_options", node) if refused_asset?(node, name) || refused_format?(node, name)
           return found("views.form_options", node) if refused_form?(node, name)
           return found("views.frame", node) if name == "turbo_frame_tag" && refused_frame?(node)
-          return found("views.link_block", node) if %w[link_to button_to].include?(name) && Ast.block?(node)
+          return found(T::BLOCK_RULES[name], node) if Ast.block?(node) && T::BLOCK_RULES.key?(name)
 
-          if Ast.block?(node) && !T::TAKES_BLOCK.include?(name)
-            found("views.dropped_block", node)
-          else
-            arguments(node, name)
-          end
-          keyword_values(node, name)
+          arguments(node, name)
+        end
+
+        # `style: { color: "red" }`: a Hash is text for `class:`, `data:` and
+        # `aria:` alone.
+        def hash_attribute?(attributes)
+          attributes.any? { |name, value| value.is_a?(Prism::HashNode) && !%w[class data aria **].include?(name) }
         end
 
         # `id:` beside the id, or the attributes in braces.
@@ -326,18 +337,6 @@ module Cybertrain
           node.is_a?(Prism::HashNode) ? node.elements.grep(Prism::AssocNode).map { |pair| Ast.key(pair.key) } : []
         end
 
-        # A URL written as `action: "x"` without braces, or `:back`.
-        def url_options(node, name)
-          return false unless name.match?(/\A(link_to|button_to|url_for|current_page\?)/)
-
-          target = Ast.positional(node).last
-          back = target.is_a?(Prism::SymbolNode) && target.unescaped == "back"
-          bare = name != "url_for" && (Ast.keywords(node).keys & %w[controller action]).any?
-          return false unless back || bare
-
-          found("views.url_options", node)
-        end
-
         # Too many or too few arguments, and keywords the helper does not know.
         def arguments(node, name)
           least, most, known = T::BUILT_IN[name]
@@ -351,10 +350,10 @@ module Cybertrain
           unknown = known ? options.keys - known : []
           unknown.delete("**") # a splat's names are not known
           unknown.delete("only_path") if name == "rails_blob_path" # what it does anyway
-          if name.start_with?("link_to") && unknown.delete("method")
-            found("views.link_method", node)
-          elsif name == "turbo_stream_from" && other_channel?(Ast.keywords(node)["channel"])
+          if name == "turbo_stream_from" && other_channel?(Ast.keywords(node)["channel"])
             found("views.stream_channel", node)
+          elsif T::ATTRIBUTE_TAGS.include?(name) && hash_attribute?(options)
+            found("views.helper_options", node)
           elsif positional.size < least || (!T::IGNORES.include?(name) && (positional.size > most || unknown.any?))
             found(raising_rule(name), node)
           elsif positional.size > most || unknown.any?
@@ -373,19 +372,6 @@ module Cybertrain
         def raising_rule(name)
           rule = T::ARGUMENT_RULES.fetch(name, "views.helper_options")
           Rules[rule].silent? ? "views.helper_options" : rule
-        end
-
-        def keyword_values(node, name)
-          keywords = Ast.keywords(node)
-          found("views.translate_scope", node) if %w[t translate].include?(name) && keywords.key?("scope")
-          data_array(node, keywords["data"]) if name == "content_tag"
-        end
-
-        def data_array(node, data)
-          return unless data.is_a?(Prism::HashNode)
-
-          values = data.elements.grep(Prism::AssocNode).map(&:value)
-          found("views.data_array", node) if values.any? { |v| v.is_a?(Prism::ArrayNode) || v.is_a?(Prism::HashNode) }
         end
 
         def render(node)
@@ -426,9 +412,10 @@ module Cybertrain
         def method(node, name)
           receiver = node.receiver
           subject = simple_name(receiver)
-          if builder?(receiver, subject) then form_field(node, name)
-          elsif part?(receiver, subject) then found("views.form_method", node) unless @parts[subject].include?(name)
-          elsif subject == "tag" then tag_element(node, name)
+          if builder?(receiver, subject, name) then form_field(node, name)
+          elsif (answers = part(receiver, subject)) then found("views.form_method", node) unless answers.include?(name)
+          elsif receiver.is_a?(Prism::LocalVariableReadNode) then value(node, name)
+          elsif subject == "tag" then tag_element(node)
           elsif subject == "turbo_stream" then stream_action(node, name)
           elsif subject == "params" then found("views.params_method", node) unless T::PARAMS.include?(name)
           elsif T::REQUEST_METHODS.key?(subject) && !local?(subject) && !@names.helpers.key?(subject)
@@ -461,17 +448,18 @@ module Cybertrain
           end
         end
 
-        # A builder made in this file, or a partial's local named like one.
-        def builder?(node, name)
+        # A builder made around this place, or a partial's local named like one:
+        # `form.title` may be a record's column there.
+        def builder?(node, name, method)
           return false if name.nil?
-          return true if node.is_a?(Prism::LocalVariableReadNode) && @builders.key?(name)
+
+          if node.is_a?(Prism::LocalVariableReadNode) && @builders.key?(name)
+            return @builders[name].any? { |block| block.cover?(node.location.start_offset) }
+          end
 
           node.is_a?(Prism::CallNode) && (name == "f" || name == "form" || name.end_with?("_form")) &&
-            !@names.helpers.key?(name)
+            !@names.helpers.key?(name) && (T::FORM.key?(method) || !@names.readers.key?(method))
         end
-
-        # What the block of a label or of a collection's field gets.
-        def part?(node, name) = node.is_a?(Prism::LocalVariableReadNode) && @parts.key?(name)
 
         def errors(node, name)
           if name == "each" && pair?(node.block) then found("views.errors_each", node)
@@ -486,11 +474,8 @@ module Cybertrain
           names.is_a?(Prism::BlockParametersNode) && names.parameters&.requireds.to_a.size == 2
         end
 
-        def tag_element(node, name)
-          return found("views.tag_attributes", node) if name == "attributes"
-          return found("views.helper_options", node) if Ast.positional(node).size > 1
-
-          data_array(node, Ast.keywords(node)["data"])
+        def tag_element(node)
+          found("views.helper_options", node) if Ast.positional(node).size > 1 || hash_attribute?(Ast.keywords(node))
         end
 
         def stream_action(node, name)

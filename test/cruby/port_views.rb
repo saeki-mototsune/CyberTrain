@@ -48,6 +48,15 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= link_to("Show", @article) %>
   <%= link_to "All", { action: :index } %><%= url_for(action: "index", page: 2) %><%= url_for(page: 2) %>
   <%= button_to "Delete", @article, method: :delete, data: { turbo_confirm: "Sure?" } %>
+  <%= link_to @article, class: "x" do %>y<% end %><%= link_to "x", @article, target: "_blank", rel: "nofollow", method: :delete %>
+  <%= link_to "x", :back %><%= link_to "x", action: "index" %><%= link_to "x", @article, { class: "y" } %><%= link_to @article %>
+  <%= button_to @article, form: { class: "x" }, params: { a: 1 } do %>y<% end %><%= button_to "x", { action: :index }, class: "y" %>
+  <%= link_to_if @open, "x", @article, { class: "y" } %><%= link_to_unless(@open, "x", @article) { "y" } %>
+  <%= current_page?(action: "index") %><%= current_page?("/x", check_parameters: true, method: :post) %>
+  <%= tag(:meta, name: "x") %><%= tag("p", { class: "x" }, true) %><p <%= tag.attributes(id: 1) %>>x</p>
+  <%= tag.div data: { ids: [1, 2], x: { a: 1 } } %><%= content_tag :p, "x", data: { a: [1] } %><%= t("x", scope: "y") %>
+  <%= submit_tag "x" do %>y<% end %><%= mail_to "a@b" do %>y<% end %><%= time_tag @article.starts_at do %>y<% end %>
+  <%= form_with model: @article do |article| %><%= article.submit %><% end %><% @articles.each do |article| %><%= article.title %><% end %>
   <%= image_tag "a.png", alt: "A", size: 20, aria: { hidden: true } %>
   <%= javascript_include_tag "a", "b", defer: true %>
   <%= image_url("a.png") %>
@@ -147,21 +156,12 @@ HITS = {
   "views.return" => "<% return if @a.nil? %>x",
   "views.syntax" => "<% @a.title = \"x\" %>",
   "views.kernel_method" => "<%= format(\"%.1f\", @x) %>",
-  "views.link_block" => "<%= link_to @article do %>x<% end %>",
-  "views.link_options" => "<%= link_to \"x\", @article, target: \"y\" %>",
-  "views.link_method" => "<%= link_to \"x\", @article, method: :delete %>",
-  "views.button_options" => "<%= button_to \"x\", @article, params: { a: 1 } %>",
   "views.form_options" => "<%= form_with model: @article, builder: @b do |f| %>x<% end %>",
-  "views.url_options" => "<%= link_to \"x\", action: \"index\" %>",
   "views.stylesheet" => "<%= stylesheet_link_tag :app %>",
   "views.frame" => "<%= turbo_frame_tag \"a\", { class: \"x\" } do %>x<% end %>",
   "views.helper_options" => "<%= sanitize @article.body, scrubber: @scrubber %>",
   "views.dropped_options" => "<%= rails_blob_path @article.image, as: \"x\" %>",
-  "views.dropped_block" => "<%= submit_tag \"x\" do %>y<% end %>",
-  "views.translate_scope" => "<%= t(\"x\", scope: \"y\") %>",
-  "views.tag_call" => "<%= tag(:meta, name: \"x\") %>",
-  "views.tag_attributes" => "<p <%= tag.attributes(id: 1) %>>x</p>",
-  "views.data_array" => "<%= tag.div data: { ids: [1, 2] } %>",
+  "views.dropped_block" => "<%= t(\"x\") do |text| %>y<% end %>",
   "views.request_objects" => "<%= session[:a] %>",
   "views.turbo_tag" => "<%= turbo_include_tags %>",
   "views.missing_helper" => "<%= cdata_section(\"a\") %>",
@@ -476,6 +476,36 @@ test "the columns come from schema.rb, structure.sql or the migrations; without 
     assert_equal [path, ["@a.titel"]], [path, found.map(&:text)]
   end
   assert_equal [], scan(view).first
+end
+
+test "a form builder is the name of its own block, and a record's column is no method of it" do
+  schema = { "db/schema.rb" => "create_table(\"a\") { |t| t.string \"title\" }" }
+  found, = scan(schema.merge("app/views/a/b.html.erb" => "<%= fields_for :x do |x| %><%= x.label :a %><%= x.nope %><% end %>" \
+                                                         "<% @xs.each do |x| %><%= x.title %><% end %>",
+                             "app/views/a/_c.html.erb" => "<%= form.title %><%= form.text_field :a %><%= form.nope %>"))
+  assert_equal %w[form.nope x.nope], texts_of(found, "views.form_method").sort
+  assert_equal 2, found.size
+end
+
+test "a Hash for an attribute that is no list of names" do
+  { "tag.p(style: { color: \"red\" })" => 1, "select_tag(:a, @b, html: { required: true })" => 1, "text_field_tag(:a, 1, { style: {} })" => 1,
+    "tag.p(data: { a: 1 }, aria: { b: 2 }, class: { c: true })" => 0, "select_tag(:a, @b, class: { c: true })" => 0 }.each do |call, count|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, ["views.helper_options"] * count], [call, found.map { |finding| finding.rule.id }]
+  end
+end
+
+test "a block's tag is no builder of elements" do
+  found, = scan("app/views/a/b.html.erb" => "<% @tags.each do |tag| %><%= tag.name(1, 2) %><% end %><%= tag.name(1, 2) %>")
+  assert_equal %w[views.method_arguments views.helper_options], found.map { |finding| finding.rule.id }
+end
+
+test "a block that Rails uses and a helper here does not" do
+  { "t(\"a\") { |text| text }" => "views.dropped_block", "translate(:a) { 1 }" => "views.dropped_block",
+    "highlight(@a, \"b\") { |found| found }" => "views.helper_options" }.each do |call, rule|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, [rule]], [call, found.map { |finding| finding.rule.id }]
+  end
 end
 
 test "the line and the text of a finding are the template's own" do
