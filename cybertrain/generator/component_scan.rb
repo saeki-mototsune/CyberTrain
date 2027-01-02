@@ -75,9 +75,9 @@ module Cybertrain
         asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags flash
         params local_assigns request_path url_for polymorphic_path edit_polymorphic_path
         new_polymorphic_path polymorphic_url edit_polymorphic_url new_polymorphic_url rails_blob_path
-        rails_blob_url paginate tag content_tag safe_join class_names dom_id turbo_frame_tag time_tag t
+        rails_blob_url paginate tag content_tag safe_join class_names token_list dom_id turbo_frame_tag time_tag t
         translate l localize current_page? sanitize strip_tags strip_links simple_format highlight excerpt
-        word_wrap mail_to cycle current_cycle reset_cycle link_to_if link_to_unless link_to_unless_current
+        word_wrap mail_to phone_to sms_to cycle current_cycle reset_cycle link_to_if link_to_unless link_to_unless_current
         fields_for
       ].freeze
       # `attr_reader :title, :tone`, with its visibility before it or not.

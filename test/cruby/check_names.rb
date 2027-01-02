@@ -191,12 +191,12 @@ end
 # --- template-ignored-argument ----------------------------------------------------------
 
 test "an option the helper does not read" do
-  app = show("<%= link_to \"All\", articles_path, titel: \"All of them\" %>")
+  app = show("<%= truncate(\"All of them\", lenght: 5) %>")
   assert_equal ["#{SHOW}:1 warning template-ignored-argument"], app.findings.map { |found| found[/\A.*?ignored-argument/] }
-  assert_includes app.report.findings.first.message, "link_to ignores titel: (it takes class:,"
-  assert_equal ["title"], app.report.findings.first.did_you_mean
+  assert_includes app.report.findings.first.message, "truncate ignores lenght: (it takes length:,"
+  assert_equal ["length"], app.report.findings.first.did_you_mean
   assert_silent app.repair
-  assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= link_to \"All\", articles_path, rel: \"x\" %>")
+  assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= truncate(\"x\", plural: \"y\") %>")
 end
 
 test "the host of an address, under a key written as text" do
@@ -209,15 +209,15 @@ test "the host of an address, under a key written as text" do
 end
 
 test "what is said of an option holds where it runs" do
-  source = "<p id=\"p\"><%= link_to \"All\", articles_path, rel: \"nofollow\", title: \"x\" %><%= pluralize(2, \"ox\", plural: \"oxen\") %></p>"
+  source = "<p id=\"p\"><%= truncate(\"x\", lenght: 5, omission: \"y\") %><%= pluralize(2, \"ox\", plural: \"oxen\") %></p>"
   app = show(source)
-  assert_equal ["link_to ignores rel:", "pluralize ignores plural:"],
+  assert_equal ["pluralize ignores plural:", "truncate ignores lenght:"],
                app.report.findings.map { |found| found.message[/\A[^(]*/].strip }.sort
 end
 
 test "silent: the options helpers do read, nil, and any attribute of a tag" do
   assert_silent show("<%= link_to \"All\", articles_path, class: \"a\", id: \"b\", title: \"c\", data: { turbo: false } %>" \
-                     "<%= link_to \"All\", articles_path, rel: nil %>" \
+                     "<%= link_to \"All\", articles_path, rel: \"x\", method: :put %><%= truncate(\"x\", lenght: nil) %>" \
                      "<%= text_field_tag :from, \"\", placeholder: \"x\", maxlength: 3, form: \"none\" %>" \
                      "<%= truncate(\"abc\", length: 2, omission: \"-\") %>" \
                      "<%= button_to \"x\", articles_path, method: :get, data: { turbo: false }, class: \"b\" %>")

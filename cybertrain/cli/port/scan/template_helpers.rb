@@ -34,17 +34,18 @@ module Cybertrain
           "number_with_delimiter" => [1, 1, %w[delimiter separator minor_units]],
           "number_with_precision" => [1, 1, %w[precision delimiter separator strip_insignificant_zeros minor_units]],
           "options_for_select" => [1, 2, []], "options_from_collection_for_select" => [3, 4, []],
-          "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "pluralize" => [2, 3, []],
+          "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "phone_to" => [1, 2, ANY], "pluralize" => [2, 3, []],
           "polymorphic_path" => [1, 2, ANY], "polymorphic_url" => [1, 2, ANY],
           "edit_polymorphic_path" => [1, 2, ANY], "edit_polymorphic_url" => [1, 2, ANY],
           "new_polymorphic_path" => [1, 2, ANY], "new_polymorphic_url" => [1, 2, ANY],
           "rails_blob_path" => [1, 1, %w[disposition]], "rails_blob_url" => [1, 1, %w[disposition]],
           "raw" => [1, 1, []], "render" => [0, 99, ANY], "request_path" => [0, 0, []], "reset_cycle" => [0, 1, []],
           "safe_join" => [1, 2, []], "sanitize" => [1, 1, %w[tags attributes]], "select_tag" => [1, 2, ANY],
-          "signed_stream_name" => [0, 99, %w[streams]], "simple_format" => [1, 1, ANY],
+          "signed_stream_name" => [0, 99, %w[streams]], "simple_format" => [1, 1, ANY], "sms_to" => [1, 2, ANY],
           "stream_source_path" => [0, 99, %w[streams mode]], "strip_links" => [1, 1, []], "strip_tags" => [1, 1, []],
           "stylesheet_link_tag" => [1, 1, ANY], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
           "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, []],
+          "token_list" => [0, 99, ANY],
           "time_tag" => [1, 2, %w[format zone class id title data datetime]], "translate" => [1, 1, ANY],
           "truncate" => [1, 1, %w[length omission]], "turbo_frame_tag" => [1, 1, %w[src loading target class data]],
           "turbo_stream" => [0, 0, []], "turbo_stream_from" => [0, 99, ANY],
@@ -80,6 +81,11 @@ module Cybertrain
           dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint asset_source
           asset_attrs asset_extension check_asset_options! nonce_value refuse_asset_option! without_disabling
           nonce_attr translate_helper localize_helper blob_path
+          link_attributes__links nofollow__links link_arity__links! link_address__links link_options__links
+          address_url__links no_address__links? named_record__links? remote_address__links? without_remote__links
+          declined__links? contact_options__links contact_number__links contact_value__links contact_link__links
+          phone_to__links sms_to__links button_form__links button_verb__links method_field__links token_field__links
+          own_token__links open_tag__links attributes_alone__links back_url__links
         ].freeze
 
         # These raise in a mail.
@@ -128,7 +134,7 @@ module Cybertrain
                                         response headers],
           "views.missing_helper" => %w[csrf_meta_tag debug escape_once escape_javascript j json_escape url_encode u
                                        distance_of_time_in_words_to_now to_sentence cdata_section
-                                       number_to_phone phone_to sms_to token_list button_to_if
+                                       number_to_phone button_to_if
                                        grouped_options_for_select option_groups_from_collection_for_select
                                        time_zone_options_for_select weekday_options_for_select select_date
                                        select_datetime select_time select_year select_month select_day collection_select

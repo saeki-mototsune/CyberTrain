@@ -1,0 +1,11 @@
+<%= link_to_if yes, text, "/a", class: "b", rel: "next" %>
+<%= link_to_if no, title, "/a", class: "b" %>
+<%= link_to_if nothing, raw("<b>"), "/a" %>
+<%= link_to_if 0, "x", "/a", { class: "b" } %>
+<%= link_to_unless yes, title, "/a" %>
+<%= link_to_unless no, "x", "/a", target: "_blank", remote: no %>
+<%= link_to_if(no, "x", "/a") { |label| tag.i(label) } %>
+<%= link_to_if(no, text, "/a") do %><%= text %>!<% end %>
+<%= link_to_if(yes, "x", "/a") { |label| tag.i(label) } %>
+<%= link_to_unless yes, "x", "/a", class: "b" do |label| %>[<%= label %>]<% end %>
+<%= link_to_unless(yes, "x", "/a", class: "b") { |label, url, options| tag.a(label, href: url, **options) } %>

@@ -110,7 +110,7 @@ test "the page lists counts and failed rows, and the before_action applies" do
   assert_includes body, "<td>{&quot;user_id&quot;:7,&quot;mode&quot;:&quot;ok&quot;}</td>"
   assert_includes body, "<td>Net::SMTPError: &lt;b&gt;smtp&lt;/b&gt; timed out</td>"
   refute body.include?("<b>smtp</b>"), "the error is escaped"
-  assert_includes body, "<form class=\"button_to\" method=\"post\" action=\"/admin/jobs/#{failed}/retry\"><input type=\"hidden\" name=\"authenticity_token\" value=\""
+  assert_includes body, "<form class=\"button_to\" method=\"post\" action=\"/admin/jobs/#{failed}/retry\"><button type=\"submit\">Retry</button><input type=\"hidden\" name=\"authenticity_token\" value=\""
   assert_includes body, "action=\"/admin/jobs/#{failed}/discard\""
   assert_includes body, "action=\"/admin/jobs/#{failed}/delete\""
   assert_includes body, "action=\"/admin/jobs/retry_all\""

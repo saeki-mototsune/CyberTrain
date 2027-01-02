@@ -53,6 +53,21 @@ module Cybertrain
         end
       end
 
+      # Raises when a key of a Hash that is text is one of names: those are a
+      # helper's own options, and text may come from a request
+      # (docs/design.md D271).
+      def self.symbols_only!(given, names)
+        given.each_key do |key|
+          next if key.is_a?(Symbol)
+
+          name = Key.string_of(key)
+          next unless names.include?(name)
+
+          raise ArgumentError, "the option #{name} must not come from text: write '#{name}: value', with a Symbol"
+        end
+        nil
+      end
+
       # A Hash with its keys as text, as the interpreter's keywords have them.
       # @return [Hash{String => Object}]
       def self.named(given)

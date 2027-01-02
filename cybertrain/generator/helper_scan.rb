@@ -74,7 +74,7 @@ module Cybertrain
       # forbids the same name with another return type), every built-in
       # name helper_call answers before app_helper_call, and the interpreter's
       # `yield`. script/check-reserved-names keeps it complete against
-      # cybertrain/template/helpers.rb and interpreter.rb.
+      # cybertrain/template/helpers.rb, link_helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         blob_path rails_blob_path rails_blob_url cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
         record_name__render record_path__render records_html__render polymorphic_path__render action_path__routes request_base__routes polymorphic_path polymorphic_url
@@ -116,6 +116,11 @@ module Cybertrain
         record_partial_local render_items render_item partial_env render_partial_scope route_or_hint
         asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags asset_source nonce_attr
         t translate l localize translate_helper localize_helper
+        phone_to sms_to token_list link_attributes__links nofollow__links link_arity__links! link_address__links
+        link_options__links address_url__links no_address__links? named_record__links? remote_address__links?
+        without_remote__links declined__links? contact_options__links contact_number__links contact_value__links
+        contact_link__links phone_to__links sms_to__links button_form__links button_verb__links method_field__links
+        token_field__links own_token__links open_tag__links attributes_alone__links back_url__links
       ]
 
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:;|\z|#)/

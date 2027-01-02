@@ -131,8 +131,7 @@ test "link_to escapes its text and its href" do
   assert_equal "<a href=\"/posts\">All</a>", render_inline("<%= link_to 'All', posts_path, title: nil %>")
   assert_equal "<a href=\"/posts\" data-confirm=\"Sure?\">All</a>", render_inline("<%= link_to 'All', posts_path, data_confirm: 'Sure?' %>")
   assert_equal "<a href=\"/posts\" data-turbo-confirm=\"Really?\">All</a>", render_inline("<%= link_to 'All', posts_path, data: { turbo_confirm: 'Really?' } %>")
-  msg = assert_raises("RuntimeError") { render_inline("<%= link_to 'Destroy', post, method: :delete %>") }
-  assert_equal "posts/inline:1: link_to does not support method: (use button_to 'Destroy', path, method: :delete)", msg
+  assert_equal "<a href=\"/posts/7\" rel=\"nofollow\" data-method=\"delete\">Destroy</a>", render_inline("<%= link_to 'Destroy', post, method: :delete %>")
 end
 
 test "link_to and button_to check data: keys; a SafeString attribute is escaped once" do
@@ -188,9 +187,9 @@ test "button_to emits the hidden _method and the authenticity token" do
   install_routes
   helpers = Cybertrain::Template::Helpers.new(controller_with_session)
   html = render_with(helpers, "<%= button_to 'Destroy', post_path(post), method: :delete %>")
-  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/posts/7\"><input type=\"hidden\" name=\"_method\" value=\"delete\"><input type=\"hidden\" name=\"authenticity_token\" value=\"tok&lt;en&gt;\"><button type=\"submit\">Destroy</button></form>", html
+  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/posts/7\"><input type=\"hidden\" name=\"_method\" value=\"delete\"><button type=\"submit\">Destroy</button><input type=\"hidden\" name=\"authenticity_token\" value=\"tok&lt;en&gt;\"></form>", html
   html = render_with(helpers, "<%= button_to 'Go', '/go' %>")
-  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/go\"><input type=\"hidden\" name=\"authenticity_token\" value=\"tok&lt;en&gt;\"><button type=\"submit\">Go</button></form>", html
+  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/go\"><button type=\"submit\">Go</button><input type=\"hidden\" name=\"authenticity_token\" value=\"tok&lt;en&gt;\"></form>", html
   html = render_with(helpers, "<%= button_to 'Find', '/search', method: :get, class: 'b' %>")
   assert_equal "<form class=\"button_to\" method=\"get\" action=\"/search\"><button class=\"b\" type=\"submit\">Find</button></form>", html
   # Without a session (no SessionStore) there is no token to print.

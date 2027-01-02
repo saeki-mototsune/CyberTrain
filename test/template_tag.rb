@@ -48,7 +48,7 @@ test "content, attributes, void and custom elements" do
   env = tag_env
   assert_equal "<span class=\"x\">t</span>", render_tag("<%= tag.span \"t\", class: \"x\" %>", env)
   assert_equal "<input type=\"text\" name=\"q\" disabled=\"disabled\">", render_tag("<%= tag.input type: \"text\", name: \"q\", disabled: true, hidden: false %>", env)
-  assert_equal "<path d=\"M0 0\"></path>", render_tag("<%= tag.path d: \"M0 0\" %>", env)
+  assert_equal "<path d=\"M0 0\" />", render_tag("<%= tag.path d: \"M0 0\" %>", env)
   assert_equal "<br>", render_tag("<%= tag.br %>", env)
   assert_equal "<my-widget data-turbo-frame=\"f\"></my-widget>", render_tag("<%= tag.my_widget data: { turbo_frame: \"f\" } %>", env)
   assert_equal "<b><i>x</i></b>", render_tag("<%= tag.b(tag.i(\"x\")) %>", env)
@@ -87,7 +87,7 @@ test "content_tag" do
   # Options in braces are its options; beside keywords they are one argument too many, as in Ruby.
   assert_equal "<p class=\"n\">x</p>", render_tag("<%= content_tag :p, \"x\", { class: \"n\" } %>", env)
   assert_equal "<p class=\"n\">y</p>", render_tag("<%= content_tag :p, { \"class\" => \"n\" } do %>y<% end %>", env)
-  assert_equal "items/tag:1: content_tag takes a name and at most one content argument",
+  assert_equal "items/tag:1: content_tag takes a name, a content, its attributes and escape",
                tag_runtime_error("<%= content_tag :p, \"x\", { class: \"n\" }, id: \"i\" %>")
 end
 

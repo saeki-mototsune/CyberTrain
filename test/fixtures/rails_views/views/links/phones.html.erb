@@ -1,0 +1,9 @@
+<%= phone_to "1234567890" %>
+<%= phone_to "12 34<", title, class: "a" %>
+<%= phone_to "123", country_code: "01", class: "a" %>
+<%= phone_to "123", nil, { country_code: "" } %>
+<%= phone_to "123", country_code: 44 do %><b>x</b><% end %>
+<%= sms_to "1234567890" %>
+<%= sms_to "123", text, body: "Hi & <you>", country_code: "1", data: { a: 1 } %>
+<%= sms_to "123", body: "", country_code: nil, href: "/a" %>
+<%= sms_to "123", { body: "a" } do %><b>x</b><% end %>

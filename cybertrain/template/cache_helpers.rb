@@ -112,14 +112,6 @@ module Cybertrain
         else value.to_s
         end
       end
-
-      # Ruby truthiness of a template value.
-      def self.truthy?(value)
-        case value
-        when nil, false then false
-        else true
-        end
-      end
     end
   end
 end

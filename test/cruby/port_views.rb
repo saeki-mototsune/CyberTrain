@@ -151,7 +151,7 @@ HITS = {
   "views.asset_url" => "<%= image_url(\"a.png\") %>",
   "views.media_tag" => "<%= video_tag \"a.mp4\" %>",
   "views.turbo_tag" => "<%= turbo_include_tags %>",
-  "views.missing_helper" => "<%= token_list(\"a\", b: true) %>",
+  "views.missing_helper" => "<%= cdata_section(\"a\") %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",
   "views.paginate" => "<%= paginate @articles, articles_path, param_name: :p %>",
   "views.render_layout" => "<%= render layout: \"t/box\", locals: { a: 1 } do %>x<% end %>",
@@ -596,7 +596,7 @@ test "the helpers' keywords are those they check" do
 end
 
 test "the keywords of the helpers that check none are those they read" do
-  { "link_to" => %w[method], "button_to" => [], "form_with" => %w[local], "truncate" => [] }.each do |name, special|
+  { "form_with" => %w[local], "truncate" => [] }.each do |name, special|
     body = SOURCE["helpers"][/^      def #{name}\(.*?^      end/m]
     read = body.scan(/kwargs\["(\w+)"\]|kwarg_attr\(kwargs, "(\w+)"/).flatten.compact.uniq
     known = TABLES::BUILT_IN.fetch(name)[2]

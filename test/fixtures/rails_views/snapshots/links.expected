@@ -1,0 +1,155 @@
+=== links/button_blocks
+<form class="button_to" method="post" action="/a?b&amp;c"><button type="submit"><b>Tea &amp; &lt;b&gt;cake&lt;/b&gt;</b></button></form>
+<form class="f" method="post" action="/a"><input type="hidden" name="_method" value="delete" /><button class="btn" name="n" value="v" type="submit">
+  <i>x</i>
+</button><input type="hidden" name="a" value="1" /></form><form data-turbo="false" class="button_to" method="post" action="/a"><input type="hidden" name="_method" value="put" /><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><button type="submit">Tea &amp; &lt;b&gt;cake&lt;/b&gt;</button></form>
+=== links/button_params
+<form class="button_to" method="post" action="/a"><button type="submit">x</button><input type="hidden" name="a" value="&lt;" /><input type="hidden" name="b" value="1" /><input type="hidden" name="c" /><input type="hidden" name="d" value="true" /><input type="hidden" name="e" value="f" /><input type="hidden" name="g" value="1.5" /></form>
+<form class="button_to" method="post" action="/a"><input type="hidden" name="_method" value="delete" /><button type="submit">x</button><input type="hidden" name="z[a][]" value="1" /><input type="hidden" name="z[a][]" /><input type="hidden" name="z[a][][]" value="2" /><input type="hidden" name="z[a][][][k]" value="3" /><input type="hidden" name="z[b][c]" value="1" /></form>
+<form class="button_to" method="get" action="/a"><button type="submit">x</button><input type="hidden" name="a[]" value="3" /><input type="hidden" name="a[]" value="1" /><input type="hidden" name="a[]" value="2" /></form>
+<form class="button_to" method="post" action="/a"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><button type="submit">x</button><input type="hidden" name="a&amp;b" value="&lt;&amp;amp;" /></form>
+=== links/button_to
+<form class="button_to" method="post" action="/a?b=1&amp;c=2"><button type="submit">Tea &amp; &lt;b&gt;cake&lt;/b&gt;</button></form>
+<form class="button_to" method="post" action="/a"><input type="hidden" name="_method" value="delete" /><button class="btn" data-turbo-confirm="Sure?" type="submit"><b>x</b></button></form>
+<form class="button_to" method="get" action="/a"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><input type="hidden" name="_method" value="put" /><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><input type="hidden" name="_method" value="patch" /><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><button disabled="disabled" name="kind" value="a&quot;b" title="&lt;" aria-label="x" hidden="hidden" type="submit">x</button></form>
+<form class="inline" method="post" action="/a"><button type="submit">x</button></form>
+<form class="a" data-turbo="false" id="f" method="post" action="/a"><button type="submit">x</button></form>
+<form data-turbo="false" class="a b" method="post" action="/a"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><button type="submit">x</button></form>
+<form class="r" method="post" action="/a" data-remote="true"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="/a"><input type="hidden" name="_method" value="delete" /><button class="a" type="submit">x</button></form>
+<form class="b" method="post" action="/a"><button class="a" type="submit">x</button></form>
+<form class="b" method="post" action="/a"><button class="a" id="i" type="submit">x</button></form>
+<form class="button_to" method="post" action="/a?b&amp;c"><button type="submit">/a?b&amp;c</button></form>
+<form class="button_to" method="post"><button type="submit">x</button></form>
+<form class="button_to" method="post" action="https://other.example/a"><button type="submit">x</button></form>
+=== links/content_tags
+<p><b></p>
+<p class="a&amp;b"><b></p>
+<p class="a&amp;amp;b">&lt;b&gt;</p>
+<p class="a&amp;b"><b></p>
+<p class="a&amp;b">the quick brown fox</p>
+<p>x</p>
+<textarea name="b">
+
+a</textarea>
+<clipPath id="c">x</clipPath>
+<svg:use xlink:href="#a"></svg:use>
+<p>5</p><p>false</p><p>a</p>
+<h1 class="a">x</h1>
+a b c e
+=== links/link_blocks
+<a href="/a?b&amp;c"><b>Tea &amp; &lt;b&gt;cake&lt;/b&gt;</b></a>
+<a class="btn" aria-label="Go" data-turbo-frame="_top" href="/a">
+  <i>x</i>
+</a><a class="btn" title="&lt;" href="/a">x</a>
+<a href="/a">x</a>
+<a data-remote="true" rel="nofollow" data-method="delete" href="/a">x</a>
+<a href="/a">Tea &amp; &lt;b&gt;cake&lt;/b&gt;</a>
+<a class="b" href="/a"><a href="/c"><b>d</b></a></a>
+<a id="1" href="/a">a1</a><a id="2" href="/b">b2</a>
+=== links/link_conditions
+<a class="b" rel="next" href="/a">the quick brown fox</a>
+Tea &amp; &lt;b&gt;cake&lt;/b&gt;
+<b>
+<a class="b" href="/a">x</a>
+Tea &amp; &lt;b&gt;cake&lt;/b&gt;
+<a target="_blank" href="/a">x</a>
+<i>x</i>
+the quick brown fox!
+<a href="/a">x</a>
+[x]
+<a href="/a" class="b">x</a>
+=== links/link_methods
+<a rel="nofollow" data-method="delete" href="/a">x</a>
+<a rel="external nofollow" data-method="post" href="/a">x</a>
+<a rel="a nofollow" data-method="put" href="/a">x</a>
+<a rel="external nofollow" data-method="put" href="/a">x</a>
+<a rel="nofollow" data-method="put" href="/a">x</a>
+<a data-method="get" href="/a">x</a>
+<a rel="a" data-method="GET" href="/a">x</a>
+<a href="/a">x</a>
+<a data-remote="true" href="/a">x</a>
+<a class="a" href="/a">x</a>
+<a data-confirm="Sure?" rel="nofollow" data-method="delete" href="/a">x</a>
+<a data-method="patch" data-remote="true" rel="nofollow" href="/a">x</a>
+=== links/link_to
+<a href="/a?b=1&amp;c=&quot;2&quot;">Tea &amp; &lt;b&gt;cake&lt;/b&gt;</a>
+<a class="btn" id="all" title="&lt;i&gt;" href="/a"><b>x</b></a>
+<a target="_blank" rel="noopener" style="a: b" role="button" tabindex="-1" hidden="hidden" download="true" draggable="false" href="/a">x</a>
+<a class="a b" data-turbo-frame="_top" data-ids="[1,2]" data-on="false" aria-label="&lt;" href="/a">x</a>
+<a class="a" data-id="1" href="/a">x</a>
+<a class="a" onclick="go(&quot;&lt;&quot;)" href="/a">x</a>
+<a class="a" onclick="go(&quot;&lt;&quot;)" id="b" href="/a">x</a>
+<a href="/a">x</a>
+<a href="/a?b=1&amp;c=2">/a?b=1&amp;c=2</a>
+<a class="b" href="/a">/a</a>
+<a href="/a"></a>
+<a href="/a">3</a>
+<a href="/a">draft</a>
+<a href="/b?c&amp;d">x</a>
+<a href="/b">x</a>
+<a href="/a">x</a>
+<a class="a&amp;b&quot;" href="/a">x</a>
+<a data="x" name="&lt;" value="1.5" href="/a">x</a>
+<a href="/a?b=1&amp;c=2">x</a>
+<a class="a" href="javascript:history.back()">x</a>
+=== links/mail_to
+<a href="mailto:me@x.test">me@x.test</a>
+<a class="a" target="_blank" href="mailto:me@x.test">Tea &amp; &lt;b&gt;cake&lt;/b&gt;</a>
+<a class="a" href="mailto:me@x.test">me@x.test</a>
+<a class="a" data-b="1" href="mailto:me@x.test">me@x.test</a>
+<a class="a" href="mailto:me@x.test?subject=Hi%20%26%20%3Cyou%3E">me@x.test</a>
+<a class="a" href="mailto:me@x.test?cc=a%40x.test">x</a>
+<a href="mailto:me@x.test?cc=a%40x.test&amp;subject=%C3%A9&amp;reply-to=r%40x.test">x</a>
+<a href="mailto:a%20b%2Bc%2F%C3%A9@x.test">a b+c/é@x.test</a>
+<a href="mailto:%22%3E%3Cscript%3E@x.test">&quot;&gt;&lt;script&gt;@x.test</a>
+<a class="a" href="mailto:me@x.test?body=b"><b>the quick brown fox</b></a>
+<a href="mailto:me@x.test">Tea &amp; &lt;b&gt;cake&lt;/b&gt;</a>
+<a href="mailto:me@x.test">block</a>
+<a href="mailto:">x</a>
+<a href="mailto:a%26b@x.test">a&b@x.test</a>
+=== links/phones
+<a href="tel:1234567890">1234567890</a>
+<a class="a" href="tel:12%2034%3C">Tea &amp; &lt;b&gt;cake&lt;/b&gt;</a>
+<a class="a" href="tel:+01123">123</a>
+<a href="tel:123">123</a>
+<a href="tel:+44123"><b>x</b></a>
+<a href="sms:1234567890;">1234567890</a>
+<a data-a="1" href="sms:+1123;?&amp;body=Hi%20%26%20%3Cyou%3E">the quick brown fox</a>
+<a href="sms:123;">123</a>
+<a href="sms:123;?&amp;body=a"><b>x</b></a>
+=== links/tags
+<br />
+<link href="/a" rel="canonical" />
+<input type="text" disabled="disabled" value="&lt;" />
+<input type="text" />
+<div>
+<div class="a b">
+<p />
+<img src="a&amp;b" />
+<img src="a&amp;amp;b" />
+<br />
+<linearGradient id="g" />
+<fb:like href="/a" />
+<p class="a" data-b="[1]" hidden="hidden">x</p>
+<p title="&lt;&quot;" aria-c="false">x</p>
+<p tea="3" milk="0">x</p>
+<p></p>
+<path d="M0 0" /><path d="M0 0">x</path><circle /><rect>x</rect>
+<animateMotion dur="1s" /><animateTransform /><linearGradient id="g"></linearGradient>
+<textarea>
+a
+&lt;</textarea><textarea>
+</textarea><textarea name="b">
+
+c</textarea>

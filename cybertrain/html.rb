@@ -252,7 +252,7 @@ module Cybertrain
     # given, is the content instead of `content`. Content that is not a
     # SafeString is escaped; a void element (`br`, `input`, ...) takes none.
     # The attributes are {tag_attributes}'s.
-    # @param name [String] the element name, `[a-z][a-z0-9-]*`
+    # @param name [String] the element name, `[a-zA-Z][-a-zA-Z0-9_:.]*`
     # @param attrs [Hash{String, Symbol => Object}]
     # @param content [Object, nil]
     # @return [SafeString]
@@ -284,6 +284,8 @@ module Cybertrain
 
       attr_text = tag_attributes(attrs)
       return SafeString.of("<#{tag_name}#{attr_text}>") if void
+      # A browser drops a newline that the text starts with.
+      return SafeString.of("<textarea#{attr_text}>\n#{inner}</textarea>") if tag_name == "textarea"
 
       SafeString.of("<#{tag_name}#{attr_text}>#{inner}</#{tag_name}>")
     end
@@ -701,7 +703,8 @@ module Cybertrain
       false
     end
 
-    # [a-z][a-z0-9-]*: lowercase HTML, SVG and custom elements.
+    # [a-zA-Z][-a-zA-Z0-9_:.]*: elements of HTML, of SVG (`linearGradient`)
+    # and of other namespaces (`fb:like`), and custom ones.
     # @api private
     def self.element_name?(text)
       s = text.to_s
@@ -711,8 +714,8 @@ module Cybertrain
       i = 0
       while i < n
         b = s.getbyte(i)
-        lower = b >= 97 && b <= 122
-        ok = i == 0 ? lower : (lower || (b >= 48 && b <= 57) || b == 45)
+        letter = (b >= 97 && b <= 122) || (b >= 65 && b <= 90)
+        ok = i == 0 ? letter : (letter || (b >= 48 && b <= 57) || b == 45 || b == 46 || b == 58 || b == 95)
         return false unless ok
         i += 1
       end

@@ -1,0 +1,12 @@
+<%= link_to "x", "/a", method: :delete %>
+<%= link_to "x", "/a", method: "post", rel: "external" %>
+<%= link_to "x", "/a", method: :put, rel: "a nofollow" %>
+<%= link_to "x", "/a", method: :put, rel: :external %>
+<%= link_to "x", "/a", method: :put, rel: "" %>
+<%= link_to "x", "/a", method: :get %>
+<%= link_to "x", "/a", method: "GET", rel: "a" %>
+<%= link_to "x", "/a", method: nil, remote: nil %>
+<%= link_to "x", "/a", remote: yes %>
+<%= link_to "x", "/a", remote: no, class: "a" %>
+<%= link_to "x", "/a", method: :delete, data: { confirm: "Sure?" } %>
+<%= link_to "x", "/a", method: :patch, "data-method": "put", "data-remote": "no", remote: yes %>

@@ -12,4 +12,4 @@ ok   class_names
 ok   dom_id
 ok   the tag builder prints as nothing
 ok   class Hashes and Arrays go through class_names; other Hashes are refused
-14 tests, 78 assertions, 0 failures
+14 tests, 81 assertions, 0 failures

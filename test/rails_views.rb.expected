@@ -7,6 +7,7 @@ ok   control renders as in Rails
 ok   hash_keys renders as in Rails
 ok   iterators renders as in Rails
 ok   layout renders as in Rails
+ok   links renders as in Rails
 ok   literals renders as in Rails
 ok   local_assigns renders as in Rails
 ok   loops renders as in Rails
@@ -22,4 +23,4 @@ ok   strict_locals renders as in Rails
 ok   trim renders as in Rails
 ok   two pages are compared without what has no meaning in HTML
 ok   every case listed as different is there, with what it gives
-24 tests, 58 assertions, 0 failures
+25 tests, 60 assertions, 0 failures

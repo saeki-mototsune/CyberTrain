@@ -95,7 +95,9 @@ test "content is escaped; a SafeString content and a block's SafeString are not"
 end
 
 test "element and attribute names are checked" do
-  assert_equal "invalid element name 'Div'", assert_raises("ArgumentError") { Html.tag("Div") }
+  assert_equal "invalid element name '1a'", assert_raises("ArgumentError") { Html.tag("1a") }
+  assert_equal "invalid element name 'a>'", assert_raises("ArgumentError") { Html.tag("a>") }
+  assert_equal "<linearGradient></linearGradient>", Html.tag("linearGradient").to_s
   assert_equal "invalid element name 'div x'", assert_raises("ArgumentError") { Html.tag("div x") }
   assert_equal "invalid element name ''", assert_raises("ArgumentError") { Html.tag("") }
   assert_equal "<my-widget-2></my-widget-2>", Html.tag("my-widget-2").to_s

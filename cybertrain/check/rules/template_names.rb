@@ -31,17 +31,17 @@ module Cybertrain
         def self.options(app, findings, key)
           source = app.render_sites.template(key)
           app.render_sites.uses(key).calls.each do |call|
-            known = call.recv.nil? && HelperOptions.of(call.name)
             # A local, a component's method: the name is not the helper's.
-            next if !known || app.render_sites.component_of(key)&.view_methods&.include?(call.name)
+            next if !call.recv.nil? || app.render_sites.component_of(key)&.view_methods&.include?(call.name)
 
+            address(findings, source, call)
+            known = HelperOptions.of(call.name) or next
             call.kwarg_names.each_with_index do |name, at|
               value = call.kwarg_values[at]
               next if known.include?(name) || name == "**" || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
 
               ignored(findings, source, call, name, call.kwarg_ats[at], known)
             end
-            address(findings, source, call)
           end
         end
 
@@ -67,8 +67,6 @@ module Cybertrain
 
         def self.ignored(findings, source, call, name, at, known)
           span = source.name_span(at, name) || source.span(at)
-          # link_to reads method: to refuse it.
-          known -= ["method"] if call.name.start_with?("link_to")
           near = Check.similar(name, known)
           close = Check.nearest(name, near)
           fixes = []
@@ -82,7 +80,6 @@ module Cybertrain
 
         def self.instead(helper, known)
           case helper
-          when /\Alink_to/ then "write the tag: <a href=\"<%= posts_path %>\" ...>"
           when "pluralize" then "write the plural as the third argument: pluralize(count, \"person\", \"people\")"
           else known.empty? ? "drop it" : "drop it, or write the tag itself"
           end

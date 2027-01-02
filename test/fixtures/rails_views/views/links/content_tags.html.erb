@@ -1,0 +1,12 @@
+<%= content_tag :p, "<b>", nil, no %>
+<%= content_tag :p, "<b>", { class: "a&amp;b" }, no %>
+<%= content_tag :p, "<b>", { class: "a&amp;b" }, yes %>
+<%= content_tag :p, "<b>", { class: "a&amp;b" }, nil %>
+<%= content_tag :p, { class: "a&amp;b" }, nil, no do %><%= text %><% end %>
+<%= content_tag :p, "x", nil %>
+<%= content_tag "textarea", "\na", name: "b" %>
+<%= content_tag :clipPath, "x", id: "c" %>
+<%= content_tag "svg:use", nil, "xlink:href": "#a" %>
+<%= content_tag :p, 5 %><%= content_tag :p, no %><%= content_tag :p, :a %>
+<% heading = yes ? :h1 : :h2 %><% options = { class: "a" } %><%= content_tag(heading, options) do %>x<% end %>
+<%= token_list("a b", "a", { "c" => yes, d: no }, ["e", nil]) %>

@@ -212,6 +212,12 @@ module Cybertrain
       TEXT_NONE = 4
       # `escape:` of `tag.p`, which Rails reads as a Symbol alone.
       TEXT_TAG = 5
+      # What link_to and button_to read themselves, LINK_OPTIONS and
+      # BUTTON_OPTIONS.
+      TEXT_LINK = 6
+      TEXT_BUTTON = 7
+      LINK_OPTIONS = %w[method remote].freeze
+      BUTTON_OPTIONS = %w[method remote params form form_class authenticity_token].freeze
 
       attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline,
                     :irx, :isplat, :ilater
@@ -433,6 +439,7 @@ module Cybertrain
           t
         when BlockCallNode
           t = unary(INode::K_BLOCK_CALL, convert_node(n.call_expr), n.line)
+          refuse_text_before_block(t.ia)
           t.inames = names_of(n.params)
           t.ib = convert_params(n.params, n.param_list)
           t.ikids = printing(convert(n.body_nodes))
@@ -749,9 +756,10 @@ module Cybertrain
                      new_polymorphic_path new_polymorphic_url].freeze
 
       # The helpers that write the keywords they do not know as attributes, or
-      # read their own by any kind of key, as Rails' do.
-      TEXT_KEYWORDS = %w[link_to link_to_if link_to_unless link_to_unless_current button_to mail_to content_tag
-                         time_tag turbo_frame_tag class_names simple_format select_tag label_tag text_field_tag
+      # read their own by any kind of key, as Rails' do. The links and button_to
+      # have link_rule.
+      TEXT_KEYWORDS = %w[mail_to phone_to sms_to tag content_tag
+                         time_tag turbo_frame_tag class_names token_list simple_format select_tag label_tag text_field_tag
                          hidden_field_tag check_box_tag submit_tag image_tag stylesheet_link_tag
                          javascript_include_tag javascript_tag number_with_delimiter number_with_precision
                          number_to_human number_to_percentage number_to_currency number_to_human_size].freeze
@@ -773,11 +781,40 @@ module Cybertrain
         TEXT_KEYWORDS.include?(name) ? INode::TEXT_FREE : INode::TEXT_NONE
       end
 
+      # The place of the address among the arguments of a link helper or
+      # button_to, -1 for any other helper. With a block link_to and button_to
+      # take no name before it.
+      def self.address_place(name, block)
+        case name
+        when "link_to", "button_to" then block ? 0 : 1
+        when "link_to_unless_current" then 1
+        when "link_to_if", "link_to_unless" then 2
+        else -1
+        end
+      end
+
+      # text_rule of a call with its address at `place`: the keywords are the
+      # address themselves when nothing stands there. Behind a `*list` it
+      # cannot be told.
+      def self.link_rule(name, args, place)
+        return INode::TEXT_NONE if splat?(args)
+        return INode::TEXT_ADDRESS if args.size <= place
+
+        name == "button_to" ? INode::TEXT_BUTTON : INode::TEXT_LINK
+      end
+
       # Gives the `**hash` among the keywords of t, a helper's K_CALL, its rule, and the
-      # Hash literals in it that are an address theirs.
-      def self.refuse_text(t)
+      # Hash literals in it that are an address theirs. block: whether it has one.
+      def self.refuse_text(t, block)
         name = t.istr
-        t.ikids.each { |arg| option_keys(arg, INode::TEXT_ADDRESS) } if URL_CALLS.include?(name)
+        place = address_place(name, block)
+        at = -1
+        if URL_CALLS.include?(name)
+          t.ikids.each do |arg|
+            at += 1
+            option_keys(arg, place >= 0 && at > place ? link_rule(name, t.ikids, place) : INode::TEXT_ADDRESS)
+          end
+        end
         # Without a partial's name the Hash in braces is the call's own options.
         t.ikids.each { |arg| option_keys(arg, INode::TEXT_NONE) } if name == "render" && t.ikids.size == 1
         rule = -1
@@ -787,12 +824,24 @@ module Cybertrain
           option_keys(value, INode::TEXT_ADDRESS) if name == "form_with" && t.ipairs[i] == "url"
           next unless value.ikind == INode::K_DSPLAT
 
-          rule = text_rule(name, t.ikids) if rule < 0
+          rule = place < 0 ? text_rule(name, t.ikids) : link_rule(name, t.ikids, place) if rule < 0
           value.iint = rule
           next unless value.ia.ikind == INode::K_MIXED_HASH
 
           # A Symbol made of text is one, for a keyword of the application's.
           value.ia.iint = rule == INode::TEXT_NONE && name != "render" ? INode::TEXT_FREE : rule
+        end
+        nil
+      end
+
+      # refuse_text once more for the call of `<%= helper do %>`, which is
+      # converted before its block is known.
+      def self.refuse_text_before_block(t)
+        if t.ikind == INode::K_READING
+          refuse_text_before_block(t.ia)
+          refuse_text_before_block(t.ib)
+        elsif t.ikind == INode::K_CALL && t.ia.ikind == INode::K_NONE
+          refuse_text(t, true)
         end
         nil
       end
@@ -847,7 +896,7 @@ module Cybertrain
         t.ipairs = names_of(n.kwarg_names)
         t.ikids2 = convert(n.kwarg_values)
         t.isplat = splat?(t.ikids) || splat?(t.ikids2)
-        r.nil? ? refuse_text(t) : refuse_escape(t)
+        r.nil? ? refuse_text(t, !b.nil?) : refuse_escape(t)
         t.iint = n.safe_nav || n.index_only ? 1 : 0
         t.iint |= INode::EARLY if n.index_call && n.early
         return t if b.nil?
