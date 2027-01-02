@@ -180,12 +180,14 @@ module Cybertrain
             [(info.ivars + above + info.view_methods).to_set, [info.class_name]]
           end
 
-          def mail? = @app.mailers.any? { |info| mailer_dir(info) == File.dirname(@key) }
+          def mail? = !mailer.nil?
 
-          def mailer_dir(info) = Gen::MailerScan.view_path(info.mailer_name)
+          def mailer
+            @app.mailers.find { |info| Gen::MailerScan.view_paths(info, @app.mailers).include?(File.dirname(@key)) }
+          end
 
           def mail
-            info = @app.mailers.find { |each| mailer_dir(each) == File.dirname(@key) }
+            info = mailer
             [info.mailer_ivars.to_set, [info.mailer_name]]
           end
 

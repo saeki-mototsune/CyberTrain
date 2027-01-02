@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 872839d494b0aab62413dbc4c2957454f9a456fad450ebfe8092b8933495832a
+source_sha256: a10bfe88e53adea751673b532c09276e09b31ab10284730fbc28caf85893c01a
 ---
 # 工作原理
 
@@ -48,7 +48,7 @@ gen 把应用的文件当作文本读取，从不运行它们。它在每个文�
 | `app/components/**/*.rb` | 类定义行（直接继承 `Cybertrain::Component` 或 `ApplicationComponent`）、公开的 `def`、`initialize` 的关键字和 `@x =` | 参数列表能 |
 | `app/jobs/**/*.rb`、`app/jobs/concerns` | `perform` 的参数、`queue_as`、`queue_with_priority`、`retry_on`、`discard_on`、`rescue_from`、`limits_concurrency`、回调、concern 的 `include` | 能 |
 | `config/recurring.yml` | [周期性任务](background-and-operations.md#configrecurringyml) | 作为 YAML |
-| `app/mailers/**/*.rb` | `default from:`、`layout`、公开的 `def` 和 `@x =` | 不能 |
+| `app/mailers/**/*.rb`、`app/mailers/concerns` | `default`、`layout`、回调、`rescue_from`、`helper_method`、`append_view_path`、concern 的 `include`、public 的 `def` 和 `@x =` | 能 |
 | `app/mailboxes/**/*.rb`（使用软件包 [cybertrain-mailbox](external-services.md#receiving-e-mail) 时） | 顶层类中缩进两个空格的 `routing`、`before_processing`、`after_processing` | 不能 |
 
 声明这样书写：
@@ -329,7 +329,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | Active Storage、`has_one_attached :cover` | 基于 Rails 的表和磁盘布局的 `has_one_attached` / `has_many_attached`，存储在磁盘或兼容 S3 的存储桶中，有 `variant` 和直接上传（[附加文件](attachments.md#attached-files)、[图像变体](attachments.md#image-variants)、[直接上传](attachments.md#direct-uploads)）；或者由 `cybertrain generate attachment` 写出五个 `cover_*` 列和归应用所有的模型方法，由 `send_blob` 提供（[添加封面图片](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | 基于 Rails 的 `action_text_rich_texts` 表的 `has_rich_text`，配合 `f.rich_text_area` 和来自 import map 的 Trix，显示时清理；没有嵌入附件（[富文本](attachments.md#rich-text)） |
 | `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；`Net::HTTP` 也能编译，但不限制整个请求的时间 |
-| Action Mailer（`deliver_later`、邮件程序类、视图） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` 通过 SMTP 发送纯文本，或带有从局部模板渲染的 HTML 部分（`Views.render_mail`）的 `multipart/alternative`（STARTTLS、隐式 TLS，或明文，明文不会向非环回地址发送凭据；AUTH PLAIN；每次等待都有上限）；`Mailer.deliver_later` 从一个内置作业发送；邮件程序类（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、视图 `user_mailer/welcome.html.erb` 和 `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）通过 `gen/mailers.rb` 工作，动作在被调用时运行并渲染，而不是在作业中；方法返回 `Cybertrain::MailMessage` 的模块同样可用，生成的 `PasswordsMailer` 就是如此；有附件和内嵌附件（`multipart/mixed`、`multipart/related`）；支持 `cc:`、`bcc:`、`reply_to:`、显示名称、拦截器和预览（参见[邮件程序类](external-services.md#mailer-classes)和[Cc、Bcc、显示名称、拦截器与预览](external-services.md#cc-bcc-display-names-interceptors-and-previews)） |
+| Action Mailer（`deliver_later`、邮件程序类、视图） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` 通过 SMTP 发送纯文本，或带有从局部模板渲染的 HTML 部分（`Views.render_mail`）的 `multipart/alternative`（STARTTLS、隐式 TLS，或明文，明文不会向非环回地址发送凭据；AUTH PLAIN；每次等待都有上限）；`Mailer.deliver_later` 从一个内置作业发送；邮件程序类（`class UserMailer < ApplicationMailer`、`default`、`layout`、回调、`rescue_from`、`helper_method`、带邮件头和各部分块的 `mail(to:, subject:)`、视图 `user_mailer/welcome.html.erb` 和 `.text.erb`、`with(params)`、`deliver_now`、`deliver_later`，它在作业中渲染）通过 `gen/mailers.rb` 工作；方法返回 `Cybertrain::MailMessage` 的模块同样可用，生成的 `PasswordsMailer` 就是如此；有附件和内嵌附件（`multipart/mixed`、`multipart/related`）；支持 `cc:`、`bcc:`、`reply_to:`、显示名称、拦截器和预览（参见[邮件程序类](external-services.md#mailer-classes)和[Cc、Bcc、显示名称、拦截器与预览](external-services.md#cc-bcc-display-names-interceptors-and-previews)） |
 | Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base`，支持 Regexp、String 和 `all:` 路由，mailbox 有 `process`、`before_processing` / `after_processing` 和 `bounce_with`，使用 Rails 的 relay ingress 和表；没有 lambda 路由、各服务的 ingress 和 incineration；来自软件包 cybertrain-mailbox（[接收电子邮件](external-services.md#receiving-e-mail)） |
 | Active Job、`perform_later`、`solid_queue`、周期性任务、Mission Control | `app/jobs` 中的作业类（`class ReportJob < ApplicationJob`，`perform` 带有自己的参数，包括记录，`perform_later`、`set`、队列和优先级、回调、`retry_on`、`discard_on`、`rescue_from`、`limits_concurrency`），`Job.handle(kind)` 作为简短形式；`config/recurring.yml`，以及带时区和保存在数据库中的时间表的 `Scheduler.every` 与 `Scheduler.cron`；作业页面（路由中的 `jobs_page`）和 `./<app> jobs`；每个进程 `job_threads` 个线程，在服务器或 `./<app> worker` 进程中运行，至少投递一次（[后台任务](background-and-operations.md#background-work)） |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | 应用数据库中的 `Cybertrain::Cache.fetch`，选项相同；值是 String，其他类型用 `fetch_hash`、`fetch_array` 和 `fetch_int`；没有内存或 Redis 存储（[缓存存储](background-and-operations.md#the-cache-store)） |

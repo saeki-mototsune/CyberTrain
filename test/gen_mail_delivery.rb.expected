@@ -1,0 +1,18 @@
+ok   the checked-in files are what gen writes
+ok   an action runs when its mail is read, once
+ok   a mail by the mail gem's names
+ok   the parts of a mail, and its files
+ok   the ids of a thread
+ok   a mail is changed by the same names
+ok   callbacks around the delivery
+ok   rescue_from takes an error of the action, a callback and the delivery
+ok   perform_deliveries = false sends nothing
+ok   deliver_later stores the arguments, and the job builds the mail
+ok   deliver_later's queue, priority and time
+ok   the job renders in the locale of deliver_later
+ok   perform_deliveries of the mailers is that of the mails they build
+ok   ActionMailer::Base.register_interceptor and register_observer
+ok   a mail that was read is not delivered later
+ok   a mail that fails in the job fails it at once
+ok   a queued mail of a class that is gone
+17 tests, 80 assertions, 0 failures

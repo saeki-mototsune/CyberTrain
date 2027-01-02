@@ -161,10 +161,11 @@ render of the test for that `<turbo-stream>` element; a response must be
 
 The job helpers come with `cybertrain/jobs` in an application's tests
 (`require "cybertrain/test/jobs"` elsewhere):
-`assert_enqueued_jobs(count, kind = "")`, `assert_no_enqueued_jobs(kind = "")`,
-`assert_enqueued_with(kind, args = {})` (args compared as strings, so
-`"user_id" => 1` matches a JSON 1), `perform_enqueued_jobs(now = Time.current)`
-(runs the due jobs, returns how many; with a block, runs the block and then
+`assert_enqueued_jobs(count, only:, except:, queue:)`, `assert_no_enqueued_jobs`,
+`assert_enqueued_with(job:, args:, at:, queue:, priority:)`, the same three about
+the jobs that ran (`assert_performed_jobs`, `assert_no_performed_jobs`,
+`assert_performed_with`), `perform_enqueued_jobs(only:, except:, queue:, at:)`
+(runs each queued job once, returns how many; with a block, runs the block and then
 every job queued in it, and the jobs those queue, whatever their `run_at`)
 and `clear_enqueued_jobs`.
 
@@ -177,7 +178,7 @@ come with `cybertrain/mailer` in an application's tests
 (`require "cybertrain/test/mail"` elsewhere), and with
 `cybertrain/mailer/later` come
 `assert_enqueued_emails(count) { ... }`, `assert_no_enqueued_emails { ... }`
-and `assert_enqueued_email_with(mailer, action, to: "")`, which check the
+and `assert_enqueued_email_with(mailer, action, params:, args:, queue:)`, which check the
 mail `deliver_later` queued without delivering it. A test
 that reads mail at an SMTP receiver sets `mail_delivery_method = :smtp`.
 

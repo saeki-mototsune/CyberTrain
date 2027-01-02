@@ -155,16 +155,7 @@ module Cybertrain
       name.each_byte { |b| ascii = false if b >= 127 || b < 32 }
       return Mailer.quoted_name(name) if ascii
 
-      out = +""
-      n = name.bytesize
-      start = 0
-      while start < n
-        stop = Cybertrain::Utf8.utf8_boundary(name, start + ENCODED_WORD_BYTES)
-        out << " " unless out.empty?
-        out << "=?UTF-8?B?" << Base64.strict_encode64(name.byteslice(start, stop - start).to_s) << "?="
-        start = stop
-      end
-      out
+      Mailer.encoded_words(name).join(" ")
     end
 
     # name, or name in double quotes (with " and \ escaped) when it holds
@@ -212,12 +203,13 @@ module Cybertrain
       out
     end
 
-    # The Cc and Reply-To headers of a message ("" without either). Bcc is
-    # never written.
-    def self.extra_headers(cc, reply_to)
+    # The Cc and Reply-To headers of a message and its own ones ("" without
+    # any). Bcc is never written.
+    def self.extra_headers(cc, reply_to, headers)
       out = String.new
       out << Mailer.address_header("Cc", Mailer.mailboxes(cc, "cc"))
       out << Mailer.address_header("Reply-To", Mailer.mailboxes(reply_to, "reply_to"))
+      out << Mailer.own_headers(headers)
       out
     end
 

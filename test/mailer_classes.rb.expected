@@ -10,7 +10,7 @@ ok   a namespaced mailer reads its own view directory, layout false
 ok   a mailer module still works beside the classes
 ok   deliver_now stores the message with its attachments under :test
 ok   deliver_now over SMTP sends multipart/mixed with the files
-ok   deliver_later queues the message, files included, and the job sends it
+ok   a message that was read queues itself whole, files included, and the job sends it
 ok   assert_enqueued_emails, assert_no_enqueued_emails and assert_enqueued_email_with
 ok   a view the action lacks raises MissingTemplate naming both files
-15 tests, 73 assertions, 0 failures
+15 tests, 72 assertions, 0 failures

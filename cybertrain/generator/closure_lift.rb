@@ -9,8 +9,8 @@ module Cybertrain
     # Which closures of a declaration ClosureLift makes methods of.
     #
     # rule_macros: the declarations the rule is for. rule_slots: where they
-    # take a closure: "*" a positional argument, "&" the trailing block, any
-    # other word that keyword's value ("if", "with"). `if` and `unless` also
+    # take a closure: "*" a positional argument, "&" the trailing block, "**"
+    # any keyword's value, any other word that keyword's ("if", "with"). `if` and `unless` also
     # take an Array of closures and names, and their closures are
     # conditions, whose parameter is the object itself. "&self" is a trailing
     # block that is made a method only when its body needs the object for
@@ -1177,6 +1177,9 @@ module Cybertrain
         elsif word(from) == ":" && word(from + 2) == "=>"
           key = word(from + 1)
           value = from + 3
+        elsif word(from + 1) == "=>"
+          key = word(from)
+          value = from + 2
         elsif word(from) == "*" || word(from) == "**" || word(from) == "&"
           key = "*"
         end
@@ -1318,7 +1321,8 @@ module Cybertrain
         slot = arg.arg_key == "" ? "*" : arg.arg_key
         return lift_nested(arg, rule, macro, place, names) if rule.rule_leaves && !rule.rule_slots.include?(slot)
 
-        unless rule.rule_slots.include?(slot) && arg.arg_key != "*"
+        taken = rule.rule_slots.include?(slot) || (slot != "*" && rule.rule_slots.include?("**"))
+        unless taken && arg.arg_key != "*"
           where = arg.arg_key == "" ? "as an argument" : "in #{arg.arg_key}:"
           refuse(line, "gen makes no method of a lambda #{where} of #{macro}; write a method and give its name")
         end

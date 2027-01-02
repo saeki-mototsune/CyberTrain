@@ -166,7 +166,7 @@ module Cybertrain
         out << "require \"test_helper\"\n"
         out << "\n"
         out << "# app/jobs/#{rel}.rb: perform_enqueued_jobs performs the jobs its block queues.\n"
-        out << "class #{full}Test < ActiveSupport::TestCase\n"
+        out << "class #{full}Test < ActiveJob::TestCase\n"
         out << "  test \"#{full} runs\" do\n"
         out << "    assert_equal \"#{full}\", #{full}.new.job_kind\n"
         out << "    performed = perform_enqueued_jobs do\n"

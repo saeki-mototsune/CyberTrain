@@ -3,6 +3,7 @@
 require "date"
 require "json"
 require "cybertrain/cast"
+require "cybertrain/i18n"
 require "cybertrain/model/record_errors"
 require "cybertrain/time_ext"
 
@@ -36,6 +37,7 @@ module Cybertrain
 
       CLASS_KEY = "job_class"
       LIST_KEY = "arguments"
+      LOCALE_KEY = "locale"
       RECORD_KEY = "_aj_globalid"
       SYMBOLS_KEY = "_aj_symbol_keys"
       TYPE_KEY = "_aj_serialized"
@@ -79,7 +81,22 @@ module Cybertrain
       # The payload of a job class's row.
       # @return [String]
       def self.payload(kind, arguments)
-        JSON.generate({ CLASS_KEY => kind, LIST_KEY => arguments.map { |value| dump(value) } })
+        fields = { CLASS_KEY => kind, LIST_KEY => arguments.map { |value| dump(value) } }
+        add_locale(fields)
+        JSON.generate(fields)
+      end
+
+      # Keeps this thread's locale with a job, unless it is the default: the
+      # job runs in it ({.use_locale}), as in Rails.
+      def self.add_locale(fields)
+        fields[LOCALE_KEY] = I18n.locale.to_s unless I18n.locale == I18n.default_locale
+        nil
+      end
+
+      def self.use_locale(fields)
+        locale = fields[LOCALE_KEY].to_s
+        I18n.locale = locale if I18n.locale_available?(locale)
+        nil
       end
 
       # One argument as JSON values.
@@ -195,7 +212,11 @@ module Cybertrain
       # @return [String]
       def self.shown(payload)
         json = Cast.json_hash(payload)
-        return payload unless own?(json)
+        unless own?(json)
+          return payload unless payload.include?("\"_aj_")
+
+          return JSON.generate(plain(json))
+        end
 
         Cast.array(json[LIST_KEY]).map { |value| JSON.generate(plain(value)) }.join(", ")
       end

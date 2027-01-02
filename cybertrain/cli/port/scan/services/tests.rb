@@ -10,7 +10,7 @@ module Cybertrain
         CABLE = "tests.cable"
         BASES = {
           "ActionView::TestCase" => "tests.base", "ActionController::TestCase" => "tests.base",
-          "ActiveJob::TestCase" => "tests.base", "Rails::Generators::TestCase" => "tests.base",
+          "Rails::Generators::TestCase" => "tests.base",
           "ActionMailbox::TestCase" => "tests.base",
           "ActionCable::Channel::TestCase" => CABLE, "ActionCable::Connection::TestCase" => CABLE,
           "ActionCable::TestCase" => CABLE
@@ -33,8 +33,9 @@ module Cybertrain
           assert_difference: :difference_rule, assert_no_difference: :difference_rule,
           file_fixture: "tests.file_fixture", skip: :skip_rule, fixtures: :fixtures_rule,
           assert_enqueued_with: :job_rule, assert_enqueued_jobs: :job_rule, assert_no_enqueued_jobs: :job_rule,
-          perform_enqueued_jobs: :job_rule, assert_performed_jobs: "tests.job_helpers",
-          assert_performed_with: "tests.job_helpers", assert_no_performed_jobs: "tests.job_helpers",
+          perform_enqueued_jobs: :job_rule, assert_performed_jobs: :job_rule, assert_performed_with: :job_rule,
+          assert_no_performed_jobs: :job_rule, enqueued_jobs: :queue_rule, performed_jobs: :queue_rule,
+          queue_adapter: "tests.job_helpers", "queue_adapter=": "tests.job_helpers",
           assert_turbo_stream_broadcasts: "tests.turbo_broadcasts",
           assert_no_turbo_stream_broadcasts: "tests.turbo_broadcasts",
           capture_turbo_stream_broadcasts: "tests.turbo_broadcasts",
@@ -157,7 +158,13 @@ module Cybertrain
           "tests.fixtures_named" if call.receiver.nil? && Ast.positional(call).map { |arg| Ast.literal(arg) } != ["all"]
         end
 
-        def job_rule(call) = ("tests.job_helpers" if (Ast.keywords(call).keys & %w[job only except queue args at]).any?)
+        def job_rule(call)
+          "tests.job_helpers" if Ast.keywords(call).any? do |_, value|
+            value.is_a?(Prism::LambdaNode) || (value.is_a?(Prism::CallNode) && Ast.block?(value))
+          end
+        end
+
+        def queue_rule(call) = ("tests.job_helpers" if call.receiver.nil? && call.arguments.nil?)
 
         def setup_rule(call)
           return if call.receiver

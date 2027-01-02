@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: b7a5097c5399009a8e09cb30e7bb06ca3e6fab4ff34d08914f218104db1859e1
+source_sha256: 7c1b25f8a058168bc61ec2049e41b2c00c61f61afa3febedc56a9c6bdb4ce732
 ---
 # アップグレード
 
@@ -686,6 +686,33 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - **`Mailer::RejectedError` のメッセージに、受信者のアドレスとサーバーの応答が入らなくなりました。** `smtp.example.com:465: RCPT TO rejected with 550` となります。0.6.1 では `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...` でした。メッセージを切り分けたり、その中の応答を探したりしているコードとテストを検索し、代わりに `smtp_step`、`smtp_reply`、`smtp_recipient` を読んでください（[メールの送信](external-services.md#sending-e-mail)）。
 - `deliver_later` のジョブが `last_error`、ログ、エラー報告に残すのも、このメッセージです。サーバーが拒否した理由は残らなくなり、手順とコードだけになります。サーバーのテキストが必要なら、自分のジョブクラスから `deliver` で送り、エラーを rescue して `smtp_reply` を残してください。そこにはアドレスが引用されていることがよくあります。
 - `TimeoutError`、`ConnectError`、`ProtocolError` のメッセージも、手順をアドレスなしで示します。手順 `AUTH (authentication)` は `AUTH` になりました。
+
+### 0.6.1 から：メーラークラス
+
+メーラーは Rails と同じように書けます：`class ApplicationMailer < ActionMailer::Base`、独自のヘッダー、コールバック、`rescue_from`、`helper_method`、lambda を取る `default`、ブロックを取る `mail`、concern（[ヘッダー、既定値、コールバック](external-services.md#headers-defaults-and-callbacks)）。`Cybertrain::Mailer::Base` は今も同じクラスです。
+
+<!-- list: points -->
+- `mail(subject: "")` は空の件名で送ります。0.6.1 では `subject:` がないのと同じでした。辞書の件名を使うなら、オプションを省いてください。
+- `mail(from: nil)` は、クラスの `default from:` を使わないメールで、`CYBERTRAIN_SMTP_FROM` から送られます。
+- メーラーのアクションには、新しいメソッドの名前（`headers`、`message`、`render`、`process`、`default_i18n_subject`、コールバックの名前）を付けられません。gen がその行を示します。
+- **メールはジョブの中でレンダーされます。** `UserMailer.welcome(user).deliver_later` は引数を保存し、アクションはジョブの中で実行されます。`Current.user` のように、リクエストにしかないものを読むアクションを探し、引数で渡してください。引数は、ジョブが受け取れるもの（レコード、String、数値、それらの Array と Hash）に限られ、自作のオブジェクトは渡せません。前のリリースがキューに入れたメールは、そのまま送られます。
+- **アクションはメールを読むか送るときに実行されます。** `UserMailer.welcome(user)` だけでは、もう例外は起きません。`rescue` は `deliver_now` のまわりに書きます。読んだあとのメールは `deliver_later` で例外になります。
+- **例外を出したメールのジョブは `failed`** になります。SMTP の設定やメッセージに問題があるとき、以前は `discarded` でした。`./<app> jobs list failed` を見てください。
+- `deliver_later` は `wait_until:`、`queue:`、`priority:` を受け取ります。`deliver_now` はメッセージを返します。以前は `nil` でした。
+
+### 0.6.1 から：ジョブとメールのテスト
+
+ヘルパーは Rails の引数を受け取ります（[ジョブのテスト](testing.md#testing-jobs)、[メールのテスト](testing.md#testing-mail)）。0.6.1 の書き方は `ArgumentError` になります：
+
+| 0.6.1 | これから |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+ブロックのない `perform_enqueued_jobs` は、あとに予定されたものも含めて、キューにあるジョブを 1 回ずつ実行し、ジョブが失敗するとテストを失敗させます。失敗するジョブのテストでは `Cybertrain::Job.work_due(Time.current.to_i)` を呼んでください。ワーカーと同じく、時刻の来たものを実行します。
 
 ### 0.6.1 から：デプロイ
 

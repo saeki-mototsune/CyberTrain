@@ -45,6 +45,7 @@ create app/mailers/user_mailer.rb
 create app/views/user_mailer/welcome.html.erb
 create app/views/user_mailer/welcome.text.erb
 create test/mailers/user_mailer_test.rb
+create test/mailers/previews/user_mailer_preview.rb
 create app/mailers/application_mailer.rb
 create app/views/layouts/mailer.html.erb
 create app/views/layouts/mailer.text.erb
@@ -57,6 +58,7 @@ next:
 ok   generate mailer user welcome writes the class with one action ending in mail
 ok   the views, the application mailer and the layouts
 ok   the test is an ActionMailer::TestCase reading the message back
+ok   the previews are one method per action
 ok   gen reads what the generator wrote
 ok   generate mailer uncomments the mailer's two lines in bin/shop.rb and bin/db.rb, once
 create app/mailers/admin/notice_mailer.rb
@@ -65,6 +67,7 @@ create app/views/admin/notice_mailer/report.text.erb
 create app/views/admin/notice_mailer/daily_summary.html.erb
 create app/views/admin/notice_mailer/daily_summary.text.erb
 create test/mailers/admin/notice_mailer_test.rb
+create test/mailers/previews/admin/notice_mailer_preview.rb
 exist app/mailers/application_mailer.rb
 exist app/views/layouts/mailer.html.erb
 exist app/views/layouts/mailer.text.erb
@@ -85,6 +88,7 @@ force app/mailers/user_mailer.rb
 identical app/views/user_mailer/welcome.html.erb
 identical app/views/user_mailer/welcome.text.erb
 identical test/mailers/user_mailer_test.rb
+identical test/mailers/previews/user_mailer_preview.rb
 exist app/mailers/application_mailer.rb
 exist app/views/layouts/mailer.html.erb
 exist app/views/layouts/mailer.text.erb
@@ -96,4 +100,4 @@ next:
   cybertrain test        # test/mailers/user_mailer_test.rb among the others
 error: usage: cybertrain generate mailer NAME [action ...] [--force]
 ok   refusals: a reserved action, a bad name, an existing file without --force
-7 tests, 31 assertions, 0 failures
+8 tests, 33 assertions, 0 failures

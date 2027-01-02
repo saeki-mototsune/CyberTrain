@@ -99,16 +99,13 @@ module Cybertrain
         true
       end
 
-      # {Job.work_one_after_id}: claims the queued job with the lowest id
-      # above `floor` (of `kind` unless ""; a retry only once due at
-      # `now`), runs it at `now` and has its outcome written. Its id, -1 when
-      # none was claimed.
-      def self.work_one_after_id(floor, kind, now)
-        run = Store.claim_after(floor, kind, now, Job.process_label)
-        return -1 if run.run_id < 0
+      # {Job.work_id}.
+      def self.work_id(id, now)
+        run = Store.claim_id(id, now, Job.process_label)
+        return false if run.run_id < 0
 
         finish_in_flight(run)
-        run.run_id
+        true
       end
 
       # finish between in_flight_add and in_flight_remove, in a plain method
@@ -269,7 +266,8 @@ module Cybertrain
       # (`raise NotImplementedError` in a helper not yet written, a recursion
       # too deep, a `require` that fails) take the default policy as a
       # StandardError does, instead of ending the job thread.
-      # Each run starts at the default locale, as a controller action does:
+      # Each run starts at the default locale (a job class's own is then the one
+      # it was queued in, Arguments.use_locale), as a controller action does:
       # a job thread is long-lived, so a locale one job set (`I18n.locale =
       # user.locale`) would otherwise stay for the next job on the thread.
       # Either arm reports the failed attempt (docs/design.md D88):
