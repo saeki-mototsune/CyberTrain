@@ -1,0 +1,2 @@
+<%= raw("<b>").html_safe? %> <%= "a".html_safe? %> <%= raw("<b>").to_s.html_safe? %>
+<% s = raw("<b>") %><%= s %> <%= s.size %> <%= h(s) %>

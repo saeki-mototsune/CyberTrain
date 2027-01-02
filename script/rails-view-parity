@@ -1,0 +1,108 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Renders the templates of test/fixtures/rails_views with Rails' own Action
+# View and writes what it makes of them to the snapshots test/rails_views.rb
+# compares CyberTrain with (docs/guide/template-language.md).
+#
+#   script/rails-view-parity                  write the snapshots
+#   script/rails-view-parity --check          compare them, and write nothing
+#   script/rails-view-parity --print CASE...  print what Rails renders, e.g. blocks/destructuring
+#
+# It needs Ruby 3.2 or newer and Action View 8.1, which are installed by hand;
+# nothing in the gate or CI runs it:
+#
+#   gem install --no-document --install-dir DIR actionview -v 8.1.1
+#   GEM_HOME=DIR GEM_PATH=DIR script/rails-view-parity
+#
+# Exit status 1 when --check finds a difference or a template raises in Rails.
+Encoding.default_external = Encoding::UTF_8
+Encoding.default_internal = Encoding::UTF_8 # as Rails sets it
+Dir.chdir(File.expand_path("..", __dir__))
+
+RAILS = "8.1"
+begin
+  gem "actionview", "~> #{RAILS}.0"
+rescue Gem::MissingSpecError
+  abort "Action View #{RAILS} is not installed: see the top of script/rails-view-parity"
+end
+require "logger"
+require "active_support/all"
+require "action_view"
+require "action_view/testing/resolvers"
+require_relative "../test/support/rails_views"
+require_relative "../test/fixtures/rails_views/values"
+
+# What a new application's `config.load_defaults 8.1` and the railties set.
+ActionView::Base # loads the helpers
+ActionView.render_tracker = :ruby
+ActionView::Template.frozen_string_literal = nil
+ActionView::Base.remove_hidden_field_autocomplete = true
+ActionView::Helpers::FormHelper.form_with_generates_remote_forms = false
+ActionView::Helpers::FormHelper.form_with_generates_ids = true
+ActionView::Helpers::FormHelper.multiple_file_field_include_hidden = true
+ActionView::Helpers::FormTagHelper.default_enforce_utf8 = false
+ActionView::Helpers::UrlHelper.button_to_generates_button_tag = true
+ActionView::Helpers::AssetTagHelper.preload_links_header = true
+ActionView::Helpers::AssetTagHelper.apply_stylesheet_media_default = false
+ActionView::Helpers::SanitizeHelper.sanitizer_vendor = Rails::HTML::Sanitizer.best_supported_vendor
+ActiveSupport::JSON::Encoding.escape_js_separators_in_json = false
+Time.zone = "UTC"
+
+def render_case(name, sources)
+  # A view of its own for each case, as a request has one.
+  view = ActionView::Base.with_empty_template_cache.with_view_paths([ActionView::FixtureResolver.new(sources)])
+  # Where `render "item"` looks: the directory of the controller's views.
+  view.lookup_context.prefixes = [RailsViews.subject(name)]
+  view.assign(RailsViewValues.assigns)
+  layout = RailsViews.layout(name, sources)
+  locals = RailsViewValues.locals.transform_keys(&:to_sym)
+  view.render(template: name, layout: layout.empty? ? nil : layout, locals: locals).to_str
+end
+
+sources = RailsViews.sources
+names = RailsViews.cases(sources)
+mode = ARGV.shift
+unless [nil, "--check", "--print"].include?(mode) && (mode == "--print") == ARGV.any?
+  abort "usage: script/rails-view-parity [--check | --print CASE...]"
+end
+unknown = ARGV - names
+abort "no such case: #{unknown.join(", ")}" if unknown.any?
+
+failed = false
+pages = (mode == "--print" ? ARGV : names).to_h do |name|
+  page = RailsViews.visible(render_case(name, sources))
+  raise "a line starts with '===', which a snapshot uses" if page.match?(/^=== /)
+
+  [name, page]
+rescue StandardError, ScriptError => e
+  failed = true
+  warn "#{name}: #{e.class}: #{e.message}"
+  [name, ""]
+end
+if mode == "--print"
+  pages.each { |name, page| print RailsViews.heading(name), page }
+  exit(failed ? 1 : 0)
+end
+exit 1 if failed
+
+written = pages.group_by { |name, _| RailsViews.subject(name) }.to_h do |subject, list|
+  [RailsViews.snapshot_path(subject), list.map { |name, page| RailsViews.heading(name) + page }.join]
+end
+stale = Dir["#{RailsViews::ROOT}/snapshots/*.expected"] - written.keys
+changed = written.reject { |path, text| File.exist?(path) && File.read(path) == text }
+version = "Action View #{ActionView.version}, Ruby #{RUBY_VERSION}"
+if mode == "--check"
+  (changed.keys + stale).sort.each { |path| puts "differs from what Rails renders: #{path}" }
+  puts "#{names.size} cases, #{changed.size + stale.size} of #{written.size} snapshots differ (#{version})"
+  exit(changed.empty? && stale.empty? ? 0 : 1)
+end
+changed.each do |path, text|
+  File.write(path, text)
+  puts "wrote #{path}"
+end
+stale.each do |path|
+  File.delete(path)
+  puts "deleted #{path}"
+end
+puts "#{names.size} cases, #{changed.size} of #{written.size} snapshots written (#{version})"

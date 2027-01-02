@@ -16,7 +16,7 @@ CARD = {
       end
     end
   RUBY
-  "app/components/card_component.html.erb" => "<p><%= title %></p>\n"
+  "app/components/card_component.html.erb" => "<p><%= @title %></p>\n"
 }.freeze
 
 def show(call, files = {}) = CheckApp.of("blog", files.merge(SHOW => [CALL, call]))
@@ -101,6 +101,12 @@ test "silent, and counted: a computed name, and a builder of the application's o
   app = show('render component: "nope"', "lib/builder.rb" => "Cybertrain::Views.component_builder = ->(name, kwargs) { nil }\n")
   assert_equal [], app.findings
   assert_equal true, app.unjudged.positive?
+end
+
+test "gen's list of the names a component's method cannot have is what helper_call answers itself" do
+  source = File.read(File.join(CheckApp::REPO, "cybertrain/template/helpers.rb"))[/      def helper_call\(.*?\n      end\n/m]
+  arms = source.scan(/^\s*when ((?:"[^"\n]+"(?:,\s*)?)+)/).flat_map { |(list)| list.scan(/"([^"]+)"/).flatten }
+  assert_equal arms.sort, Cybertrain::Gen::ComponentScan::ANSWERED_FIRST.sort
 end
 
 Cybertrain::Test.run!

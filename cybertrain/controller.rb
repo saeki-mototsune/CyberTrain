@@ -1673,9 +1673,9 @@ module Cybertrain
       {}
     end
 
-    # What a template sees: view_assigns, then the locals (extra, keyed by
-    # String), then flash (a Hash of the current messages), params and the
-    # directory partials are looked up in.
+    # What a template sees: view_assigns (`post` is `@post`), the locals
+    # (extra, keyed by String), flash (a Hash of the current messages),
+    # params and the directory partials are looked up in.
     def view_env(extra)
       Rendering.page_env(view_assigns, extra, flash, @params, controller_path)
     end

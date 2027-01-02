@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: b6b749afbd568a46f72c0a4f8f11ecf9597e4e5378382c4cb794ceade2d9dea8
+source_sha256: baa45c290648ac03ebb3b8419735668aa9a7d1626fcc5b85f48b340336d5fe9c
 ---
 # アップグレード
 
@@ -663,6 +663,31 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - メールやブロードキャストの中の `*_url` ヘルパーは、`Cybertrain::Views::OutsideRequest` を出さず、`Cybertrain.url_root` で始まる URL を返します。使う前に `config/app.rb` で設定してください。
 - `stylesheet_link_tag` と `javascript_include_tag` は、これまで無視していたオプションを属性として書きます。
 - テンプレートの `t("x_html", default: text)` は、Rails と同じく `default:` をエスケープします。`render html:` は、String だけでなく、リストやほかのオブジェクトのテキストもエスケープします。自分で書いた HTML には `default: raw("<b>None</b>")` と `render html: Cybertrain::Html.safe(text)` を使ってください。リッチテキストはこれまでどおり送られます。
+
+### 0.6.1 から：テンプレート
+
+テンプレートは Ruby の文法のほぼすべてを受け付けるようになり、その意味は Rails 8.1 と同じです（[テンプレート言語](template-language.md)）。これまで動いていたテンプレートの中には、動作が変わるものがあります。`cybertrain check` は最初の 3 行を報告します。3 行目は、テンプレート自身が Hash を書いている場合です：
+
+| テンプレートの中 | 0.6.1 | 現在（Rails と同じ） |
+| --- | --- | --- |
+| `title`（設定されているのは `@title` だけ） | `@title` の値 | エラー `undefined helper 'title' (did you mean @title?)`：`@title` と書く |
+| パーシャルの中の `title`（レンダリング元のページのローカル変数） | ページの値 | 同じエラー：`render "form", title: title` と渡す |
+| `h[:size]` と `h["size"]` | 1 つのキー `"size"` | 2 つのキー。Hash にないほうは `nil` |
+| コンポーネントのテンプレートの中の `title` | `@title` の値 | エラー：`@title` と書くか、コンポーネントに `attr_reader :title` を加える |
+| 組み込みヘルパーと同じ名前（`tag`、`t`）の、コンポーネントの公開メソッドや `attr_reader` | テンプレートからは呼べなかった | gen が止まる：別の名前にする |
+| レイアウトの中の `title`（ページが代入したローカル変数） | ページの値 | エラー：`@title` に代入するか、`content_for` を使う |
+| `items.size -1` | 要素数から 1 を引いた値 | Ruby は `size(-1)` と読むのでエラー：`items.size - 1` と書く |
+| テキストの隣にあるタグの `-%>` と `<%-` | 改行と空白を取り除いた | 何も変えない。`<%= x -%>` はこれまでどおり改行を取り除く |
+| `group_by` | キーは String だった | キーはブロックの値：`groups[:draft]`、`groups[true]` |
+
+<!-- list: points -->
+- 3 行目は、エラーになりません：ないキーは何も出力しないだけです。String のキーを持つ Hash を、テンプレートが Symbol や数値で読んでいるところを探してください：json カラム（`post.meta["size"]`）、パースした JSON、`count_by`（`counts[article.id.to_s]`）です。`group(:article_id).count` のキーは数値なので、`counts[article.id]` はそのままです。`params` と `flash` は、今もどちらでも読めます。
+- Ruby のコードが Symbol のキーで作った Hash（`{ size: 1 }`）は、`h[:size]` で読めるようになりました。これまでは `nil` だったので、そのための回避策は取り除いてください。
+- キーが文字列の Hash では、ヘルパーの動作を設定できません：キー `"partial"` を持つ `render(**hash)` はエラーです。オプションはキーワードで書いてください。
+- ループの中のキーも、書いたとおりのものです：`{ draft: 1 }.each do |key, n|` のあと、`when "draft"` は `:draft` に一致しなくなりました。
+- プレーンテキストのメールや `<pre>` のように、空行に意味があるページは、HTML を見比べてください。
+- `loop` と `local_assigns` はフレームワークのものになったので、この名前のヘルパーがあなたのアプリケーションにあると、gen が拒否します。
+- 空のコレクションの `render` は `nil` を返し、空のテキストではなくなりました：`render(@posts) || "None yet"` は代わりのテキストを出力します。
 
 ### 0.6.1 から：メール
 

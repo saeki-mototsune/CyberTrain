@@ -56,6 +56,12 @@ module Cybertrain
         when Float then value.to_s
         when Symbol then ":#{value}"
         when Time then value.to_s
+        when Range
+          low = value.begin.nil? ? "" : inline(value.begin)
+          high = value.end.nil? ? "" : inline(value.end)
+          "#{low}#{value.exclude_end? ? "..." : ".."}#{high}"
+        when Regexp then value.inspect
+        when Template::Closure then value.to_s
         when Array then cut("[#{value.map { |v| inline(v) }.join(", ")}]")
         when Hash then cut(hash_text(value))
         when Cybertrain::Errors then cut("#<Errors #{inline(value.full_messages)}>")

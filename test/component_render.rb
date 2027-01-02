@@ -269,12 +269,12 @@ Cybertrain::Views.component_builder = ->(name, kwargs) { ComponentRenderGen::Com
 
 ROOT = Dir.mktmpdir("cybertrain-component-render")
 FILES = {
-  "app/components/card_component.html.erb" => "<div class=\"card\"><h3><%= title %></h3><p><%= value_text %></p><%= content %></div>",
-  "app/components/frame_component.html.erb" => "<section><%= label %>:<%= render component: \"card\", title: label %>|<%= render \"shared/note\", text: label %></section>",
+  "app/components/card_component.html.erb" => "<div class=\"card\"><h3><%= @title %></h3><p><%= value_text %></p><%= content %></div>",
+  "app/components/frame_component.html.erb" => "<section><%= @label %>:<%= render component: \"card\", title: @label %>|<%= render \"shared/note\", text: @label %></section>",
   "app/components/loop_component.html.erb" => "<%= render component: \"loop\" %>",
-  "app/components/comment_component.html.erb" => "<li><%= comment_counter %>:<%= comment %></li>",
-  "app/components/pill_component.html.erb" => "<i><%= pill %></i>",
-  "app/components/tally_component.html.erb" => "<%= times(3) %>|<%= label(count) %>|<%= label \"a\", \"?\", tone: \"hot\" %>|<%= label(\"b\", tone: \"cold\") %>",
+  "app/components/comment_component.html.erb" => "<li><%= @comment_counter %>:<%= @comment %></li>",
+  "app/components/pill_component.html.erb" => "<i><%= @pill %></i>",
+  "app/components/tally_component.html.erb" => "<%= times(3) %>|<%= label(@count) %>|<%= label \"a\", \"?\", tone: \"hot\" %>|<%= label(\"b\", tone: \"cold\") %>",
   "app/views/shared/_note.html.erb" => "<i><%= text %></i>",
   "app/components/probe_component.html.erb" => "<%= secret %>|<%= render \"shared/probe\" %>",
   "app/views/shared/_probe.html.erb" => "<%= secret %>",
@@ -284,7 +284,7 @@ FILES = {
   "app/views/components/card_component.html.erb" => "<p>a page</p>",
   # A bare partial from a component template, and a view partial of the
   # same name that must not be picked instead.
-  "app/components/badge_component.html.erb" => "<%= render \"chip\", text: label %>",
+  "app/components/badge_component.html.erb" => "<%= render \"chip\", text: @label %>",
   "app/components/_chip.html.erb" => "<em>component chip <%= text %></em>",
   "app/views/components/_chip.html.erb" => "<em>view chip <%= text %></em>"
 }
@@ -366,8 +366,8 @@ end
 test "the same, from embedded templates" do
   sources = {
     "components/_card.html.erb" => "<p>embedded view <%= title %></p>",
-    "__components/card_component.html.erb" => "<b><%= title %></b>",
-    "__components/badge_component.html.erb" => "<%= render \"chip\", text: label %>",
+    "__components/card_component.html.erb" => "<b><%= @title %></b>",
+    "__components/badge_component.html.erb" => "<%= render \"chip\", text: @label %>",
     "__components/_chip.html.erb" => "[<%= text %>]",
     "components/_chip.html.erb" => "view chip"
   }

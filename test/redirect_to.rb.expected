@@ -85,7 +85,10 @@ false
 http://req.example:4000/posts/5?action=index&amp;host=evil.example&amp;protocol=javascript&amp;port=1&amp;only_path=false
 /posts/5?action=index&amp;host=evil.example&amp;protocol=javascript&amp;port=1&amp;only_path=false
 http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1
-ok   the Symbols of a Hash written in a template are the options of an address, a client's keys never
+<a href="http://x.y:4000/redirects">a</a>
+<a href="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1">a</a>
+<a href="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1&amp;page=2">a</a>
+ok   the Symbols of a Hash in a template are the options of an address, a client's keys never
 ok   a segment of a path is no host
 ok   url_for keeps status:, which redirect_to alone takes out
 http://req.example:4000/posts?host=evil.example&protocol=javascript&port=1&only_path=true&domain=x&trailing_slash=&params=1&format=x&anchor=y&page=2
@@ -110,4 +113,4 @@ ok   bytes that are no text are no host of this site
 ok   a cached fragment, and what answers no request, keep Cybertrain.url_root
 ok   a Host header that is no name is in no URL
 ok   Cybertrain.url_root, once set, is every URL's, and its host this application's
-23 tests, 348 assertions, 0 failures
+23 tests, 351 assertions, 0 failures

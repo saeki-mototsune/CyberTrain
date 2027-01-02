@@ -1,0 +1,47 @@
+=== loops/break
+3,1,
+cherry
+5
+aapple;a&lt;fig&gt;;acherry;
+left
+=== loops/for
+apple,&lt;fig&gt;,cherry,cherry
+a1;b2;
+123
+x3;y7;
+=== loops/loop
+012
+10
+=== loops/many_integers
+1 2 3␠
+1:0 2:1 3:2␠
+5:1 7:3␠
+1 2␠
+0 1 2 1 6 11 1 5 9␠
+7 true false 4
+=== loops/next
+3,2,
+cherry
+1,2,
+=== loops/next_in_a_value_block
+[6, 0, 4]
+[3, &quot;one&quot;, 2]
+[3, 1]
+3
+[6, 9, 4]
+=== loops/next_in_nested_statements
+    big
+  three
+  3
+ ␠
+\ No newline at the end
+=== loops/next_or_break_after_a_word
+.
+32
+=== loops/until
+321
+=== loops/while
+  <b>0</b>
+  <b>1</b>
+  <b>2</b>
+3

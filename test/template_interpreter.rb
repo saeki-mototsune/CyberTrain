@@ -131,6 +131,10 @@ def runtime_error(src, env = new_env)
   assert_raises("Cybertrain::Template::RuntimeError") { render(src, env) }
 end
 
+def unknown_call(src, env = new_env)
+  assert_raises("Cybertrain::Template::UnknownCall") { render(src, env) }
+end
+
 # Every environment starts from new_env, a Hash<String, value>, and gets
 # more keys assigned: a literal like { "s" => "x" } would be a
 # Hash<String, String> and give the interpreter's env parameter a second
@@ -169,8 +173,8 @@ test "string interpolation" do
 end
 
 test "ivar and lvar lookup" do
-  env = new_env
-  assert_equal "Hello Hello 7", render("<%= @title %> <%= title %> <%= @n %>", env)
+  env = with(new_env, "@title", "Assigned")
+  assert_equal "Assigned Hello ", render("<%= @title %> <%= title %> <%= @n %>", env)
   assert_equal "[]", render("[<%= @missing %>]", env)
 end
 
@@ -230,7 +234,7 @@ test "block parameters shadow and are restored" do
 end
 
 test "each on a non-collection is a RuntimeError" do
-  assert_equal "posts/show:2: undefined method 'each' for Integer", runtime_error("\n<% n.each do |x| %><% end %>", new_env)
+  assert_equal "posts/show:2: undefined method 'each' for Integer", unknown_call("\n<% n.each do |x| %><% end %>", new_env)
 end
 
 test "assignment" do
@@ -259,7 +263,7 @@ test "Time methods (Time before Array)" do
   assert_equal "2026 9 25 14 30 5", render("<%= t.year %> <%= t.month %> <%= t.day %> <%= t.hour %> <%= t.min %> <%= t.sec %>", env)
   assert_equal "2026-09-25 14:30", render("<%= t.strftime('%Y-%m-%d %H:%M') %>", env)
   assert_equal "2026", render("<% times.each do |tt| %><%= tt.year %><% end %>", env)
-  assert_equal "posts/show:1: undefined method 'first' for Time", runtime_error("<%= t.first %>", env)
+  assert_equal "posts/show:1: undefined method 'first' for Time", unknown_call("<%= t.first %>", env)
 end
 
 # spikes/NOTES.md rule 8: a Time in a polymorphic slot once matched
@@ -268,9 +272,9 @@ end
 test "a Time takes no Array arm in each, [], zip, flatten and blank?" do
   env = with(with(new_env, "t", T0), "mixed", [T0, [1, 2], "s"])
   assert_equal "false true false", render("<%= t.blank? %> <%= [].blank? %> <%= [1].blank? %>", env)
-  assert_equal "posts/show:1: undefined method 'each' for Time", runtime_error("<% t.each do |x| %>x<% end %>", env)
+  assert_equal "posts/show:1: undefined method 'each' for Time", unknown_call("<% t.each do |x| %>x<% end %>", env)
   assert_equal "[2026-09-25 14:30:05 UTC|][1|2][s|]", render("<% mixed.each do |a, b| %>[<%= a %>|<%= b %>]<% end %>", env)
-  assert_equal "posts/show:1: undefined method '[]' for Time", runtime_error("<%= t[0] %>", env)
+  assert_equal "posts/show:1: undefined method '[]' for Time", unknown_call("<%= t[0] %>", env)
   assert_equal "1", render("<%= mixed[1][0] %>", env)
   assert_equal "posts/show:1: 'zip' expects an Array, got Time", runtime_error("<%= [1, 2].zip(t) %>", env)
   assert_equal "2", render("<%= [1, 2].zip(mixed[1]).size %>", env)
@@ -283,10 +287,10 @@ test "String, Integer, Float, Array and Hash methods" do
   assert_equal "hi there|HI THERE|Hi there|11", render("<%= s.strip.downcase %>|<%= s.strip.upcase %>|<%= s.strip.capitalize %>|<%= s.length %>", env)
   assert_equal "true true false 42", render("<%= s.include?('Hi') %> <%= s.strip.start_with?('Hi') %> <%= s.end_with?('x') %> <%= '42'.to_i %>", env)
   assert_equal "3 2 2|1|3 true false", render("<%= list.first %> <%= list.last %> <%= list.reverse.join('|') %> <%= list.include?(2) %> <%= e.any? %>", env)
-  assert_equal "v v true 1 d", render("<%= h['k'] %> <%= h[:k] %> <%= h.key?(:k) %> <%= h.size %> <%= h.fetch('z', 'd') %>", env)
+  assert_equal "v true false 1 d", render("<%= h['k'] %> <%= h[:k].nil? %> <%= h.key?(:k) %> <%= h.size %> <%= h.fetch('z', 'd') %>", env)
   counts = { 1 => 5, nil => 2, "7" => 3, ["a", true] => 4 }
   assert_equal "5 5 3 9 true false|2",
-               render("<%= n[1] %> <%= n.fetch(1) %> <%= n[7] %> <%= n.fetch(8, 9) %> <%= n.key?(1) %> <%= n.key?(8) %>|<%= n[none] %>",
+               render("<%= n[1] %> <%= n.fetch(1) %> <%= n['7'] %> <%= n.fetch(8, 9) %> <%= n.key?(1) %> <%= n.key?(8) %>|<%= n[none] %>",
                       with(with(env, "n", counts), "none", nil))
   assert_equal "true 5,false 4,", render("<% n.select { |k, v| v > 3 }.each do |k, v| %><%= k == 1 %> <%= v %>,<% end %>", with(env, "n", counts))
   assert_equal "true 2,false 3,", render("<% n.reject { |k, v| v > 3 }.each do |k, v| %><%= k.nil? %> <%= v %>,<% end %>", with(env, "n", counts))
@@ -302,7 +306,7 @@ end
 
 test "Model dispatch: read_attribute, read_association, call_view_method" do
   env = with(new_env, "post", sample_post)
-  assert_equal "Spinel &amp; Ruby", render("<%= @post.title %>", env)
+  assert_equal "Spinel &amp; Ruby", render("<%= post.title %>", env)
   assert_equal "7 7 true false", render("<%= post.id %> <%= post.to_param %> <%= post.persisted? %> <%= post.new_record? %>", env)
   assert_equal "false false", render("<%= post.destroyed? %> <%= post.marked_for_destruction? %>", env)
   assert_equal "[]", render("[<%= post.body %>]", env)
@@ -347,8 +351,8 @@ end
 
 test "unknown method is a RuntimeError with the template line" do
   env = with(with(new_env, "post", sample_post), "s", "x")
-  assert_equal "posts/show:3: undefined method 'bogus' for TemplateInterpreterPost", runtime_error("a\nb\n<%= post.bogus %>", env)
-  assert_equal "posts/show:1: undefined method 'shout' for String", runtime_error("<%= s.shout %>", env)
+  assert_equal "posts/show:3: undefined method 'bogus' for TemplateInterpreterPost", unknown_call("a\nb\n<%= post.bogus %>", env)
+  assert_equal "posts/show:1: undefined method 'shout' for String", unknown_call("<%= s.shout %>", env)
   assert_equal "posts/show:2: undefined method 'upcase' for nil", runtime_error("\n<%= post.body.upcase %>", env)
   assert_equal "posts/show:1: undefined operation String + Integer", runtime_error("<%= s + 1 %>", env)
   assert_equal "posts/show:1: comparison of String with Integer failed", runtime_error("<%= s < 1 %>", env)
@@ -375,13 +379,13 @@ end
 test "object methods go to the helpers and their errors are relocated" do
   assert_equal "widget", render("<%= widget.label %>")
   assert_equal "posts/show:2: widget broke", runtime_error("\n<%= widget.explode %>")
-  assert_equal "posts/show:1: undefined method 'nope' for Widget", runtime_error("<%= widget.nope %>")
+  assert_equal "posts/show:1: undefined method 'nope' for Widget", unknown_call("<%= widget.nope %>")
 end
 
 test "a helper can render another template on the same interpreter" do
   assert_equal "<p><b>Hello</b></p>", render("<p><%= partial '<b><%= title %%></b>' %></p>")
-  assert_equal "posts/_row:1: undefined method 'bogus' for String", runtime_error("\n<%= partial '<%= title.bogus %%>' %>")
-  assert_equal "posts/show:2: undefined method 'bogus' for Integer", runtime_error("<%= partial 'x' %>\n<%= n.bogus %>")
+  assert_equal "posts/_row:1: undefined method 'bogus' for String", unknown_call("\n<%= partial '<%= title.bogus %%>' %>")
+  assert_equal "posts/show:2: undefined method 'bogus' for Integer", unknown_call("<%= partial 'x' %>\n<%= n.bogus %>")
 end
 
 test "helpers get args, kwargs and blocks" do

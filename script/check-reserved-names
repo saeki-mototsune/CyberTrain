@@ -156,8 +156,12 @@ base = interpreter_source[/class HelperBase\b.*?\n    end\n/m].to_s
 helper_names.concat(base.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
 # helper_call's arms.
 dispatch = helpers_source[/def helper_call\(.*?\n      end\n/m].to_s
-dispatch.scan(/^\s*when ((?:"[^"]+"(?:,\s*)?)+)/) { |(list)| helper_names.concat(list.scan(/"([^"]+)"/).flatten) }
-helper_names = helper_names.uniq.sort
+answered = dispatch.scan(/^\s*when ((?:"[^"]+"(?:,\s*)?)+)/).flatten.flat_map { |list| list.scan(/"([^"]+)"/).flatten }
+# The list `defined?(name)` in a template goes by.
+built_in = helpers_source[/^      BUILT_IN = %w\[(.*?)\]/m, 1].to_s.split
+abort "check-reserved-names: Template::Helpers::BUILT_IN is not what helper_call answers: " \
+      "#{((answered | built_in) - (answered & built_in)).join(", ")}" unless answered.sort == built_in.sort
+helper_names = (helper_names + answered).uniq.sort
 helpers_missing = helper_names - Cybertrain::Gen::HelperScan::RESERVED_HELPER_NAMES
 
 # A model's `scope :x` is generated as `def x` on its Relation and
@@ -532,7 +536,7 @@ NAME_HOMES = {
   # Template::Parser#advance (the token cursor) and Time#advance(months: 1)
   # and ZonedTime's (a Time). Stream::Poller's was renamed advance_to. Date's
   # answers a Date (D287): test/core_ext_time_rails.rb calls both.
-  "advance" => %w[cybertrain/template/parser.rb cybertrain/time_ext.rb cybertrain/core_ext/time.rb],
+  "advance" => %w[cybertrain/template/expr_parser.rb cybertrain/time_ext.rb cybertrain/core_ext/time.rb],
   # Integer#seconds and the rest answer an Integer; Net::Timer's
   # formatter was renamed format_seconds. Cron::Expression's
   # public readers minutes / hours / days answer Array<Integer>, kept apart
@@ -625,7 +629,8 @@ NAME_HOMES = {
   # (spikes/phase5/error_names.rb, deleted since).
   # Logger#error and the HttpLog#error it overrides (nil), Template::Parser's
   # two private #error (raise) and Cybertrain.error (the ErrorReporter).
-  "error" => %w[cybertrain/logger.rb spinel-http/log.rb cybertrain/template/parser.rb cybertrain/error_reporter.rb],
+  "error" => %w[cybertrain/logger.rb spinel-http/log.rb cybertrain/template/parser.rb cybertrain/template/expr_parser.rb
+                cybertrain/error_reporter.rb],
   # CLI::Toolchain.report prints; ErrorReporter#report and
   # ErrorSubscriber#report answer nil (a subscriber's override may answer
   # anything: the spike's answered an Array).

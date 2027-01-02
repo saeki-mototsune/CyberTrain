@@ -7,4 +7,5 @@ ok   the generated arms check their arguments
 ok   an omitted keyword gets the method's own default
 ok   link_to_path and button_to_path from a Ruby helper
 ok   the built-in helpers still come first
-9 tests, 14 assertions, 0 failures
+ok   defined? finds a helper and runs none
+10 tests, 18 assertions, 0 failures

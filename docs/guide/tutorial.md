@@ -592,14 +592,14 @@ Both `button_to ... [@article, comment]` and
 `resources` block above. The form takes its comment as a local, so that
 [step 14](advanced-tutorial.md#turbo) can render it again with a fresh one.
 
-> [!RULE] Views are a closed grammar
-> ### Views are a closed grammar, not Ruby
+> [!RULE] Views are interpreted
+> ### Views are interpreted, with a list of methods
 >
-> Spinel has no `eval`, so templates are interpreted against a fixed grammar.
-> `link_to` has no `method:` option; use `button_to`. `each` takes one or two
-> block parameters. A strict-locals comment such as `<%# locals: (comment:) %>`
-> takes no default values. A partial gets a copy of the caller's environment, so
-> `@article` is visible in `comments/_form`.
+> Spinel has no `eval`, so templates are interpreted: the grammar is Ruby's, and
+> the methods a value answers are [a list](template-language.md#per-type-method-table).
+> Constants such as `Time.now` are not in it. `link_to` has no `method:` option;
+> use `button_to`. As in Rails, a partial sees the instance variables and the
+> locals it is given, so `comments/_form` reads `@article` and is passed `comment`.
 
 > [!EXAMPLE] The index with comment counts and a date filter
 > ### The index with comment counts and a date filter

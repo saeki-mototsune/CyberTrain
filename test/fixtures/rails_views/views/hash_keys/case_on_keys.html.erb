@@ -1,0 +1,3 @@
+<% { draft: 1, "live" => 2 }.each do |key, _| -%>
+<%= case key when :draft then "a symbol" when "draft" then "a string" when "live" then "live" else "?" end %>
+<% end -%>

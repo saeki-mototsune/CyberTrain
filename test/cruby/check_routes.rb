@@ -120,11 +120,16 @@ test "silent: every kind of helper a route has, extra arguments, and the framewo
   assert_equal [[], 0], [app.findings, app.unjudged]
 end
 
+test "a bare name that only an instance variable has" do
+  app = page('<%= link_to "Back", back_path %>', CONTROLLER => ["  def show\n", "  def show\n    @back_path = \"/\"\n"])
+  assert_equal ["#{SHOW}:1 error route-unknown-helper: no route has the helper back_path"], app.findings
+  assert_equal "write @back_path", app.report.findings[0].fixes.first.description
+end
+
 test "silent: a bare name that is a local, whoever gives it" do
   bare = '<%= link_to "Back", back_path %>'
   { "assigned in the template" => page("<% back_path = \"/\" %>#{bare}"),
     "a block's parameter" => page("<% [\"/\"].each do |back_path| %>#{bare}<% end %>"),
-    "an instance variable" => page(bare, CONTROLLER => ["  def show\n", "  def show\n    @back_path = \"/\"\n"]),
     "locals: of a controller" => page(bare, CONTROLLER => ["  def index\n", "  def index\n    return render(:show, locals: { back_path: \"/\" }) if params[:x]\n"]),
     "a keyword of render" => CheckApp.of("blog", SHOW => ->(text) { "<%= render \"articles/back\", back_path: \"/\" %>\n#{text}" },
                                          "app/views/articles/_back.html.erb" => "#{bare}\n"),

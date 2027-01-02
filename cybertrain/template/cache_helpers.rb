@@ -59,6 +59,8 @@ module Cybertrain
         # The fragment is shown to other requests, so no URL in it may start
         # with this one's Host.
         html = lasting_capture__cache(interp, block, env)
+        return "" if interp.left_block?
+
         expires = kwargs["expires_in"]
         seconds = case expires
                   when Integer then expires

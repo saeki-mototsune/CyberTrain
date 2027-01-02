@@ -102,7 +102,7 @@ FILES = {
   "app/views/_where.html.erb" => "<%= where_am_i %>",
   "app/views/_token.html.erb" => "<%= token_of_form %>",
   "app/views/mail/_welcome.html.erb" => "<%# locals: (name:) %>\n<p>Welcome, <%= name %></p>",
-  "app/components/card_component.html.erb" => "<h3><%= title %></h3><%= content %>"
+  "app/components/card_component.html.erb" => "<h3><%= @title %></h3><%= content %>"
 }
 DIRS = ["app", "app/views", "app/views/articles", "app/views/mail", "app/views/layouts", "app/components"]
 DIRS.each { |d| Dir.mkdir("#{ROOT}/#{d}") }

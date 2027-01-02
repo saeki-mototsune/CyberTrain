@@ -1,5 +1,5 @@
 ---
-source_sha256: b1bef773148a9f0b764ee129ac922541e0d6191222a99cbde55cc10ed17329e9
+source_sha256: 98e9add180328c68cd749726878214191f20265e50ac1f962ee6ce4c4120dc9e
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -439,10 +439,10 @@ end
 
 `button_to ... [@article, comment]` 和 `form_with(model: [@article, comment])` 都通过同一条 `[parent, child]` 规则解析：新的子对象路由到嵌套集合（`article_comments_path`），已持久化的子对象路由到嵌套成员（`article_comment_path`），两者都由上面的嵌套 `resources` 块生成到 `gen/routes.rb` 中。表单以局部变量的形式接收它的评论，这样[第 14 步](advanced-tutorial.md#turbo)就能用一条新的评论再次渲染它。
 
-> [!RULE] 视图是一套封闭的语法
-> ### 视图是一套封闭的语法，而不是 Ruby
+> [!RULE] 视图是解释执行的
+> ### 视图是解释执行的，方法有一份清单
 >
-> Spinel 没有 `eval`，所以模板按照一套固定的语法来解释执行。`link_to` 没有 `method:` 选项；请使用 `button_to`。`each` 接受一个或两个块参数。像 `<%# locals: (comment:) %>` 这样的严格局部变量注释不能带默认值。局部视图会得到调用方环境的一份副本，所以在 `comments/_form` 中可以看到 `@article`。
+> Spinel 没有 `eval`，所以模板是解释执行的：语法是 Ruby 的，而能在值上调用的方法是[一份清单](template-language.md#per-type-method-table)。`Time.now` 这样的常量不在其中。`link_to` 没有 `method:` 选项；请使用 `button_to`。和 Rails 中一样，局部视图能看到实例变量和传给它的局部变量，所以 `comments/_form` 直接读取 `@article`，而 `comment` 要传给它。
 
 > [!EXAMPLE] 带评论数和日期筛选的列表
 > ### 带评论数和日期筛选的列表

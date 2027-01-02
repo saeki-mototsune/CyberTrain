@@ -1,0 +1,4 @@
+<%# locals: (person:, position:, badge: nil) -%>
+<% tags = person[:tags] -%>
+<%= position %>. <%= person[:name] %><% if badge %> <em><%= badge %></em><% end %>
+<% tags.each do |tag_name| %><span class="tag tag-<%= tag_name %>"><%= tag_name %></span><% end if tags.any? %>

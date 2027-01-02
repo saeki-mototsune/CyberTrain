@@ -63,6 +63,7 @@ module Cybertrain
       when false then "false"
       when Symbol then "#{v}"
       when Time then "#{v}"
+      when Array, Hash then ValueText.inspected(v)
       else "#{v.to_s}"
       end
     end
@@ -137,7 +138,7 @@ module Cybertrain
         value.each_key do |sub|
           sub_value = value[sub]
           unless sub_value.nil?
-            sub_name = "#{name}-#{sub.tr("_", "-")}"
+            sub_name = "#{name}-#{Key.string_of(sub).tr("_", "-")}"
             unless Html.attribute_name?(sub_name)
               msg = "invalid attribute name '#{sub_name}'"
               raise ArgumentError, msg
@@ -491,7 +492,7 @@ module Cybertrain
       when :time_select then date_time_select("time_select", false, true, args, kwargs)
       when :fields_for then raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)"
       when :submit then submit(args, kwargs)
-      else raise ArgumentError, "undefined method '#{name_sym}' for FormBuilder"
+      else raise Cybertrain::Template::UnknownCall, "undefined method '#{name_sym}' for FormBuilder"
       end
     end
 

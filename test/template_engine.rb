@@ -40,7 +40,7 @@ def helpers = Cybertrain::Template::HelperBase.new
 def new_env
   env = {}
   env["n"] = 7
-  env["posts"] = [TemplateEnginePost.new("First <post>", ["a", "b"]), TemplateEnginePost.new("Second", [])]
+  env["@posts"] = [TemplateEnginePost.new("First <post>", ["a", "b"]), TemplateEnginePost.new("Second", [])]
   env
 end
 
@@ -71,7 +71,7 @@ end
 
 test "renders without a layout" do
   env = new_env
-  env["posts"] = []
+  env["@posts"] = []
   assert_equal "<h1>Posts</h1>\n<p>No posts yet.</p>\n", Engine.new(VIEWS).render("posts/index", env, helpers)
 end
 
@@ -79,11 +79,11 @@ test "strict locals come from the line-1 comment" do
   engine = Engine.new(VIEWS)
   form = engine.template("posts/_form")
   assert form.strict_locals?
-  assert_equal ["post"], form.locals
+  assert_equal ["post"], form.strict.strict_names
   assert_equal "posts/_form.html.erb", form.name
   assert_equal "test/fixtures/views/posts/_form.html.erb", form.source_path
   refute engine.template("posts/index").strict_locals?
-  assert_equal 0, engine.template("posts/index").locals.size
+  assert_equal 0, engine.template("posts/index").strict.strict_names.size
   env = new_env
   env["post"] = TemplateEnginePost.new("A \"quoted\" title", [])
   assert_equal "<form><input name=\"post[title]\" value=\"A &quot;quoted&quot; title\"></form>\n", engine.render("posts/_form", env, helpers)
@@ -193,10 +193,10 @@ test "errors name the template file and line" do
   msg = assert_raises("SyntaxError") { Engine.new(ROOT).template("broken") }
   assert_equal "broken.html.erb:2: 'if' without 'end'", msg
   File.write(File.join(ROOT, "typo.html.erb"), "a\n<%= n.bogus %>")
-  msg = assert_raises("RuntimeError") { Engine.new(ROOT).render("typo", new_env, helpers) }
+  msg = assert_raises("UnknownCall") { Engine.new(ROOT).render("typo", new_env, helpers) }
   assert_equal "typo.html.erb:2: undefined method 'bogus' for Integer", msg
   File.write(File.join(ROOT, "helper.html.erb"), "<%= link_to 'x', '/' %>")
-  msg = assert_raises("RuntimeError") { Engine.new(ROOT).render("helper", new_env, helpers) }
+  msg = assert_raises("UnknownCall") { Engine.new(ROOT).render("helper", new_env, helpers) }
   assert_equal "helper.html.erb:1: undefined helper 'link_to'", msg
 end
 

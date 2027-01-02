@@ -1,0 +1,6 @@
+<%= content_tag :div, class: "a" do %>
+  <p><%= name %></p>
+<% end %>
+<%= content_tag(:p) { "a<b" } %>
+<%= content_tag :p do %><% words.each do |word| %><%= word %> <% end %><% end %>
+<%= tag.section id: "x" do %><%= tag.b name %><% end %>

@@ -1,0 +1,14 @@
+<%
+  rows = [
+    ["Name", name],
+    ["Price", price],
+    ["Kind", kind]
+  ]
+  rows << ["Extra", nothing] if yes
+%>
+<dl>
+  <% rows.each do |label, value| %>
+    <dt><%= label %></dt>
+    <dd><%= value.present? ? value : raw("&mdash;") %></dd>
+  <% end %>
+</dl>

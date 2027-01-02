@@ -57,6 +57,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `template-unknown-helper` | error | a name in a template that is no local and no helper |
 | `template-helper-arguments` | error | a helper called with arguments it does not take |
 | `template-unknown-method` | error | a method in a template that its value does not have there |
+| `template-hash-key` | error | a key read from a Hash as `"a"` that was written as `a:`, or the reverse; a warning where the Hash or the reading is not certain |
 | `route-unknown-helper` | error | a `_path` or `_url` helper that no route has |
 | `route-helper-arguments` | error | a route helper without a value for each segment |
 | `route-unloaded-class` | error | a class a constraint, a redirect or `direct` of `config/routes.rb` calls, which no file of the server requires |
@@ -106,6 +107,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `job-hidden-policy` | warning | a `retry_on`, `discard_on` or `rescue_from` above one that takes its errors too, such as `StandardError`: of the lines that match, the last one is used |
 | `job-constant-key` | warning | a `key:` of `limits_concurrency` that is the name of an argument of `perform` as a text: it is the same key for every job |
 | `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
+| `template-helper-for-ivar` | warning | a name such as `notice` that reads a built-in helper, on a page whose every action sets `@notice`, which no template reads |
 | `template-ignored-argument` | warning | an option that a template's helper ignores |
 | `i18n-locale-gap` | warning | a text that some of the available locales do not have |
 | `i18n-argument-mismatch` | warning | a text whose `%{name}` differ between the locales |
@@ -134,7 +136,7 @@ render :edti, status: :unprocessable_entity
 ```
 
 ```text output — cybertrain check
-show.html.erb: unexpected 'do' in 'admin? do' [template-syntax]
+show.html.erb: 'admin?' without 'end' [template-syntax]
 show.html.erb: no partial "comments/from": app/views/comments/_from.html.erb does not exist [template-missing-partial]
 show.html.erb: component comment takes no keyword coment: [template-component]
 new.html.erb: partial articles/form misses article and is given post, which it does not declare [template-strict-locals]

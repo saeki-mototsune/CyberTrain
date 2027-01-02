@@ -1,0 +1,4 @@
+<% words.map do |word| %><%= word %>,<% end %>
+<% numbers.select do |n| %><%= n %>,<% end %>
+<% words.each_with_index.map do |word, i| %><%= i %><%= word %>,<% end %>
+<% numbers.sort_by { |n| n }.each do |n| %><%= n %>,<% end %>

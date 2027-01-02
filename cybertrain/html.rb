@@ -135,6 +135,7 @@ module Cybertrain
       when nil then ""
       when SafeString then value.to_s
       when Model then value.html_output__view? ? value.html_output__view : escape(value.to_s)
+      when Array, Hash then escape(ValueText.inspected(value))
       else escape(value.to_s)
       end
     end
@@ -330,6 +331,7 @@ module Cybertrain
         value.each do |item|
           case item
           when nil then nil
+          when Array, Hash then words << ValueText.inspected(item)
           else words << Key.string_of(item)
           end
         end
@@ -347,6 +349,7 @@ module Cybertrain
       case value
       when nil then ""
       when SafeString then value.to_s
+      when Array, Hash then escape(ValueText.inspected(value))
       else escape(value.to_s)
       end
     end
@@ -511,3 +514,5 @@ module Cybertrain
     TAG_BUILDER = TagBuilder.new
   end
 end
+
+require "cybertrain/value_text"

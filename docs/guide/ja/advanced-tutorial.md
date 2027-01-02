@@ -1,5 +1,5 @@
 ---
-source_sha256: 2fe33e687c2cb7ba869cc206e99b36e6675b40a6f15bb6d923ebf76f123dd854
+source_sha256: a902bbfa43222f80e53adef0e98e5ab4ceca04f30a70e033058547e8d9b075e2
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -45,12 +45,12 @@ end
 生成されたテンプレートをコメントのマークアップに置き換え、ヘルパーにメソッドを 1 つ書きます：
 
 ```erb app/components/comment_component.html.erb
-<div class="comment" id="<%= dom_id(comment) %>">
-  <p><%= comment_author(comment) %> wrote:</p>
+<div class="comment" id="<%= dom_id(@comment) %>">
+  <p><%= comment_author(@comment) %> wrote:</p>
 
-  <p><%= comment.body %></p>
+  <p><%= @comment.body %></p>
 
-  <%= button_to "Destroy comment", article_comment_path(comment.article_id, comment), method: :delete %>
+  <%= button_to "Destroy comment", article_comment_path(@comment.article_id, @comment), method: :delete %>
 </div>
 ```
 
@@ -76,8 +76,8 @@ end
 ```
 
 <!-- list: points -->
-- テンプレートからは、コンポーネントのインスタンス変数がローカル変数として（`comment`）、引数のない public メソッドが名前で見えます。渡されるのはコメントだけで、ページの `@article` は渡されないので、ボタンのパスは `comment.article_id` から組み立てます。
-- `dom_id(comment)` は、id が 7 のコメントなら `comment_7` です：次のステップのブロードキャストが狙う要素の id になります。
+- テンプレートは、コンポーネントのインスタンス変数（`@comment`）を読み、その public メソッドを名前で呼びます。使えるのはコンポーネントのものだけで、ページの `@article` は見えないので、ボタンのパスは `@comment.article_id` から組み立てます。
+- `dom_id(@comment)` は、id が 7 のコメントなら `comment_7` です：次のステップのブロードキャストが狙う要素の id になります。
 - コンポーネントは、パーシャルと同じように、`_component` を除いたスネークケースの名前で指定します：テンプレートは定数を名指しできません。
 - `Cybertrain::Html.tag` は内容をエスケープして `SafeString` を返し、テンプレートはこれをそのまま出力します。ヘルパーが返した素の `String` はエスケープされます。
 

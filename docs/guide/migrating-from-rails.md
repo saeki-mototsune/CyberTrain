@@ -573,10 +573,13 @@ end
 - Migrations: copy `db/migrate` as it is. A step that has no counterpart, such as
   an array column or a model of the application, stops `cybertrain db migrate`;
   [Rails' migrations](models.md#rails-migrations) says what to write.
-- Views: ERB is interpreted against a fixed set of methods, so a view calls
-  the models' attributes and the helpers, not arbitrary Ruby; move logic into
-  helpers or the controller
-  ([Differences from Rails ERB](template-language.md#differences-from-rails-erb)).
+- Views: blocks, lambdas, assignments, Ranges, regular expressions, `local_assigns` and
+  the `locals:` comment with defaults stay as they are written, and mean what
+  they mean in Rails. What a view may call is a list: the models' attributes, the
+  helpers, and [the methods of each type](template-language.md#per-type-method-table).
+  Constants (`Time.now`, `Post::STATES`), heredocs, `$1` and
+  `begin ... rescue` move into a helper or the controller
+  ([What a template cannot say](template-language.md#what-a-template-cannot-say)).
 - Assets: the layout is Propshaft's and importmap-rails',
   `cybertrain importmap pin` for `bin/importmap pin` ([Assets](assets.md)).
 - Translations: `config/locales/*.yml` and `t(".title")` keep their keys

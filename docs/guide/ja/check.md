@@ -1,5 +1,5 @@
 ---
-source_sha256: b082695b6caa1e3c732e27823612cb3e41f02f88d67e110924ecc579730bc0be
+source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -58,6 +58,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-helper` | エラー | テンプレートの中の、ローカル変数でもヘルパーでもない名前 |
 | `template-helper-arguments` | エラー | 受け取らない引数でのヘルパーの呼び出し |
 | `template-unknown-method` | エラー | テンプレートの中の、その値にないメソッド |
+| `template-hash-key` | エラー | `a:` と書いた Hash のキーを `"a"` で読む箇所、またはその逆。Hash や読み方が確かでないときは警告 |
 | `route-unknown-helper` | エラー | どのルートにもない `_path` や `_url` のヘルパー |
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
 | `route-unloaded-class` | エラー | `config/routes.rb` の制約・リダイレクト・`direct` が呼ぶのに、サーバーのどのファイルも読み込まないクラス |
@@ -107,6 +108,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `job-hidden-policy` | 警告 | 下の行が `StandardError` などで同じエラーも受け持つ、`retry_on`、`discard_on`、`rescue_from`。一致する行のうち最後のものが使われる |
 | `job-constant-key` | 警告 | `perform` の引数の名前をテキストで書いた、`limits_concurrency` の `key:`。すべてのジョブで同じキーになる |
 | `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
+| `template-helper-for-ivar` | 警告 | 組み込みヘルパーを読む `notice` のような名前。ページのどのアクションも `@notice` を設定し、それを読むテンプレートがない場合 |
 | `template-ignored-argument` | 警告 | テンプレートのヘルパーが無視するオプション |
 | `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |
 | `i18n-argument-mismatch` | 警告 | ロケールの間で `%{name}` の異なる文言 |
@@ -135,7 +137,7 @@ render :edti, status: :unprocessable_entity
 ```
 
 ```text 出力 — cybertrain check
-show.html.erb: unexpected 'do' in 'admin? do' [template-syntax]
+show.html.erb: 'admin?' without 'end' [template-syntax]
 show.html.erb: no partial "comments/from": app/views/comments/_from.html.erb does not exist [template-missing-partial]
 show.html.erb: component comment takes no keyword coment: [template-component]
 new.html.erb: partial articles/form misses article and is given post, which it does not declare [template-strict-locals]

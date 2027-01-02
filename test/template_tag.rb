@@ -96,11 +96,11 @@ test "safe_join, class_names, dom_id" do
   assert_equal "<span data-turbo-confirm=\"Sure?\">x</span>",
                render_tag("<%= tag.span(\"x\", data: { \"turbo-confirm\" => \"Sure?\" }) %>", env)
   assert_equal "items/tag:1: dom_id takes no keyword arguments (got prefix:)",
-               assert_raises("Cybertrain::Template::SyntaxError") { render_tag("<%= dom_id(@article, prefix: \"edit\") %>", env) }
+               assert_raises("Cybertrain::Template::SyntaxError") { render_tag("<%= dom_id(article, prefix: \"edit\") %>", env) }
   assert_equal "items/tag:1: safe_join takes no keyword arguments (got sep:)",
                assert_raises("Cybertrain::Template::SyntaxError") { render_tag("<%= safe_join(items, sep: \",\") %>", env) }
   assert_equal "<i class=\"a on\"></i>", render_tag("<%= tag.i(class: class_names(\"a\", { on: true })) %>", env)
-  assert_equal "article_12 edit_article_12 new_article", render_tag("<%= dom_id(@article) %> <%= dom_id(@article, \"edit\") %> <%= dom_id(@draft) %>", env)
+  assert_equal "article_12 edit_article_12 new_article", render_tag("<%= dom_id(article) %> <%= dom_id(article, \"edit\") %> <%= dom_id(draft) %>", env)
   assert_equal "<div id=\"article_12\"></div>", render_tag("<%= tag.div(id: dom_id(article)) %>", env)
   assert_equal "items/tag:1: dom_id expects a record, got x", tag_runtime_error("<%= dom_id(\"x\") %>")
 end

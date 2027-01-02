@@ -53,6 +53,13 @@ module Cybertrain
         end
       end
 
+      def helper_defined?(name, interp, env)
+        case name
+        when "sql", "tables", "help", "_" then true
+        else super(name, interp, env)
+        end
+      end
+
       def helper_call(name, args, kwargs, block, interp, env)
         begin
           case name
@@ -152,7 +159,7 @@ module Cybertrain
         when :delete_all then rel.delete_all
         when :to_sql then rel.to_sql
         when :create then Console.create_builder.call(Helpers.model_name_of(rel), symbol_hash(kwargs))
-        else raise Template::RuntimeError, "undefined method '#{name}' for #{rel.class.name}"
+        else raise Template::UnknownCall, "undefined method '#{name}' for #{rel.class.name}"
         end
       end
 
@@ -241,7 +248,7 @@ module Cybertrain
         when :valid? then rec.valid?
         when :attributes then rec.attributes
         when :variant then model_variant(rec, kwargs)
-        else raise Template::RuntimeError, "undefined method '#{name}' for #{rec.class.name}"
+        else raise Template::UnknownCall, "undefined method '#{name}' for #{rec.class.name}"
         end
       end
 

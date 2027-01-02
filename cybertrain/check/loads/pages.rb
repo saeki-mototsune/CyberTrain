@@ -8,7 +8,8 @@ module Cybertrain
       class Pages
         T = Cybertrain::Template
 
-        # A template being rendered. names: its locals and instance variables;
+        # A template being rendered. names: its locals, and its instance
+        # variables with their `@`;
         # dir: where a partial's bare name is looked up; owner: the controller's
         # class or the component's, whose methods it may call; ivars: those of
         # that object, for its methods.
@@ -74,7 +75,10 @@ module Cybertrain
 
         def controller(frame) = frame&.owner && @classes.owners[@loads.code.object&.name || frame.owner.name]
 
-        def names_of(ivars) = ivars.to_h { |name, value| [name.to_s.delete_prefix("@"), value] }
+        def names_of(ivars) = ivars.to_h { |name, value| ["@#{name.to_s.delete_prefix("@")}", value] }
+
+        # What a partial has of the template that renders it.
+        def instance_names = @scope.names.select { |name, _| name.start_with?("@") }
 
         def show(key, names, dir, owner, ivars, component: false)
           source = @sites.template(key)
@@ -124,7 +128,8 @@ module Cybertrain
           when T::OutputNode, T::StatementNode then read(node.expr)
           when T::NotNode then @loads.there(read(node.expr))
           when T::AssignNode then @scope.names[node.var_name] = read(node.expr)
-          when T::IVar then @loads.touch(@scope.names[node.name])
+          when T::LocalDefault then @scope.names[node.var_name] ||= read(node.expr)
+          when T::IVar then @loads.touch(@scope.names["@#{node.name}"])
           when T::LVar then bare(node, [], {})
           when T::NilLit then NONE
           when T::IntLit then Number.new(node.int_value)
@@ -132,11 +137,16 @@ module Cybertrain
             either(node.cond, node.then_nodes, [*node.elsif_conds.zip(node.elsif_bodies), [nil, node.else_nodes]])
           when T::UnlessNode then either(node.cond, node.else_nodes, [[nil, node.then_nodes]])
           when T::CaseNode
-            condition = @loads.asked_by { read(node.subject) }
+            condition = @loads.asked_by do
+              read(node.subject)
+              node.when_values.flatten.each { |value| read(value) }
+            end
             branches((node.when_bodies + [node.else_nodes]).map { |nodes| [nodes, [condition]] })
           when T::Ternary
             condition = @loads.asked_by { read(node.cond) }
             @loads.under(condition) { @loads.join(read(node.then_expr), read(node.else_expr)) }
+          when T::CaseExpr then case_value(node)
+          when T::Seq then node.statements.map { |each| read(each) }.last
           when T::EachNode then each(node)
           when T::BlockCallNode then block_call(node)
           when T::Call then call(node)
@@ -149,9 +159,36 @@ module Cybertrain
           when T::ArrayLit
             node.items.each { |item| read(item) }
             node.items.empty? ? NONE : nil
-          when T::HashLit then node.value_nodes.each { |value| read(value) } && nil
+          when T::HashLit then (node.key_nodes + node.value_nodes).each { |value| read(value) } && nil
           when T::Interp then node.parts.each { |part| read(part) } && nil
+          when T::RegexLit then node.regex_parts.each { |part| read(part) } && nil
+          when T::RangeLit then [node.low, node.high].each { |bound| read(bound) } && nil
+          when T::IndexPair then [node.pair_first, node.pair_second].each { |part| read(part) } && nil
+          when T::UnaryOp then read(node.operand) && nil
+          when T::DynamicSym then read(node.sym_text) && nil
+          when T::Splat, T::DoubleSplat then read(node.splat_expr) && nil
+          when T::StoreNode then [node.store_target, node.expr].each { |part| read(part) } && nil
+          when T::MultiAssign
+            read(node.expr)
+            assign(node.target_nodes, nil)
+          when T::JumpNode then read(node.expr) && nil
+          when T::RescueNode then @loads.join(read(node.expr), read(node.rescue_expr))
+          when T::WhileNode
+            condition = @loads.asked_by { read(node.cond) }
+            @loads.under(condition) { body(node.body_nodes) } && nil
+          when T::ForNode then for_each(node)
+          when T::LambdaNode then bound(node.params.to_h { |name| [name, nil] }) { read(node.lambda_body) } && nil
           end
+        end
+
+        # `case` as a value: its condition is asked first.
+        def case_value(node)
+          condition = @loads.asked_by do
+            read(node.subject)
+            node.when_values.flatten.each { |value| read(value) }
+          end
+          [*node.when_exprs, node.else_expr].map { |each| @loads.under(condition) { read(each) } }
+                                            .reduce { |all, one| @loads.join(all, one) }
         end
 
         def operator(node)
@@ -231,6 +268,27 @@ module Cybertrain
           else
             bound(node.vars.to_h { |name| [name, nil] }) { body(node.body_nodes) }
           end
+          nil
+        end
+
+        # `for x in list`, whose variable lives on.
+        def for_each(node)
+          list = read(node.iter_expr)
+          unless list.is_a?(List)
+            assign(node.target_nodes, nil)
+            return body(node.body_nodes) && nil
+          end
+          @loads.each(@loads.rows(list, "each", line(node.iter_expr))) do |item|
+            assign(node.target_nodes, item)
+            body(node.body_nodes)
+          end
+          nil
+        end
+
+        # A single target has the item, and none of several is known.
+        def assign(targets, item)
+          names = TemplateUses.targets(targets)
+          names.each { |name| @scope.names[name] = names.size == 1 ? item : nil }
           nil
         end
 
@@ -393,7 +451,7 @@ module Cybertrain
           return records(site) if site.name.nil?
 
           locals = site.locals.transform_values { |value| read(value) }
-          names = @scope.names.merge(locals)
+          names = instance_names.merge(locals)
           list = site.as && TemplateUses.keyword(node, "collection")
           return show_partial(site.name, @scope.dir, names, @scope.owner, @scope.ivars) if list.nil?
 
@@ -422,7 +480,7 @@ module Cybertrain
         def record(item)
           name = Inflector.underscore(item.model)
           local = File.basename(name)
-          show_partial("#{Inflector.pluralize(name)}/#{local}", @scope.dir, @scope.names.merge(local => item),
+          show_partial("#{Inflector.pluralize(name)}/#{local}", @scope.dir, instance_names.merge(local => item),
                        @scope.owner, @scope.ivars)
         end
 

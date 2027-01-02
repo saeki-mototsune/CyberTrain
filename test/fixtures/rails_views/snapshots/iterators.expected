@@ -1,0 +1,59 @@
+=== iterators/backwards
+cherry,&lt;fig&gt;,apple, cherry,&lt;fig&gt;,apple,
+=== iterators/counting
+012 123 321
+1,5,9, 0,5,10, [0, 1, 4]
+=== iterators/grouping
+  <h2>5</h2>
+  apple, &lt;fig&gt;
+  <h2>6</h2>
+  cherry
+big[3, 2];small[1];
+=== iterators/last_and_separators
+apple,␠
+&lt;fig&gt;,␠
+cherry
+=== iterators/nested_lists
+x-1-2-y-3-4 x,1,2,y,3,4 123
+[1, [...]] recursive recursive
+x [[1, 2], [1, 3], [2, 1]] [:a, :b] a b no order
+=== iterators/nested_table
+<table>
+  <tr>
+    <td class="odd">1</td>
+    <td class="even">-</td>
+    <td class="odd">-</td>
+    <th>a</th>
+  </tr>
+  <tr>
+    <td class="odd">1</td>
+    <td class="even">2</td>
+    <td class="odd">-</td>
+    <th>b</th>
+  </tr>
+</table>
+=== iterators/of_hashes
+tea3;milk0;
+tea;milk; 3;0;
+milk0;tea3;
+=== iterators/printed_by_the_way
+apple,&lt;fig&gt;,cherry,
+3,1,2,
+0apple,1&lt;fig&gt;,2cherry,
+1,2,3,
+=== iterators/slices
+  <tr><td>1</td><td>2</td></tr>
+  <tr><td>3</td><td>4</td></tr>
+  <tr><td>5</td></tr>
+1-2;3-4;5-;
+31;12;
+[3, 7, 5] 3
+=== iterators/with_index
+0:apple;1:&lt;fig&gt;;2:cherry;
+1:apple;2:&lt;fig&gt;;3:cherry;
+0tea3;1milk0;
+1apple,2&lt;fig&gt;,3cherry [0, 5, 12]
+=== iterators/with_object
+1,2,3,
+[6, 2, 4]
+[5, 6]

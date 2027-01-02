@@ -178,6 +178,14 @@ test "silent: assigned by a filter, a concern, the class above, another action, 
                      "app/controllers/concerns/authentication.rb" => ["  private\n", "  private\n\n  def note = @noted ||= 1\n"])
   assert_silent blog("app/views/layouts/application.html.erb" => ["<main>", "<main><%= @current_user&.id %>"])
   assert_silent blog("app/components/comment_component.html.erb" => ->(now) { "<%= @comment.id %>#{now}" })
+  card = "class CardComponent < Cybertrain::Component\n  def initialize(title:)\n    @title = title\n  end\nend\n"
+  assert_silent show("<%= render component: \"card\", title: \"x\" %>",
+                     "app/components/card_component.rb" => card, "app/components/card_component.html.erb" => "<%= render \"cards/line\" %>\n",
+                     "app/views/cards/_line.html.erb" => "<%= @title %>\n")
+end
+
+test "silent: a template that asks for it first" do
+  assert_silent show("<%= @subtitle if defined?(@subtitle) %><% if defined?(@intro) %><%= @intro %><% end %>")
 end
 
 # --- template-ignored-argument ----------------------------------------------------------

@@ -1,0 +1,3 @@
+<% inside = "before" %>
+<%= content_tag :p do %><% inside = "after"; own = 1 %><%= inside %><% end %>
+<%= inside %> <%= defined?(own) ? "left" : "gone" %>

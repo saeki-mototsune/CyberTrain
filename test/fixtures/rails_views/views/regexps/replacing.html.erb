@@ -1,0 +1,5 @@
+<%= text.sub(/o/, "0") %>
+<%= text.gsub(/o/, "0") %>
+<%= text.gsub(/(\w+) (\w+)/, '\2 \1') %>
+<%= text.gsub(/[aeiou]/) { |vowel| vowel.upcase } %>
+<%= text.gsub("quick", "slow") %>

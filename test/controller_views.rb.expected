@@ -4,7 +4,7 @@ ok   render :new, status: :unprocessable_entity
 ok   render "dir/name" renders another controller's template, its bare partials from this one's directory
 ok   render partial: renders _form without the layout
 ok   render layout: false
-ok   render locals: override view_assigns
+ok   render locals: are beside the instance variables
 ok   a missing template propagates as Cybertrain::Template::MissingTemplate
 ok   no layout is applied when the layout file does not exist
 ok   controller_path and view_env

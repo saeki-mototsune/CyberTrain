@@ -171,7 +171,7 @@ module Cybertrain
         # The methods of Template::Interpreter whose `when` arms are the names
         # it answers on a value, by the kind of value.
         TABLES = {
-          string: %w[string_method safe_string_method], safe: %w[safe_string_method],
+          string: %w[string_method safe_string_method], safe: %w[string_method safe_string_method],
           integer: %w[integer_method], float: %w[float_method], time: %w[time_method],
           array: %w[array_method array_block_method], hash: %w[hash_method hash_block_method],
           errors: %w[errors_method array_block_method], error: %w[record_error_method], params: %w[params_method]
@@ -179,7 +179,8 @@ module Cybertrain
         # Those of other classes: file, class and method.
         OTHER_TABLES = {
           form: ["template/form_builder.rb", "call_method"], page: ["template/helpers.rb", "page_method"],
-          keyset_page: ["template/helpers.rb", "keyset_page_method"]
+          keyset_page: ["template/helpers.rb", "keyset_page_method"],
+          nil: ["template/value_methods.rb", "nil_method"], bool: ["template/value_methods.rb", "truth_method"]
         }.freeze
         # The actions `turbo_stream` answers in a template, in the package
         # cybertrain-hotwire (Template::TurboStreamBuilder#build): its files
@@ -199,7 +200,7 @@ module Cybertrain
         end
 
         def self.read_table(kind)
-          return arms("template/interpreter.rb", "call_method") if %i[nil bool symbol].include?(kind)
+          return arms("template/interpreter.rb", "call_method") if kind == :symbol
           return TURBO_STREAM | universal if kind == :turbo_stream
 
           if OTHER_TABLES.key?(kind)

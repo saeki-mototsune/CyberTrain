@@ -1,0 +1,7 @@
+<%= numbers.map do |n| n * 2 end %>
+<%= numbers.map { |n|
+      n + 1
+    }.join(",") %>
+<% total = numbers.sum do |n|
+     n * 2
+   end %><%= total %>

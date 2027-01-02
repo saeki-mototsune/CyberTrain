@@ -89,7 +89,7 @@ module Cybertrain
         content_for content_for? content_tag csrf_meta_tags csrf_token
         data_attrs distance_of_time_in_words dom_id escape flash
         flash_messages form_action form_record form_with h helper_arity!
-        helper_call helper_keywords! helper_no_keywords! hidden_fields
+        helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields
         html_arg initialize int_text kwarg_attr link_to link_to_path
         lower_text model_key model_key__routes nested_url number_to_currency number_to_human
         number_to_human_size number_to_percentage number_with_delimiter
@@ -97,11 +97,11 @@ module Cybertrain
         keyset_page_method keyset_pager_html
         outside_request! page_method pager_base pager_href pager_html pager_rest paginate params
         partial_file pluralize raw render
-        render_component_helper render_helper request_bound! request_path
+        render_component_helper render_given render_helper render_keywords request_bound! request_path
         request_query_string route route_key_of safe_join session_csrf_token
         signed_stream_name stream_source_path streams_helper string_keys_of string_url tag text_arg
         time_ago_in_words time_arg to_html truncate turbo_stream_from
-        url_for yield
+        url_for yield loop local_assigns
         select_tag options_for_select options_from_collection_for_select label_tag
         text_field_tag hidden_field_tag check_box_tag submit_tag
         csp_meta_tag javascript_tag content_security_policy_nonce form_record_url
@@ -111,7 +111,7 @@ module Cybertrain
         turbo_exempts_page_from_preview turbo_exempts_page_from_preview_tag turbo_page_requires_reload
         turbo_page_requires_reload_tag turbo_head
         partial_html render_collection render_records record_expected! record_partial
-        record_partial_local render_items render_item render_partial_scope
+        record_partial_local render_items render_item partial_env render_partial_scope route_or_hint
         asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags asset_source nonce_attr
         t translate l localize translate_helper localize_helper
       ]
