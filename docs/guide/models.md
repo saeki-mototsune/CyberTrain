@@ -1302,6 +1302,9 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
   any other name ask `read_attribute(:points)`. A record whose query did not
   select it raises `MissingAttributeError`.
 - The value is what the database gives: a time is text there.
+- Such a value is in `attributes`, and so in `as_json` and `render json:`, under
+  the name the SELECT gave it, as in Rails. `only:` and `except:` take that name
+  too: `author.as_json(except: [:total])`.
 - `select` takes columns, and other SQL only marked with `Arel.sql`.
 - After `group`, `select` raises: use `find_by_sql`.
 

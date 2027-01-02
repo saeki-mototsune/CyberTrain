@@ -15,4 +15,4 @@ ok   associations to a model with a default_scope take it
 ok   a new record starts with what the default_scope says
 ok   uniqueness looks at every row, whatever the default_scope
 ok   an STI subclass takes the default_scope of its table's model
-17 tests, 114 assertions, 0 failures
+17 tests, 116 assertions, 0 failures

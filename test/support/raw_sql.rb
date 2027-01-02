@@ -126,6 +126,8 @@ test "what a select works out is read from the records by its name" do
   assert_equal [2, 2], ranked.map { |writer| writer.total }
   assert_equal 2, ranked[0].read_attribute(:total)
   assert_equal({ "id" => ranked[0].id, "name" => "Ann", "total" => 2 }, ranked[0].attributes)
+  assert_equal "{\"name\":\"Ann\",\"total\":2}", ranked[0].to_json(only: [:name, :total])
+  assert_equal %w[id name], ranked[0].as_json(except: [:total]).keys
   assert_equal "Cybertrain::MissingAttributeError: missing attribute 'total' for Writer", raised { Writer.first.total }
   assert_equal "Cybertrain::MissingAttributeError", raised { ranked[0].books_count }.split(":")[0, 3].join(":")
 end

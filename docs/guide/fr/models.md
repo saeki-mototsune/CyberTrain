@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 8d7976d57aca0c31f5187001c0666ec2dba4c25e7aab26c7c9189bdaef85897b
+source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
 ---
 # Modèles et base de données
 
@@ -1347,6 +1347,9 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
   `read_attribute(:points)`. Un enregistrement dont la requête ne l’a pas
   sélectionné lève `MissingAttributeError`.
 - La valeur est celle que donne la base de données&nbsp;: une heure y est du texte.
+- Comme dans Rails, cette valeur figure dans `attributes`, et donc dans `as_json` et
+  `render json:`, sous le nom que le SELECT lui donne. `only:` et `except:` acceptent
+  aussi ce nom&nbsp;: `author.as_json(except: [:total])`.
 - `select` prend des colonnes, et tout autre SQL seulement marqué avec `Arel.sql`.
 - Après `group`, `select` lève une erreur&nbsp;: utilisez `find_by_sql`.
 

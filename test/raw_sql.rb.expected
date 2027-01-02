@@ -16,4 +16,4 @@ ok   a new record starts with what the default_scope says
 ok   uniqueness looks at every row, whatever the default_scope
 ok   an STI subclass takes the default_scope of its table's model
 ok   a template reads what a select worked out, and no name that it did not
-18 tests, 116 assertions, 0 failures
+18 tests, 118 assertions, 0 failures

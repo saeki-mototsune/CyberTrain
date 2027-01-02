@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 8d7976d57aca0c31f5187001c0666ec2dba4c25e7aab26c7c9189bdaef85897b
+source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
 ---
 # モデルとデータベース
 
@@ -785,6 +785,7 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 
 - カラムでない名前にレコードが答えるのは、gen が読める形で SQL に名前があるときです。`app/` か `lib/` のファイルの `AS points` や `.as("total")` がそれです。ほかの名前は `read_attribute(:points)` で読みます。クエリがそれを選んでいないレコードは `MissingAttributeError` を発生させます。
 - 値はデータベースが返したままです。時刻はテキストになります。
+- この値は、Rails と同じく、SELECT が付けた名前で `attributes` に入り、`as_json` と `render json:` にも出ます。`only:` と `except:` にはこの名前も渡せます：`author.as_json(except: [:total])`。
 - `select` が取るのはカラムで、ほかの SQL は `Arel.sql` で印を付けたものだけです。
 - `group` のあとの `select` は例外になります。`find_by_sql` を使ってください。
 

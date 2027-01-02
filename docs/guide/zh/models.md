@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 8d7976d57aca0c31f5187001c0666ec2dba4c25e7aab26c7c9189bdaef85897b
+source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
 ---
 # 模型与数据库
 
@@ -785,6 +785,7 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 
 - 对于不是列的名字，只有当 SQL 以 gen 能读到的形式写出它时，记录才会响应：`app/` 或 `lib/` 的文件中的 `AS points` 或 `.as("total")`。其他名字用 `read_attribute(:points)` 读取。如果查询没有选取它，记录会抛出 `MissingAttributeError`。
 - 值就是数据库给出的值，时间在这里是文本。
+- 与 Rails 一样，这个值会以 SELECT 给出的名字出现在 `attributes` 中，因此也会出现在 `as_json` 和 `render json:` 中。`only:` 和 `except:` 也接受这个名字：`author.as_json(except: [:total])`。
 - `select` 接受列；其他 SQL 必须用 `Arel.sql` 标记。
 - 在 `group` 之后，`select` 会抛出异常，请用 `find_by_sql`。
 

@@ -2729,7 +2729,8 @@ module Cybertrain
     def hash = no_key__id? ? object_id.hash : [model_name, id].hash
 
     # Every column, keyed by its SQL name, `"id"` first, with typed values;
-    # a column `select(...)` left out of the record is not in it.
+    # a column `select(...)` left out of the record is not in it. After the
+    # columns, what the application's own SELECT named with `AS`.
     # @example
     #   article.attributes
     #   # => {"id" => 1, "title" => "Hello", "body" => "...", "created_at" => 2026-10-05 09:00:00 UTC, ...}

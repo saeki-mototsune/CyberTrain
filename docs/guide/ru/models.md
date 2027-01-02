@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 8d7976d57aca0c31f5187001c0666ec2dba4c25e7aab26c7c9189bdaef85897b
+source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
 ---
 # Модели и база данных
 
@@ -1291,6 +1291,9 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
   `lib/`. Другое имя читайте через `read_attribute(:points)`. Запись, чей запрос его
   не выбрал, возбуждает `MissingAttributeError`.
 - Значение такое, каким его даёт база данных: время здесь — текст.
+- Как и в Rails, такое значение входит в `attributes`, а значит, и в `as_json` и
+  `render json:`, под именем, которое дал ему SELECT. `only:` и `except:` принимают
+  и это имя: `author.as_json(except: [:total])`.
 - `select` принимает столбцы, а другой SQL — только с пометкой `Arel.sql`.
 - После `group` метод `select` возбуждает ошибку: используйте `find_by_sql`.
 
