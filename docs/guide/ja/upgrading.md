@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 1526c2e07f58b03f22bbe00af9fe816606349422f4ca9d09b12a5457cb391e52
+source_sha256: bef999e849c6d5a78f7f854d2d13ed23d37019c74a5e5ab6b44407ed07881a0a
 ---
 # アップグレード
 
@@ -695,10 +695,13 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 
 | テンプレートの中 | 0.6.1 | 現在（Rails と同じ） |
 | --- | --- | --- |
-| `link_to`、`button_to`、`form_with` の未知のオプション | 書かれなかった | 属性になる：HTML に要らないものは取り除く |
+| `link_to`、`button_to`、`form_with` の未知のオプション | 書かれなかった | 属性になる：HTML に要らないものは取り除く。`form_with` のものは、Rails なら捨てられる |
 | `truncate`、`h`、`strip_tags` の未知のオプション | 無視された | その名前を示すエラー：直すか取り除く |
 | `button_to "x", @post` | POST を送る | 保存済みのレコードには PATCH を送る：POST のままにするには `method: :post` と書く |
 | `link_to "x", @post, method: :delete` | エラー | JavaScript を必要とする、`data-method="delete"` 付きの GET リンク：`button_to` を使う |
+| `button_to "x", @post, data_confirm: "Sure?"` | 書かれなかった | ボタンに `data-confirm="Sure?"` |
+| `t("title", scope: "posts")` | `%{scope}` を埋めた | `posts.title` のテキスト：値には別の名前を付ける |
+| `t("title") do ... end` | ブロックは捨てられた | Rails と違いエラー：テキストの周りに置くものはテンプレートに書く |
 | 未保存のレコードのアドレス | `/posts/0` | `/posts` |
 | `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`（JSON）：`JSON.parse` で読むか、`ids.join(" ")` と書く |
 | `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
@@ -712,7 +715,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 | `integrity: true` | `integrity="integrity"` | Rails と違いエラー：ハッシュ値を書く |
 
 <!-- list: points -->
-- 新しい組み込みヘルパーと同じ名前のヘルパーがあなたのアプリケーションにあると、gen が拒否します。名前を変えてください。新しい名前は `j`、`u`、`html_escape`、`url_encode`、`escape_javascript`、`capture`、`concat`、`provide`、`token_list`、`phone_to`、`sms_to`、`button_tag`、`form_for`、`form_tag`、`csrf_meta_tag`、`distance_of_time_in_words_to_now`、メディアのタグ（`video_tag`、`favicon_link_tag`）、`*_field_tag`、`path_to_*` / `url_to_*` です。`__partials` で終わる名前も拒否します。
+- 新しい組み込みヘルパーと同じ名前のヘルパーがあなたのアプリケーションにあると、gen が拒否します。名前を変えてください。新しい名前は `j`、`u`、`html_escape`、`url_encode`、`escape_javascript`、`capture`、`concat`、`provide`、`token_list`、`phone_to`、`sms_to`、`button_tag`、`form_for`、`form_tag`、`csrf_meta_tag`、`distance_of_time_in_words_to_now`、メディアのタグ（`video_tag`、`favicon_link_tag`）、`*_field_tag`、`path_to_*` / `url_to_*` です。
 - `javascript_tag` は中身を CDATA のコメントで囲みます。JSON は `tag.script raw(json), type: "application/json"` で書いてください。
 - `safe_join` はリストの中のリストを平らにします。`strip_links` は `&`、`<`、`>` をエスケープします。`mail_to` はアドレスをパーセントエンコードします。`excerpt` は空の側に `separator:` を書きません。`distance_of_time_in_words` はうるう日を数えます。
 - HTML セーフなテキストで渡した属性は、実体参照をそのまま保ちます。`tag.path` は自分で閉じます：`<path d="M0 0" />`。

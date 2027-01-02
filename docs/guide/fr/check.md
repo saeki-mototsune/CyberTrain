@@ -1,5 +1,5 @@
 ---
-source_sha256: 787efa3e997291c9b25002c8169b097ead2035461a14c90ec1d8b52f9dd31176
+source_sha256: c657848b97cce0ea88b626f2e5c3694a6ff9f7b7802ad09b34830ffffd3fca83
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -109,7 +109,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `job-constant-key` | avertissement | un `key:` de `limits_concurrency` qui est le nom d’un argument de `perform` sous forme de texte : c’est la même clé pour tous les jobs |
 | `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
 | `template-helper-for-ivar` | avertissement | un nom comme `notice`, qui lit un helper intégré, sur une page dont chaque action définit `@notice`, qu’aucun template ne lit |
-| `template-ignored-argument` | avertissement | une option que le helper d’un template ne prend pas |
+| `template-ignored-argument` | avertissement | une option que le helper d’un template ne prend pas, ou une faute dans celle d’un formulaire (`modle:`) |
 | `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |
 | `i18n-argument-mismatch` | avertissement | un texte dont les `%{name}` diffèrent entre les locales |
 | `unknown-rule` | erreur | un commentaire de désactivation nomme une règle qui n’existe pas |

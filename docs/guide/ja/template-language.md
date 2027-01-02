@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のビューに書けるもの：Rails の ERB のタグと Ruby の文法を、実行時に解釈します。テンプレートから呼べるメソッド、ヘルパー、コンポーネント、フォームビルダー。"
-source_sha256: 5258657405f6f9a491ada5f3bf8d416359621a6c6a30c287671e778d9210a688
+source_sha256: 8e8e96cdaa499d3fb2ae55a8f0562c2f4f9e48ab2e686ea9d22b9e1f7ba06b8d
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -273,9 +273,9 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 | `button_to` | `button_to(text, address, method:, params:, form:, form_class:, **attributes)`, `button_to(address, ...) do ... end` | `<form class="button_to">` に入ったボタン 1 つ。ほかのオプションはボタンの属性になる（[リンクとボタン](#links-and-buttons)） |
 | `form_with` | `form_with(model:, url:, scope:, method:, **options) do \|f\| ... end` | `model:` が新規 → コレクションのルートと POST、保存済み → メンバーのルートと PATCH。ネストしたルートには `[parent, child]`、namespace のルートには `[:admin, @article]`。`url:`/`method:` はそれらを上書きする。`scope: :q` はフィールドを `q[term]` と名付ける。残りは[フォーム](#forms)にある |
 | `select_tag` | `select_tag(name, option_tags = nil, include_blank:, prompt:, multiple:)` | `select_tag "order", options_for_select([["Newest", "new"], ["Oldest", "old"]], "old")` → `<select name="order" id="order">...</select>`。`SafeString` でない `option_tags` はエスケープされる。`multiple: true` で名前は `order[]` になる。ほかのキーワードは属性になる |
-| `options_for_select` | `options_for_select(choices, selected = nil)` | 値または `[text, value]` の組の `<option>` の行。`selected` は値かその Array で、String として比べる。グループには `grouped_options_for_select` を使う |
+| `options_for_select` | `options_for_select(choices, selected = nil)` | 値、`[text, value]` の組、または Hash（`options_for_select("A" => 1)`）の `<option>` の行。`selected` は値かその Array で、String として比べる。グループには `grouped_options_for_select` を使う |
 | `options_from_collection_for_select` | `options_from_collection_for_select(records, :id, :name, selected = nil)` | レコードごとに 1 つの `<option>`。値とテキストは `f.collection_select` と同じように読む |
-| `t`, `translate` | `t(key, default:, count:, locale:, name: value)` | リクエストのロケールでの `key` のテキストを、エスケープして返す。`posts/index.html.erb` の `t(".title")` は `posts.index.title` を、パーシャル `posts/_form.html.erb` では `posts.form.title` を読む。`_html` で終わるキーは HTML を出力し、値をエスケープする（[国際化](i18n.md#looking-up-text)） |
+| `t`, `translate` | `t(key, scope:, default:, count:, locale:, name: value)` | リクエストのロケールでの `key` のテキストを、エスケープして返す。`posts/index.html.erb` の `t(".title")` は `posts.index.title` を、パーシャル `posts/_form.html.erb` では `posts.form.title` を読む。`_html` で終わるキーは HTML を出力し、値をエスケープする（[国際化](i18n.md#looking-up-text)）。`scope: "posts"` はキーの前に付く。`default:` はテキスト、Symbol（別のキー）、複数形の Hash、またはそれらのリスト。ブロックを渡すと例外になる |
 | `l`, `localize` | `l(time_or_date, format: :short, locale:, zone:)` | ロケールの `time.formats` / `date.formats`、またはロケールの曜日名・月名を使う strftime のパターン（[日付と時刻](i18n.md#dates-and-times)） |
 | `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | モデルなしのフォームのタグ：`label_tag(:term)` → `<label for="term">Term</label>`。`submit_tag` の名前は `commit` で、`data-disable-with` も書く（`data: { disable_with: false }` で省く）。ほかのオプションは属性になる。残りのタグは[フォーム](#forms)に挙げてある |
 | `check_box_tag` | `check_box_tag(name, value = "1", checked = false)` | モデルも hidden フィールドもないチェックボックスで、チェックしないと何も送らない：`check_box_tag :remember_me` → `<input type="checkbox" name="remember_me" id="remember_me" value="1">`。ほかのキーワードは属性 |
@@ -284,10 +284,10 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 | `raw` | `raw(text)` | テキストを `SafeString` で包む（エスケープせずに出力される） |
 | `pluralize` | `pluralize(count, singular, plural = nil, plural:, locale:)` | `pluralize(1, "comment")` → `"1 comment"`、`pluralize(2, "mouse")` → `"2 mice"`（`Cybertrain::Inflector` による Rails のデフォルトの英語の語形変化。英語のページだけで、ほかのロケールでは語はそのまま。アプリが定義する語形変化はサポートされない）。明示的な 3 つ目の引数が常に優先される |
 | `truncate` | `truncate(text, length: 30, omission: "...", separator:, escape: true)` | `truncate("Hello world", length: 8)` → `"Hello..."`。文字数で数える。返すのはエスケープ済みの HTML（`escape: false` ならエスケープしない）。切られたテキストの後にはブロックの出力が続く。バイト数で制限するには、Ruby のコードに `String#truncate_bytes(limit)` がある：切られたテキストの末尾の "…" も含めて最大 `limit` バイトで、文字の途中では切らない（`omission: ""` なら印なし） |
-| `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails の許可リスト（`b`、`i`、`a`、`p`、`ul`、`img` …と `href`、`src`、`class`、`title` …）。ほかのタグはテキストを残して外し、`script`、`style`、`iframe` などは中身ごと、コメントも消します。`href`/`src` は、文字参照を解いてから読んで `http`、`https`、`mailto`、`tel`、`ftp` か相対 URL のときだけ残します（`java&#x09;script:` は消えます）。閉じていないタグは閉じます |
+| `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails の許可リスト（`b`、`i`、`a`、`p`、`ul`、`img` …と `href`、`src`、`class`、`title` …）。ほかのタグはテキストを残して外し、`script`、`style`、`iframe` などは中身ごと、コメントも消します。`href`/`src` は、文字参照を解いてから読んで `http`、`https`、`mailto`、`tel`、`ftp` か相対 URL のときだけ残します（`java&#x09;script:` は消えます）。閉じていないタグは閉じます。`attributes:` に `style` があると、Rails が残す CSS を残し、二通りに読める宣言は外します |
 | `strip_tags`、`strip_links` | `strip_tags(html)`、`strip_links(html)` | タグを除いたテキスト（`script` と `form` の要素も除く）／`<a>` タグだけを外した HTML |
 | `simple_format` | `simple_format(text, attributes = {}, sanitize: true, wrapper_tag: "p")` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`。テキストは先に sanitize される（`sanitize: false` ならそのまま出力する）。属性は外側の要素のもので、2 つのオプションはその後ろに書く：`simple_format(text, {}, wrapper_tag: "div")` |
-| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | タグの外にある各フレーズ（ASCII の大文字小文字は無視）、または Regexp に一致した部分を囲む。テキストは sanitize される |
+| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | タグの外にある各フレーズ（ASCII の大文字小文字は無視）、または Regexp に一致した部分を囲む。テキストは sanitize される。Rails と違い、ブロックを渡すと例外になる |
 | `excerpt` | `excerpt(text, phrase, radius: 100, omission: "...", separator: "")` | `excerpt("This is an example", "an", radius: 5)` → `"...s is an exam..."`。フレーズがなければ nil（何も出力しない） |
 | `word_wrap` | `word_wrap(text, line_width: 80, break_sequence: "\n")` | 収まる最後の空白で行を折り返します |
 | `mail_to`, `phone_to`, `sms_to` | `mail_to(email, name = nil, subject:, cc:, bcc:, body:, reply_to:, **attributes)` | `<a href="mailto:me@x.test?subject=Hi%20there">...</a>` |
@@ -296,10 +296,10 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 | `form_for`, `form_tag`, `fields_for`, `fields` | `form_for(record, as:, url:, html: {}) do \|f\| ... end`, `form_tag(url, method:) do ... end`, `fields_for(:person, record) do \|f\| ... end` | `form_with` より古い Rails の書き方と、フォームの外でフィールドを `person[...]` と名付けるビルダー（[フォーム](#forms)） |
 | `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`、 `-1000` → `"-1,000"`、 `1234.5` → `"1,234.5"` |
 | `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`、 `precision: 0` → `"111"` |
-| `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`、 `units: { thousand: "K" }` は単位の名前（`unit`、`thousand` … `quadrillion`）を置き換える |
-| `number_to_percentage` | `number_to_percentage(n, precision: 3)` | `100` → `"100.000%"` |
-| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`、 `1999` に `minor_units: 2` → `"$19.99"`、 負の数は書式の前に `-` を書く |
-| `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (1024 進)、 `1` → `"1 Byte"` |
+| `number_to_human` | `number_to_human(n, precision: 3, units: {}, format:, delimiter:, separator:, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`、 `units: { thousand: "K" }` は単位の名前（`unit`、`thousand` … `quadrillion`）を置き換える |
+| `number_to_percentage` | `number_to_percentage(n, precision: 3, format: "%n%", delimiter: "", separator: ".")` | `100` → `"100.000%"` |
+| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", delimiter: ",", separator: ".", minor_units: 0)` | `1234.5` → `"$1,234.50"`、 `1999` に `minor_units: 2` → `"$19.99"`、 負の数は書式の前に `-` を書く |
+| `number_to_human_size` | `number_to_human_size(n, precision: 3, delimiter:, separator:)` | `1234` → `"1.21 KB"` (1024 進)、 `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | Rails 風の区分で、秒単位の精度はない：`"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`。ロケールの `datetime.distance_in_words` から（日本語なら `"2分"`） |
 | `distance_of_time_in_words` | `distance_of_time_in_words(from, to = 0, include_seconds: false, scope:, locale:)` | 2 つの Time、Date、または秒数の間の同じ区分。順序は問わない：2 時間差 → `"about 2 hours"` |
 | `content_for` / `content_for?` | `content_for(:key) do...end`、`content_for(:key, "text")`、`content_for?(:key)` | [レイアウト、`yield`、`content_for`、パーシャル](#layouts-yield-content_for-partials)を参照 |
@@ -319,7 +319,7 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 | `params` | | 現在の `Cybertrain::Params` |
 | `request_path` | | 現在のパス。コントローラーがなければ `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` はそのまま、`Model` → メンバーのルート、`[parent, child]` → ネストしたルート、`[:admin, record]` → namespace のルート、`:articles` → その名前のルート、`url_for(action: :index)` → そのアクション（コントローラーを書かなければリクエストのもの）。`host:` を付けると URL 全体になる。ほかのキーワードはパスヘルパーと同じように付く（`url_for("/x", format: :csv)` → `/x.csv`） |
-| `current_page?` | `current_page?(path)` | この GET か HEAD のリクエストが `path` へのものか（末尾のスラッシュは問わない。`path` にクエリがあればクエリも一致する必要がある）。レコードや Array は `url_for` を通す。ほかのメソッドなら false。リクエストが必要 |
+| `current_page?` | `current_page?(path, check_parameters: false, method:)` | この GET か HEAD のリクエストが `path` へのものか（末尾のスラッシュは問わない。`path` にクエリがあればクエリも一致する必要がある）。レコードや Array は `url_for` を通す。ほかのメソッドなら false。リクエストが必要。`method:` でほかのメソッドを尋ねられ（Symbol かリスト）、`path` の代わりに `controller:` と `action:` を渡せる |
 | `paginate` | `paginate(page, path, param:)` | `page` は `Cybertrain::Page`（`Relation#page` から）。`<nav class="pager">` をレンダリングし、「Newer」（`rel="prev"`）、`<span class="pager-current">Page N</span>`、「Older」（`rel="next"`）を含める。該当するページがなければリンクは省かれる。各リンクは `path` に、`page` を置き換えた（1 ページ目では取り除いた）現在のリクエストのクエリ文字列を付けたもので、再エンコードされ HTML エスケープされる。独自の `?query` を持つ `path` では代わりにそれを使う。`Page` はテンプレートの中で `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number` にも応える（`<% if @page.next? %>`）。`Cybertrain::KeysetPage`（`Relation#keyset_page` から）では、最初のページ以外で「First」、次のページがあれば `page` の代わりに `after` を付けた「Older」をレンダリングする。`per`、`next?`、`next_cursor`、`first?` に応える。`param:`（String か Symbol）は `page` や `after` の代わりに使うパラメーター名を指定する。その名前がすでに使われているページや、2 つの一覧を持つページのためのもの（[ページネーション](models.md#pagination)） |
 | `*_path` / `*_url` | 例： `post_path(post)`, `posts_path(page: 2, format: :json)` | アプリが生成し、`Cybertrain::Views.url_resolver` 経由で解決される。キーワードはクエリ文字列になり、`format:` は拡張子を、`anchor:` はフラグメントを付ける（[リダイレクトとクエリ文字列](requests.md#redirects-and-query-strings)） |
 | `tag` | `tag.div(content, attrs) do ... end` | tag ビルダー：[tag ビルダー](#the-tag-builder)を参照 |
@@ -327,6 +327,10 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 | `safe_join` | `safe_join(array, sep = "")` | `SafeString` に連結する。どの要素も（中のリストの要素も）区切りも、`SafeString` でなければエスケープされる：`safe_join([tag.b("a"), "<"], " ")` → `<b>a</b> &lt;` |
 | `class_names`, `token_list` | `class_names(*values)` | Rails の `class_names`/`token_list`：String と Symbol の単語、Array（入れ子も）の単語、値が真である Hash の各キーの単語を、それぞれ 1 回ずつ。キーワード引数はもう 1 つの Hash になります：`class_names("btn", active: @on, big: false)` → `"btn active"` |
 | `dom_id` | `dom_id(record, prefix = "")`（Rails と同じく接頭辞は位置引数） | `"article_12"`、保存されていないレコードなら `"new_article"`、`dom_id(@article, "edit")` → `"edit_article_12"`（Ruby では `Cybertrain::Html.dom_id`） |
+| `dom_class`, `dom_target` | `dom_class(record, prefix = nil)`, `dom_target(record, :comments)` | `"article"`、接頭辞を付けると `"edit_article"`。後者は `dom_id` とテキストを一つの id にする：`"article_12_comments"` |
+| `field_id`, `field_name` | `field_id(:post, :title, :hint, index:, namespace:)`, `field_name(:post, :tags, multiple: true, index:)` | フォームの外で書く、フォームのフィールドの `id` と `name`：`"post_title_hint"`、`"post[tags][]"` |
+| `to_sentence` | `to_sentence(list, words_connector:, two_words_connector:, last_word_connector:, locale:)` | ロケールの言葉でつないだ `"a, b, and c"`。各項目はエスケープされる。`list.to_sentence` は同じものをテキストとして返す |
+| `escape_once` | `escape_once(text)` | テキストにあるエンティティを残す `h`：`"1 < 2 &amp; 3"` → `1 &lt; 2 &amp; 3` |
 | `turbo_stream_from` | `turbo_stream_from(*stream, streams: [], ws: false, **attributes)` | 引数が合わせて名付けるストリームにページを購読させる `<turbo-stream-source>` を 1 つ（String、Symbol、レコード。`turbo_stream_from @article, :comments` は `"articles:12:comments"`）。`streams:` は代わりにストリームのリストを受け取ります。`ws: true` は `ws://`/`wss://` の URL を返し、リクエストが必要です。ほかのオプションは属性になります。[リアルタイム](realtime.md#turbo-streams)を参照 |
 | `signed_stream_name` | `signed_stream_name(*stream, streams: [])` | 署名付きトークンだけ。手書きの JavaScript 用 |
 | `stream_source_path` | `stream_source_path(*stream, streams: [], mode: "json")` | トークンと `mode=json`（または `"raw"`）付きのストリームのエンドポイントのパス |
@@ -351,6 +355,7 @@ Ruby の演算子がすべて、Ruby と同じ優先順位で使えます：四�
 - **アドレス。** 保存していないレコードはそのコレクション（`/posts`）に、`nil` はページ自身のアクションにつながります。
 - **リクエストが指定できるもの。** `method`、`remote`、`params`、`form`、`authenticity_token` は Symbol で書かなければなりません：テキストのキー `"method"` を持つ `**hash` はエラーです。
 - **アセット。** `stylesheet_link_tag` の `:app` と `:all`、`integrity: true`、`preload_links_header: true`、`%d` を含む `host:` は例外になります：スタイルシートを 1 つずつ書き、ハッシュ値そのものと、1 つのホストを書いてください。`Link` ヘッダーは送られません。
+- **ないもの。** `json_escape`、`cdata_section`、`number_to_phone`、数値ヘルパーのオプション `significant:`、`locale:`、`negative_format:`、そしてテンプレートの中の `render` の `template:` と `variants:`。
 
 ### フォーム
 
@@ -374,7 +379,7 @@ CSRF トークンは、GET でない各フォームの hidden フィールドで
 - `form_for ..., remote: true` はトークンを残します。Rails は省きます。
 - フォームの中のボタンの `formaction:` は、Rails と同じく、フォームのトークンを取り除きません。そのアドレスを決してリクエストから取らないでください。
 
-例外になるもの（メッセージが書くべきものを示します）：`form_with` の `model: nil`、`builder:`、`action:`、`as:`、`remote:` と、`form_for` の `scope:`、`model:`、`local:`。
+例外になるもの（メッセージが書くべきものを示します）：`form_with` の `model: nil`、`builder:`、`action:`、`as:`、`remote:` と、`form_for` の `scope:`、`model:`、`local:`、それに `html:` に書くべき `class:` と `id:`。
 
 ### tag ビルダー
 
@@ -431,6 +436,7 @@ Rails と違う点：
 - フィールドの `object:`、`skip_default_ids:`、`allow_method_names_outside_object:` は例外になります。日付の select の `year_format:` などと、`search_field` の `autosave: true` も同じです。
 - `f.weekday_select` と `f.time_zone_select` はありません。
 - `f.select` のキーワードのうち、オプションでないものは属性になります。Rails は捨てます。
+- `form_with` や `form_for` の知らないオプションはフォームの属性になります。Rails は捨てます。`modle:` のようにオプションの名前とほとんど同じものは、`cybertrain check` が警告します。
 - `multiple:` の select の hidden の input は、エラーの `<div>` の外に置かれます。
 - 名前のないフォームの中の入れ子のビルダーは、フィールドを `tags[name]` と名付けます。Rails は `[tags][name]` と書きます。
 

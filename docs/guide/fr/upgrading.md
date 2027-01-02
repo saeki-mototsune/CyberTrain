@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 1526c2e07f58b03f22bbe00af9fe816606349422f4ca9d09b12a5457cb391e52
+source_sha256: bef999e849c6d5a78f7f854d2d13ed23d37019c74a5e5ab6b44407ed07881a0a
 ---
 # Mise à jour
 
@@ -868,10 +868,13 @@ Les helpers intégrés prennent les arguments de Rails 8.1 et écrivent son HTML
 
 | Dans un template | 0.6.1 | Maintenant, comme dans Rails |
 | --- | --- | --- |
-| une option inconnue de `link_to`, `button_to` ou `form_with` | omise | un attribut&nbsp;: retirez ce que le HTML ne doit pas contenir |
+| une option inconnue de `link_to`, `button_to` ou `form_with` | omise | un attribut&nbsp;: retirez ce que le HTML ne doit pas contenir. Rails ignore celle de `form_with` |
 | une option inconnue de `truncate`, `h` ou `strip_tags` | ignorée | une erreur qui la nomme&nbsp;: corrigez-la ou retirez-la |
 | `button_to "x", @post` | envoie POST | envoie PATCH pour un enregistrement sauvegardé&nbsp;: écrivez `method: :post` pour garder POST |
 | `link_to "x", @post, method: :delete` | une erreur | un lien GET avec `data-method="delete"`, qui demande du JavaScript&nbsp;: utilisez `button_to` |
+| `button_to "x", @post, data_confirm: "Sure?"` | omis | `data-confirm="Sure?"` sur le bouton |
+| `t("title", scope: "posts")` | remplissait `%{scope}` | le texte de `posts.title`&nbsp;: donnez un autre nom à la valeur |
+| `t("title") do ... end` | le bloc était omis | une erreur, contrairement à Rails&nbsp;: écrivez dans le template ce qui entoure le texte |
 | l’adresse d’un enregistrement non sauvegardé | `/posts/0` | `/posts` |
 | `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`, du JSON&nbsp;: lisez-le avec `JSON.parse`, ou écrivez `ids.join(" ")` |
 | `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
@@ -885,7 +888,7 @@ Les helpers intégrés prennent les arguments de Rails 8.1 et écrivent son HTML
 | `integrity: true` | `integrity="integrity"` | une erreur, contrairement à Rails&nbsp;: écrivez l’empreinte |
 
 <!-- list: points -->
-- gen refuse un helper à vous qui porte le nom d’un nouveau helper intégré&nbsp;; renommez-le. Les nouveaux noms sont `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, les balises de média (`video_tag`, `favicon_link_tag`), les `*_field_tag` et `path_to_*` / `url_to_*`. Il en va de même d’un nom qui finit par `__partials`.
+- gen refuse un helper à vous qui porte le nom d’un nouveau helper intégré&nbsp;; renommez-le. Les nouveaux noms sont `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, les balises de média (`video_tag`, `favicon_link_tag`), les `*_field_tag` et `path_to_*` / `url_to_*`.
 - `javascript_tag` entoure son texte de commentaires CDATA. Écrivez du JSON avec `tag.script raw(json), type: "application/json"`.
 - `safe_join` aplatit les listes dans la liste. `strip_links` échappe `&`, `<` et `>`. `mail_to` encode l’adresse en pourcentage. `excerpt` n’écrit pas de `separator:` à côté d’un côté vide. `distance_of_time_in_words` compte les jours bissextiles.
 - Un attribut donné comme texte HTML sûr garde ses entités, et `tag.path` se ferme lui-même&nbsp;: `<path d="M0 0" />`.

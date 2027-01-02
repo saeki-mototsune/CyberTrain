@@ -1,5 +1,5 @@
 ---
-source_sha256: 787efa3e997291c9b25002c8169b097ead2035461a14c90ec1d8b52f9dd31176
+source_sha256: c657848b97cce0ea88b626f2e5c3694a6ff9f7b7802ad09b34830ffffd3fca83
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -109,7 +109,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `job-constant-key` | 警告 | `limits_concurrency` 的 `key:` 以文本写出了 `perform` 某个参数的名字：它对每个作业都是同一个键 |
 | `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
 | `template-helper-for-ivar` | 警告 | 像 `notice` 这样读取内置辅助方法的名称，而该页面的每个动作都设置了 `@notice`，却没有模板读取它 |
-| `template-ignored-argument` | 警告 | 模板的辅助方法不接受的选项 |
+| `template-ignored-argument` | 警告 | 模板的辅助方法不接受的选项，或表单选项的笔误（`modle:`） |
 | `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |
 | `i18n-argument-mismatch` | 警告 | 各语言区域之间 `%{name}` 不同的文本 |
 | `unknown-rule` | 错误 | 停用注释写了不存在的规则 |

@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 1526c2e07f58b03f22bbe00af9fe816606349422f4ca9d09b12a5457cb391e52
+source_sha256: bef999e849c6d5a78f7f854d2d13ed23d37019c74a5e5ab6b44407ed07881a0a
 ---
 # Обновление
 
@@ -851,10 +851,13 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 
 | В шаблоне | 0.6.1 | Теперь, как в Rails |
 | --- | --- | --- |
-| неизвестный параметр `link_to`, `button_to` или `form_with` | пропускался | атрибут: уберите то, чего не должно быть в HTML |
+| неизвестный параметр `link_to`, `button_to` или `form_with` | пропускался | атрибут: уберите то, чего не должно быть в HTML. У `form_with` Rails его отбрасывает |
 | неизвестный параметр `truncate`, `h` или `strip_tags` | не учитывался | ошибка с его именем: исправьте или уберите |
 | `button_to "x", @post` | отправляет POST | для сохранённой записи отправляет PATCH: чтобы остался POST, напишите `method: :post` |
 | `link_to "x", @post, method: :delete` | ошибка | ссылка GET с `data-method="delete"`, которой нужен JavaScript: используйте `button_to` |
+| `button_to "x", @post, data_confirm: "Sure?"` | пропускался | `data-confirm="Sure?"` у кнопки |
+| `t("title", scope: "posts")` | заполнял `%{scope}` | текст по ключу `posts.title`: дайте значению другое имя |
+| `t("title") do ... end` | блок пропускался | ошибка, в отличие от Rails: напишите то, что вокруг текста, в шаблоне |
 | адрес несохранённой записи | `/posts/0` | `/posts` |
 | `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`, JSON: читайте через `JSON.parse` или пишите `ids.join(" ")` |
 | `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
@@ -868,7 +871,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 | `integrity: true` | `integrity="integrity"` | ошибка, в отличие от Rails: напишите сам хеш |
 
 <!-- list: points -->
-- gen не принимает ваш хелпер с именем нового встроенного; переименуйте его. Новые имена: `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, теги медиа (`video_tag`, `favicon_link_tag`), все `*_field_tag` и `path_to_*` / `url_to_*`. Не принимается и имя, которое кончается на `__partials`.
+- gen не принимает ваш хелпер с именем нового встроенного; переименуйте его. Новые имена: `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, теги медиа (`video_tag`, `favicon_link_tag`), все `*_field_tag` и `path_to_*` / `url_to_*`.
 - `javascript_tag` заключает текст в комментарии CDATA. JSON пишите через `tag.script raw(json), type: "application/json"`.
 - `safe_join` разворачивает вложенные списки. `strip_links` экранирует `&`, `<` и `>`. `mail_to` кодирует адрес процентами. `excerpt` не пишет `separator:` рядом с пустой стороной. `distance_of_time_in_words` учитывает високосные дни.
 - Атрибут, заданный HTML-безопасным текстом, сохраняет свои сущности, а `tag.path` закрывает себя сам: `<path d="M0 0" />`.

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 视图里可以写什么：Rails 的 ERB 标签和 Ruby 的语法，在运行时解释执行，以及模板可以调用的方法、辅助方法、组件和表单构建器。"
-source_sha256: 5258657405f6f9a491ada5f3bf8d416359621a6c6a30c287671e778d9210a688
+source_sha256: 8e8e96cdaa499d3fb2ae55a8f0562c2f4f9e48ab2e686ea9d22b9e1f7ba06b8d
 ---
 # Cybertrain 模板语言参考
 
@@ -273,9 +273,9 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 | `button_to` | `button_to(text, address, method:, params:, form:, form_class:, **attributes)`, `button_to(address, ...) do ... end` | `<form class="button_to">` 中的一个按钮；其他选项是按钮的属性（[链接与按钮](#links-and-buttons)） |
 | `form_with` | `form_with(model:, url:, scope:, method:, **options) do \|f\| ... end` | `model:` 为新记录 → 集合路由 + POST，已持久化 → 成员路由 + PATCH；嵌套路由用 `[parent, child]`，命名空间路由用 `[:admin, @article]`；`url:`/`method:` 会覆盖它们；`scope: :q` 把字段命名为 `q[term]`；其余见[表单](#forms) |
 | `select_tag` | `select_tag(name, option_tags = nil, include_blank:, prompt:, multiple:)` | `select_tag "order", options_for_select([["Newest", "new"], ["Oldest", "old"]], "old")` → `<select name="order" id="order">...</select>`；不是 `SafeString` 的 `option_tags` 会被转义；`multiple: true` 把名称变为 `order[]`；其他关键字作为属性 |
-| `options_for_select` | `options_for_select(choices, selected = nil)` | 由值或 `[text, value]` 对生成的 `<option>` 行；`selected` 是一个值或值的 Array，按 String 比较；分组用 `grouped_options_for_select` |
+| `options_for_select` | `options_for_select(choices, selected = nil)` | 由值、`[text, value]` 对或 Hash（`options_for_select("A" => 1)`）生成的 `<option>` 行；`selected` 是一个值或值的 Array，按 String 比较；分组用 `grouped_options_for_select` |
 | `options_from_collection_for_select` | `options_from_collection_for_select(records, :id, :name, selected = nil)` | 每条记录一个 `<option>`，其值和文本的读取方式与 `f.collection_select` 相同 |
-| `t`, `translate` | `t(key, default:, count:, locale:, name: value)` | 请求语言区域中 `key` 的文本，经过转义；`posts/index.html.erb` 中的 `t(".title")` 读取 `posts.index.title`，局部模板 `posts/_form.html.erb` 中读取 `posts.form.title`；以 `_html` 结尾的键输出其 HTML 并转义值（[国际化](i18n.md#looking-up-text)） |
+| `t`, `translate` | `t(key, scope:, default:, count:, locale:, name: value)` | 请求语言区域中 `key` 的文本，经过转义；`posts/index.html.erb` 中的 `t(".title")` 读取 `posts.index.title`，局部模板 `posts/_form.html.erb` 中读取 `posts.form.title`；以 `_html` 结尾的键输出其 HTML 并转义值（[国际化](i18n.md#looking-up-text)）。`scope: "posts"` 放在键的前面。`default:` 是文本、Symbol（另一个键）、复数形式的 Hash，或它们的列表。传入块会抛出异常 |
 | `l`, `localize` | `l(time_or_date, format: :short, locale:, zone:)` | 语言区域的 `time.formats` / `date.formats`，或使用语言区域星期名和月份名的 strftime 模式（[日期和时间](i18n.md#dates-and-times)） |
 | `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | 不带模型的表单标签：`label_tag(:term)` → `<label for="term">Term</label>`；`submit_tag` 的名称是 `commit`，并写出 `data-disable-with`（`data: { disable_with: false }` 省略它）；其他选项作为属性；其余标签列在[表单](#forms)中 |
 | `check_box_tag` | `check_box_tag(name, value = "1", checked = false)` | 没有模型也没有隐藏字段的复选框，不勾选时什么都不发送：`check_box_tag :remember_me` → `<input type="checkbox" name="remember_me" id="remember_me" value="1">`；其他关键字参数是属性 |
@@ -284,10 +284,10 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 | `raw` | `raw(text)` | 把文本包装为 `SafeString`（不转义输出） |
 | `pluralize` | `pluralize(count, singular, plural = nil, plural:, locale:)` | `pluralize(1, "comment")` → `"1 comment"`；`pluralize(2, "mouse")` → `"2 mice"`（Rails 默认的英语词形变化规则，经由 `Cybertrain::Inflector`，仅在英语页面中：其他语言区域中词保持不变；不支持应用自定义的词形变化）；显式给出的第三个参数总是优先 |
 | `truncate` | `truncate(text, length: 30, omission: "...", separator:, escape: true)` | `truncate("Hello world", length: 8)` → `"Hello..."`；按字符计数；返回的是转义后的 HTML（`escape: false` 则不转义）；文本被截断时，后面接上块的输出。按字节限制时，Ruby 代码有 `String#truncate_bytes(limit)`：最多 `limit` 字节，包括截断文本末尾的 "…"，绝不会切开一个字符（`omission: ""` 则没有标记） |
-| `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails 的允许列表（`b`、`i`、`a`、`p`、`ul`、`img` …以及 `href`、`src`、`class`、`title` …）：其他标签被去掉但保留文本，`script`、`style`、`iframe` 等连同内容一起去掉，注释也去掉；`href`/`src` 在解码字符引用后读取，只保留 `http`、`https`、`mailto`、`tel`、`ftp` 或相对 URL（`java&#x09;script:` 被去掉）；未闭合的标签会被闭合 |
+| `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails 的允许列表（`b`、`i`、`a`、`p`、`ul`、`img` …以及 `href`、`src`、`class`、`title` …）：其他标签被去掉但保留文本，`script`、`style`、`iframe` 等连同内容一起去掉，注释也去掉；`href`/`src` 在解码字符引用后读取，只保留 `http`、`https`、`mailto`、`tel`、`ftp` 或相对 URL（`java&#x09;script:` 被去掉）；未闭合的标签会被闭合；`attributes:` 中有 `style` 时，保留 Rails 保留的 CSS，去掉可以有两种读法的声明 |
 | `strip_tags`、`strip_links` | `strip_tags(html)`、`strip_links(html)` | 去掉所有标签后的文本（`script` 和 `form` 元素也去掉）；只去掉 `<a>` 标签的 HTML |
 | `simple_format` | `simple_format(text, attributes = {}, sanitize: true, wrapper_tag: "p")` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`，文本先经过清理（`sanitize: false` 按原样输出）；属性属于外层元素，两个选项写在它们后面：`simple_format(text, {}, wrapper_tag: "div")` |
-| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | 包裹标签之外的每个短语（忽略 ASCII 大小写）或 Regexp 匹配到的部分；文本会被清理 |
+| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | 包裹标签之外的每个短语（忽略 ASCII 大小写）或 Regexp 匹配到的部分；文本会被清理；与 Rails 不同，传入块会抛出异常 |
 | `excerpt` | `excerpt(text, phrase, radius: 100, omission: "...", separator: "")` | `excerpt("This is an example", "an", radius: 5)` → `"...s is an exam..."`；找不到短语时为 nil（不输出） |
 | `word_wrap` | `word_wrap(text, line_width: 80, break_sequence: "\n")` | 在能放下的最后一个空白处换行 |
 | `mail_to`, `phone_to`, `sms_to` | `mail_to(email, name = nil, subject:, cc:, bcc:, body:, reply_to:, **attributes)` | `<a href="mailto:me@x.test?subject=Hi%20there">...</a>` |
@@ -296,10 +296,10 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 | `form_for`, `form_tag`, `fields_for`, `fields` | `form_for(record, as:, url:, html: {}) do \|f\| ... end`, `form_tag(url, method:) do ... end`, `fields_for(:person, record) do \|f\| ... end` | Rails 中早于 `form_with` 的写法，以及在表单之外把字段命名为 `person[...]` 的构建器（[表单](#forms)） |
 | `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`； `-1000` → `"-1,000"`； `1234.5` → `"1,234.5"` |
 | `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`； `precision: 0` → `"111"` |
-| `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`； `units: { thousand: "K" }` 替换单位的名称（`unit`、`thousand` … `quadrillion`） |
-| `number_to_percentage` | `number_to_percentage(n, precision: 3)` | `100` → `"100.000%"` |
-| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`； `1999` 加 `minor_units: 2` → `"$19.99"`； 负数会在格式前写出 `-` |
-| `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (以 1024 为底)； `1` → `"1 Byte"` |
+| `number_to_human` | `number_to_human(n, precision: 3, units: {}, format:, delimiter:, separator:, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`； `units: { thousand: "K" }` 替换单位的名称（`unit`、`thousand` … `quadrillion`） |
+| `number_to_percentage` | `number_to_percentage(n, precision: 3, format: "%n%", delimiter: "", separator: ".")` | `100` → `"100.000%"` |
+| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", delimiter: ",", separator: ".", minor_units: 0)` | `1234.5` → `"$1,234.50"`； `1999` 加 `minor_units: 2` → `"$19.99"`； 负数会在格式前写出 `-` |
+| `number_to_human_size` | `number_to_human_size(n, precision: 3, delimiter:, separator:)` | `1234` → `"1.21 KB"` (以 1024 为底)； `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | Rails 风格的区间，不精确到秒：`"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`，取自语言区域的 `datetime.distance_in_words`（日语为 `"2分"`） |
 | `distance_of_time_in_words` | `distance_of_time_in_words(from, to = 0, include_seconds: false, scope:, locale:)` | 两个 Time、Date 或秒数之间的同样区间，顺序不限：相差两小时 → `"about 2 hours"` |
 | `content_for` / `content_for?` | `content_for(:key) do...end`、`content_for(:key, "text")`、`content_for?(:key)` | 参见[布局、`yield`、`content_for`、局部模板](#layouts-yield-content_for-partials) |
@@ -319,7 +319,7 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 | `params` | | 当前的 `Cybertrain::Params` |
 | `request_path` | | 当前路径，没有控制器时为 `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` 原样返回，`Model` → 成员路由，`[parent, child]` → 嵌套路由，`[:admin, record]` → 命名空间路由，`:articles` → 该名称的路由，`url_for(action: :index)` → 该动作（不写控制器时取请求的控制器）；`host:` 给出完整 URL；其他关键字按路径辅助方法的方式附加（`url_for("/x", format: :csv)` → `/x.csv`） |
-| `current_page?` | `current_page?(path)` | 这个 GET 或 HEAD 请求是否针对 `path`（不计末尾的斜杠；`path` 中有查询时，查询也必须一致）；记录或 Array 会经过 `url_for`；其他方法一律为 false；需要请求 |
+| `current_page?` | `current_page?(path, check_parameters: false, method:)` | 这个 GET 或 HEAD 请求是否针对 `path`（不计末尾的斜杠；`path` 中有查询时，查询也必须一致）；记录或 Array 会经过 `url_for`；其他方法一律为 false；需要请求；`method:` 询问其他方法（一个 Symbol 或列表），也可以用 `controller:` 和 `action:` 代替 `path` |
 | `paginate` | `paginate(page, path, param:)` | `page` 是一个 `Cybertrain::Page`（来自 `Relation#page`）；渲染 `<nav class="pager">`，其中有 “Newer”（`rel="prev"`）、`<span class="pager-current">Page N</span>` 和 “Older”（`rel="next"`），没有对应页面时省略相应链接。每个链接都是 `path` 加上当前请求的查询字符串，其中 `page` 被替换（第 1 页时去掉），并重新编码和进行 HTML 转义；带有自己 `?query` 的 `path` 则改用它自己的查询字符串。在模板中，`Page` 还响应 `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number`（`<% if @page.next? %>`）。对于 `Cybertrain::KeysetPage`（来自 `Relation#keyset_page`），在第一页以外渲染 “First”，在还有下一页时渲染 “Older”，用 `after` 代替 `page`；它响应 `per`、`next?`、`next_cursor` 和 `first?`。`param:`（String 或 Symbol）指定代替 `page` 或 `after` 的参数名，用于该名字已被占用或含有两个列表的页面（[分页](models.md#pagination)） |
 | `*_path` / `*_url` | 例如 `post_path(post)`, `posts_path(page: 2, format: :json)` | 由应用生成，通过 `Cybertrain::Views.url_resolver` 解析；关键字进入查询字符串，`format:` 添加扩展名，`anchor:` 添加片段（[重定向与查询字符串](requests.md#redirects-and-query-strings)） |
 | `tag` | `tag.div(content, attrs) do ... end` | tag 构建器：参见[tag 构建器](#the-tag-builder) |
@@ -327,6 +327,10 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 | `safe_join` | `safe_join(array, sep = "")` | 连接成 `SafeString`；每个元素（包括嵌套列表中的元素）和分隔符只要不是 `SafeString` 都会被转义：`safe_join([tag.b("a"), "<"], " ")` → `<b>a</b> &lt;` |
 | `class_names`, `token_list` | `class_names(*values)` | Rails 的 `class_names`/`token_list`：String 和 Symbol 中的单词、Array（包括嵌套的）中的单词，以及值为真的每个 Hash 键的单词，每个单词只出现一次；关键字参数相当于再多一个这样的 Hash：`class_names("btn", active: @on, big: false)` → `"btn active"` |
 | `dom_id` | `dom_id(record, prefix = "")`（前缀是位置参数，与 Rails 相同） | `"article_12"`，未保存的记录为 `"new_article"`，`dom_id(@article, "edit")` → `"edit_article_12"`（Ruby 中为 `Cybertrain::Html.dom_id`） |
+| `dom_class`, `dom_target` | `dom_class(record, prefix = nil)`, `dom_target(record, :comments)` | `"article"`，带前缀时为 `"edit_article"`；后者把 `dom_id` 和文本合成一个 id：`"article_12_comments"` |
+| `field_id`, `field_name` | `field_id(:post, :title, :hint, index:, namespace:)`, `field_name(:post, :tags, multiple: true, index:)` | 在表单之外得到表单字段的 `id` 和 `name`：`"post_title_hint"`、`"post[tags][]"` |
+| `to_sentence` | `to_sentence(list, words_connector:, two_words_connector:, last_word_connector:, locale:)` | 用语言区域的词连接成的 `"a, b, and c"`，每一项都会转义；`list.to_sentence` 以文本返回同样的内容 |
+| `escape_once` | `escape_once(text)` | 保留文本中已有实体的 `h`：`"1 < 2 &amp; 3"` → `1 &lt; 2 &amp; 3` |
 | `turbo_stream_from` | `turbo_stream_from(*stream, streams: [], ws: false, **attributes)` | 一个 `<turbo-stream-source>`，让页面订阅由各参数共同命名的流（String、Symbol 和记录：`turbo_stream_from @article, :comments` 就是 `"articles:12:comments"`）；`streams:` 改为接受一个流的列表；`ws: true` 给出 `ws://`/`wss://` URL，并且需要请求；其他选项是属性。参见[实时](realtime.md#turbo-streams) |
 | `signed_stream_name` | `signed_stream_name(*stream, streams: [])` | 只有签名令牌，供手写的 JavaScript 使用 |
 | `stream_source_path` | `stream_source_path(*stream, streams: [], mode: "json")` | 带令牌和 `mode=json`（或 `"raw"`）的流端点路径 |
@@ -351,6 +355,7 @@ Ruby 的全部运算符，优先级也与 Ruby 相同：算术运算和 `**`、`
 - **地址。** 未保存的记录指向它的集合（`/posts`），`nil` 指向页面自己的动作。
 - **请求能指定什么。** `method`、`remote`、`params`、`form` 和 `authenticity_token` 必须写成 Symbol：带文本键 `"method"` 的 `**hash` 是错误。
 - **资源。** `stylesheet_link_tag` 的 `:app` 和 `:all`、`integrity: true`、`preload_links_header: true` 以及含 `%d` 的 `host:` 都会抛出异常：请逐个写出样式表，写出哈希值本身，并只写一个主机。不会发送 `Link` 头。
+- **没有的。** `json_escape`、`cdata_section`、`number_to_phone`，数字辅助方法的选项 `significant:`、`locale:` 和 `negative_format:`，以及模板中带 `template:` 或 `variants:` 的 `render`。
 
 ### 表单
 
@@ -374,7 +379,7 @@ CSRF 令牌是每个非 GET 表单的隐藏字段：
 - `form_for ..., remote: true` 保留令牌，而 Rails 会省略它。
 - 表单内按钮上的 `formaction:` 不会去掉表单的令牌，与 Rails 相同。绝不要从请求中取得这个地址。
 
-会抛出异常的写法，消息会说明该写什么：`form_with` 中的 `model: nil`、`builder:`、`action:`、`as:` 和 `remote:`，以及 `form_for` 中的 `scope:`、`model:` 和 `local:`。
+会抛出异常的写法，消息会说明该写什么：`form_with` 中的 `model: nil`、`builder:`、`action:`、`as:` 和 `remote:`，以及 `form_for` 中的 `scope:`、`model:` 和 `local:`，还有应写在 `html:` 中的 `class:` 和 `id:`。
 
 ### tag 构建器
 
@@ -431,6 +436,7 @@ CSRF 令牌是每个非 GET 表单的隐藏字段：
 - 字段上的 `object:`、`skip_default_ids:` 和 `allow_method_names_outside_object:` 会抛出异常，日期选择上的 `year_format:` 之类以及 `search_field` 的 `autosave: true` 也一样。
 - 没有 `f.weekday_select` 和 `f.time_zone_select`。
 - `f.select` 的关键字中不是选项的会成为属性；Rails 会丢弃它。
+- `form_with` 或 `form_for` 不认识的选项会成为表单的属性；Rails 会丢弃它。名称与某个选项几乎相同时（如 `modle:`），`cybertrain check` 会发出警告。
 - `multiple:` 的 select 的隐藏输入框位于错误的 `<div>` 之外。
 - 在没有名称的表单中，嵌套构建器把字段命名为 `tags[name]`；Rails 写成 `[tags][name]`。
 

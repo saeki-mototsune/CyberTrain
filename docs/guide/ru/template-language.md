@@ -1,6 +1,6 @@
 ---
 description: "Что можно писать в представлении CyberTrain: теги ERB из Rails и грамматика Ruby, интерпретируемые во время работы, и что шаблон может вызывать."
-source_sha256: 5258657405f6f9a491ada5f3bf8d416359621a6c6a30c287671e778d9210a688
+source_sha256: 8e8e96cdaa499d3fb2ae55a8f0562c2f4f9e48ab2e686ea9d22b9e1f7ba06b8d
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -273,9 +273,9 @@ Hash с текстовыми ключами, например присланны
 | `button_to` | `button_to(text, address, method:, params:, form:, form_class:, **attributes)`, `button_to(address, ...) do ... end` | одна кнопка в `<form class="button_to">`; остальные параметры — атрибуты кнопки ([Ссылки и кнопки](#links-and-buttons)) |
 | `form_with` | `form_with(model:, url:, scope:, method:, **options) do \|f\| ... end` | новая `model:` → маршрут коллекции + POST, сохранённая → маршрут элемента + PATCH; `[parent, child]` для вложенного маршрута, `[:admin, @article]` для маршрута в пространстве имён; `url:`/`method:` их переопределяют; `scope: :q` называет поля `q[term]`; остальное — в разделе [Формы](#forms) |
 | `select_tag` | `select_tag(name, option_tags = nil, include_blank:, prompt:, multiple:)` | `select_tag "order", options_for_select([["Newest", "new"], ["Oldest", "old"]], "old")` → `<select name="order" id="order">...</select>`; `option_tags`, не являющийся `SafeString`, экранируется; `multiple: true` называет его `order[]`; остальные именованные аргументы — атрибуты |
-| `options_for_select` | `options_for_select(choices, selected = nil)` | строки `<option>` для значений или пар `[text, value]`; `selected` — значение или их Array, сравниваются как String; для групп есть `grouped_options_for_select` |
+| `options_for_select` | `options_for_select(choices, selected = nil)` | строки `<option>` для значений, пар `[text, value]` или Hash (`options_for_select("A" => 1)`); `selected` — значение или их Array, сравниваются как String; для групп есть `grouped_options_for_select` |
 | `options_from_collection_for_select` | `options_from_collection_for_select(records, :id, :name, selected = nil)` | по `<option>` на запись, значение и текст читаются так же, как в `f.collection_select` |
-| `t`, `translate` | `t(key, default:, count:, locale:, name: value)` | текст по `key` в локали запроса, экранированный; `t(".title")` в `posts/index.html.erb` читает `posts.index.title`, в partial `posts/_form.html.erb` — `posts.form.title`; ключ на `_html` выводит свой HTML и экранирует значения ([Интернационализация](i18n.md#looking-up-text)) |
+| `t`, `translate` | `t(key, scope:, default:, count:, locale:, name: value)` | текст по `key` в локали запроса, экранированный; `t(".title")` в `posts/index.html.erb` читает `posts.index.title`, в partial `posts/_form.html.erb` — `posts.form.title`; ключ на `_html` выводит свой HTML и экранирует значения ([Интернационализация](i18n.md#looking-up-text)). `scope: "posts"` ставится перед ключом. `default:` — текст, Symbol (другой ключ), Hash с формами числа или список из них. Блок вызывает ошибку |
 | `l`, `localize` | `l(time_or_date, format: :short, locale:, zone:)` | `time.formats` / `date.formats` локали или шаблон strftime с названиями дней и месяцев локали ([Даты и время](i18n.md#dates-and-times)) |
 | `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | теги форм без модели: `label_tag(:term)` → `<label for="term">Term</label>`; `submit_tag` называется `commit` и пишет `data-disable-with` (`data: { disable_with: false }` его убирает); остальные параметры — атрибуты; другие теги перечислены в разделе [Формы](#forms) |
 | `check_box_tag` | `check_box_tag(name, value = "1", checked = false)` | флажок без модели и без скрытого поля, так что неотмеченный ничего не отправляет: `check_box_tag :remember_me` → `<input type="checkbox" name="remember_me" id="remember_me" value="1">`; остальные ключевые аргументы — атрибуты |
@@ -284,10 +284,10 @@ Hash с текстовыми ключами, например присланны
 | `raw` | `raw(text)` | оборачивает текст в `SafeString` (выводится без экранирования) |
 | `pluralize` | `pluralize(count, singular, plural = nil, plural:, locale:)` | `pluralize(1, "comment")` → `"1 comment"`; `pluralize(2, "mouse")` → `"2 mice"` (английские правила словоизменения Rails по умолчанию, через `Cybertrain::Inflector`, только на английской странице: в другой локали слово остаётся как есть; правила, определённые приложением, не поддерживаются); явный третий аргумент всегда побеждает |
 | `truncate` | `truncate(text, length: 30, omission: "...", separator:, escape: true)` | `truncate("Hello world", length: 8)` → `"Hello..."`; считает символы; ответ — экранированный HTML (`escape: false` — без экранирования); вывод блока следует за обрезанным текстом. Для предела в байтах в коде Ruby есть `String#truncate_bytes(limit)`: не больше `limit` байт вместе с "…" в конце обрезанного текста, символ никогда не разрезается (`omission: ""` — без знака) |
-| `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | список разрешённого Rails (`b`, `i`, `a`, `p`, `ul`, `img` ... с `href`, `src`, `class`, `title` ...): прочие теги убираются с сохранением текста, `script`, `style`, `iframe` и подобные — вместе с содержимым, комментарии тоже; `href`/`src` остаются только для `http`, `https`, `mailto`, `tel`, `ftp` или относительного URL, прочитанного после раскодирования ссылок на символы (`java&#x09;script:` убирается); незакрытые теги закрываются |
+| `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | список разрешённого Rails (`b`, `i`, `a`, `p`, `ul`, `img` ... с `href`, `src`, `class`, `title` ...): прочие теги убираются с сохранением текста, `script`, `style`, `iframe` и подобные — вместе с содержимым, комментарии тоже; `href`/`src` остаются только для `http`, `https`, `mailto`, `tel`, `ftp` или относительного URL, прочитанного после раскодирования ссылок на символы (`java&#x09;script:` убирается); незакрытые теги закрываются; `style` среди `attributes:` оставляет тот CSS, что оставляет Rails, и убирает объявление, которое можно прочитать двояко |
 | `strip_tags`, `strip_links` | `strip_tags(html)`, `strip_links(html)` | текст без тегов (и без элементов `script` и `form`); HTML без тегов `<a>` |
 | `simple_format` | `simple_format(text, attributes = {}, sanitize: true, wrapper_tag: "p")` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`, текст сначала очищается (`sanitize: false` выводит его как есть); атрибуты относятся к обёртке, а два параметра стоят за ними: `simple_format(text, {}, wrapper_tag: "div")` |
-| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | каждая фраза (регистр ASCII не учитывается) или совпадение с Regexp вне тега оборачивается; текст очищается |
+| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | каждая фраза (регистр ASCII не учитывается) или совпадение с Regexp вне тега оборачивается; текст очищается; блок вызывает ошибку, в отличие от Rails |
 | `excerpt` | `excerpt(text, phrase, radius: 100, omission: "...", separator: "")` | `excerpt("This is an example", "an", radius: 5)` → `"...s is an exam..."`; nil (ничего не выводит), если фразы нет |
 | `word_wrap` | `word_wrap(text, line_width: 80, break_sequence: "\n")` | строки переносятся по последнему помещающемуся пробелу |
 | `mail_to`, `phone_to`, `sms_to` | `mail_to(email, name = nil, subject:, cc:, bcc:, body:, reply_to:, **attributes)` | `<a href="mailto:me@x.test?subject=Hi%20there">...</a>` |
@@ -296,10 +296,10 @@ Hash с текстовыми ключами, например присланны
 | `form_for`, `form_tag`, `fields_for`, `fields` | `form_for(record, as:, url:, html: {}) do \|f\| ... end`, `form_tag(url, method:) do ... end`, `fields_for(:person, record) do \|f\| ... end` | более старые формы `form_with` из Rails и построитель, поля которого называются `person[...]` вне формы ([Формы](#forms)) |
 | `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`; `-1000` → `"-1,000"`; `1234.5` → `"1,234.5"` |
 | `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`; `precision: 0` → `"111"` |
-| `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`; `units: { thousand: "K" }` заменяет название единицы (`unit`, `thousand` … `quadrillion`) |
-| `number_to_percentage` | `number_to_percentage(n, precision: 3)` | `100` → `"100.000%"` |
-| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`; `1999` с `minor_units: 2` → `"$19.99"`; отрицательное число пишет `-` перед форматом |
-| `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (основание 1024); `1` → `"1 Byte"` |
+| `number_to_human` | `number_to_human(n, precision: 3, units: {}, format:, delimiter:, separator:, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`; `units: { thousand: "K" }` заменяет название единицы (`unit`, `thousand` … `quadrillion`) |
+| `number_to_percentage` | `number_to_percentage(n, precision: 3, format: "%n%", delimiter: "", separator: ".")` | `100` → `"100.000%"` |
+| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", delimiter: ",", separator: ".", minor_units: 0)` | `1234.5` → `"$1,234.50"`; `1999` с `minor_units: 2` → `"$19.99"`; отрицательное число пишет `-` перед форматом |
+| `number_to_human_size` | `number_to_human_size(n, precision: 3, delimiter:, separator:)` | `1234` → `"1.21 KB"` (основание 1024); `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | интервалы в стиле Rails, без точности до секунд: `"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`, из `datetime.distance_in_words` локали (по-японски `"2分"`) |
 | `distance_of_time_in_words` | `distance_of_time_in_words(from, to = 0, include_seconds: false, scope:, locale:)` | те же интервалы между двумя Time, Date или числами секунд, в любом порядке: разница в два часа → `"about 2 hours"` |
 | `content_for` / `content_for?` | `content_for(:key) do...end`, `content_for(:key, "text")`, `content_for?(:key)` | см. [Макеты, `yield`, `content_for`, партиалы](#layouts-yield-content_for-partials) |
@@ -319,7 +319,7 @@ Hash с текстовыми ключами, например присланны
 | `params` | | текущие `Cybertrain::Params` |
 | `request_path` | | текущий путь, `""` без контроллера |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` как есть, `Model` → маршрут элемента, `[parent, child]` → вложенный маршрут, `[:admin, record]` → маршрут в пространстве имён, `:articles` → маршрут с этим именем, `url_for(action: :index)` → это действие, контроллер — из запроса, если не указан; `host:` даёт полный URL; остальные именованные аргументы добавляются так же, как их добавляет хелпер пути (`url_for("/x", format: :csv)` → `/x.csv`) |
-| `current_page?` | `current_page?(path)` | относится ли этот GET- или HEAD-запрос к `path` (без учёта завершающего слеша; если в `path` есть query, она тоже должна совпасть); запись или массив проходит через `url_for`; false для любого другого метода; нужен запрос |
+| `current_page?` | `current_page?(path, check_parameters: false, method:)` | относится ли этот GET- или HEAD-запрос к `path` (без учёта завершающего слеша; если в `path` есть query, она тоже должна совпасть); запись или массив проходит через `url_for`; false для любого другого метода; нужен запрос; `method:` спрашивает о других методах (Symbol или список), а вместо `path` можно дать `controller:` и `action:` |
 | `paginate` | `paginate(page, path, param:)` | `page` — это `Cybertrain::Page` (из `Relation#page`); выводит `<nav class="pager">` с «Newer» (`rel="prev"`), `<span class="pager-current">Page N</span>` и «Older» (`rel="next"`); ссылка опускается, если такой страницы нет. Каждая ссылка — это `path` плюс строка запроса текущего запроса с заменённым `page` (для страницы 1 он убирается), заново закодированная и HTML-экранированная; `path` с собственным `?query` использует вместо этого его. `Page` в шаблоне также отвечает на `number`, `per`, `row_offset`, `next?`, `prev?`, `next_number`, `prev_number` (`<% if @page.next? %>`). Для `Cybertrain::KeysetPage` (из `Relation#keyset_page`) выводятся «First», кроме первой страницы, и «Older» с `after` вместо `page`; он отвечает на `per`, `next?`, `next_cursor` и `first?`. `param:` (String или Symbol) задаёт имя параметра вместо `page` или `after` — для страницы, где это имя занято или где два списка ([Постраничный вывод](models.md#pagination)) |
 | `*_path` / `*_url` | например, `post_path(post)`, `posts_path(page: 2, format: :json)` | генерируются приложением, разрешаются через `Cybertrain::Views.url_resolver`; именованные аргументы уходят в строку запроса, `format:` добавляет расширение, а `anchor:` — фрагмент ([Редиректы и строки запроса](requests.md#redirects-and-query-strings)) |
 | `tag` | `tag.div(content, attrs) do ... end` | построитель tag: см. [Построитель tag](#the-tag-builder) |
@@ -327,6 +327,10 @@ Hash с текстовыми ключами, например присланны
 | `safe_join` | `safe_join(array, sep = "")` | соединяет в `SafeString`; каждый элемент, в том числе во вложенных списках, и разделитель экранируются, если они не `SafeString`: `safe_join([tag.b("a"), "<"], " ")` → `<b>a</b> &lt;` |
 | `class_names`, `token_list` | `class_names(*values)` | `class_names`/`token_list` из Rails: слова из String и Symbol, из Array (в том числе вложенных) и из каждого ключа Hash с истинным значением, каждое слово один раз; именованные аргументы — ещё один такой Hash: `class_names("btn", active: @on, big: false)` → `"btn active"` |
 | `dom_id` | `dom_id(record, prefix = "")` (префикс позиционный, как в Rails) | `"article_12"`, `"new_article"` для несохранённой записи, `dom_id(@article, "edit")` → `"edit_article_12"` (`Cybertrain::Html.dom_id` в Ruby) |
+| `dom_class`, `dom_target` | `dom_class(record, prefix = nil)`, `dom_target(record, :comments)` | `"article"`, с префиксом `"edit_article"`; несколько `dom_id` и текстов как один id, `"article_12_comments"` |
+| `field_id`, `field_name` | `field_id(:post, :title, :hint, index:, namespace:)`, `field_name(:post, :tags, multiple: true, index:)` | `id` и `name` поля формы вне самой формы: `"post_title_hint"`, `"post[tags][]"` |
+| `to_sentence` | `to_sentence(list, words_connector:, two_words_connector:, last_word_connector:, locale:)` | `"a, b, and c"` словами локали, каждый элемент экранирован; `list.to_sentence` даёт то же самое как текст |
+| `escape_once` | `escape_once(text)` | `h`, который не трогает сущности в тексте: `"1 < 2 &amp; 3"` → `1 &lt; 2 &amp; 3` |
 | `turbo_stream_from` | `turbo_stream_from(*stream, streams: [], ws: false, **attributes)` | один `<turbo-stream-source>`, подписывающий страницу на поток, имя которого составляют все аргументы вместе (String, Symbol и записи: `turbo_stream_from @article, :comments` — это `"articles:12:comments"`); `streams:` принимает вместо этого список потоков; `ws: true` даёт URL `ws://`/`wss://` и требует запроса; остальные опции — атрибуты. См. [Реальное время](realtime.md#turbo-streams) |
 | `signed_stream_name` | `signed_stream_name(*stream, streams: [])` | только подписанный токен, для написанного вручную JavaScript |
 | `stream_source_path` | `stream_source_path(*stream, streams: [], mode: "json")` | путь точки входа потоков с токеном и `mode=json` (или `"raw"`) |
@@ -351,6 +355,7 @@ Hash с текстовыми ключами, например присланны
 - **Адреса.** Несохранённая запись ведёт к своей коллекции (`/posts`), а `nil` — к действию самой страницы.
 - **Что может назвать запрос.** `method`, `remote`, `params`, `form` и `authenticity_token` нужно писать как Symbol: `**hash` с текстовым ключом `"method"` — ошибка.
 - **Ассеты.** `stylesheet_link_tag` с `:app` и `:all`, `integrity: true`, `preload_links_header: true` и `host:` с `%d` вызывают ошибку: назовите каждую таблицу стилей, напишите сам хеш и один хост. Заголовок `Link` не отправляется.
+- **Чего нет.** `json_escape`, `cdata_section`, `number_to_phone`, параметров `significant:`, `locale:` и `negative_format:` у числовых хелперов и `render` с `template:` или `variants:` в шаблоне.
 
 ### Формы
 
@@ -374,7 +379,7 @@ Hash с текстовыми ключами, например присланны
 - `form_for ..., remote: true` сохраняет токен, который Rails опускает.
 - `formaction:` у кнопки внутри формы не убирает токен формы, как и в Rails. Никогда не берите этот адрес из запроса.
 
-Что вызывает ошибку, с сообщением о том, что написать: `model: nil`, `builder:`, `action:`, `as:` и `remote:` в `form_with`, а также `scope:`, `model:` и `local:` в `form_for`.
+Что вызывает ошибку, с сообщением о том, что написать: `model: nil`, `builder:`, `action:`, `as:` и `remote:` в `form_with`, а также `scope:`, `model:` и `local:` в `form_for` и его `class:` и `id:`, место которых в `html:`.
 
 ### Построитель tag
 
@@ -431,6 +436,7 @@ Hash с текстовыми ключами, например присланны
 - `object:`, `skip_default_ids:` и `allow_method_names_outside_object:` у поля вызывают ошибку, как и `year_format:` и подобные у выбора даты и `autosave: true` у `search_field`.
 - `f.weekday_select` и `f.time_zone_select` нет.
 - Именованный аргумент `f.select`, который не является параметром, становится атрибутом; Rails его отбрасывает.
+- Параметр, которого `form_with` или `form_for` не знает, становится атрибутом формы; Rails его отбрасывает. Если имя почти совпадает с именем параметра, как `modle:`, `cybertrain check` предупреждает.
 - Скрытое поле у select с `multiple:` стоит вне `<div>` ошибки.
 - Вложенный построитель в форме без имени называет поля `tags[name]`; Rails пишет `[tags][name]`.
 

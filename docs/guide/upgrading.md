@@ -1529,10 +1529,13 @@ The built-in helpers take Rails 8.1's arguments and write its HTML ([Links and b
 
 | In a template | 0.6.1 | Now, as in Rails |
 | --- | --- | --- |
-| an unknown option of `link_to`, `button_to` or `form_with` | left out | an attribute: take out what you do not want in the HTML |
+| an unknown option of `link_to`, `button_to` or `form_with` | left out | an attribute: take out what you do not want in the HTML. Rails drops that of `form_with` |
 | an unknown option of `truncate`, `h` or `strip_tags` | left out | an error that names it: correct or remove it |
 | `button_to "x", @post` | sends POST | sends PATCH for a saved record: write `method: :post` to keep POST |
 | `link_to "x", @post, method: :delete` | an error | a GET link with `data-method="delete"`, which needs JavaScript: use `button_to` |
+| `button_to "x", @post, data_confirm: "Sure?"` | left out | `data-confirm="Sure?"` on the button |
+| `t("title", scope: "posts")` | filled `%{scope}` | the text at `posts.title`: give the value another name |
+| `t("title") do ... end` | the block was left out | an error, unlike Rails: write what goes around the text in the template |
 | the address of an unsaved record | `/posts/0` | `/posts` |
 | `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`, JSON: read it with `JSON.parse`, or write `ids.join(" ")` |
 | `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
@@ -1546,7 +1549,7 @@ The built-in helpers take Rails 8.1's arguments and write its HTML ([Links and b
 | `integrity: true` | `integrity="integrity"` | an error, unlike Rails: write the hash |
 
 <!-- list: points -->
-- gen refuses a helper of yours with the name of a new built-in one; rename it. The new names are `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, the media tags (`video_tag`, `favicon_link_tag`), the `*_field_tag`s and `path_to_*` / `url_to_*`. A name that ends in `__partials` is refused too.
+- gen refuses a helper of yours with the name of a new built-in one; rename it. The new names are `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, the media tags (`video_tag`, `favicon_link_tag`), the `*_field_tag`s and `path_to_*` / `url_to_*`.
 - `javascript_tag` wraps its text in CDATA comments. Write JSON with `tag.script raw(json), type: "application/json"`.
 - `safe_join` flattens lists in the list. `strip_links` escapes `&`, `<` and `>`. `mail_to` percent-encodes the address. `excerpt` writes no `separator:` beside an empty side. `distance_of_time_in_words` counts leap days.
 - An attribute given as HTML-safe text keeps its entities, and `tag.path` closes itself: `<path d="M0 0" />`.

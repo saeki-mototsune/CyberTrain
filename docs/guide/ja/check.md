@@ -1,5 +1,5 @@
 ---
-source_sha256: 787efa3e997291c9b25002c8169b097ead2035461a14c90ec1d8b52f9dd31176
+source_sha256: c657848b97cce0ea88b626f2e5c3694a6ff9f7b7802ad09b34830ffffd3fca83
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -109,7 +109,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `job-constant-key` | 警告 | `perform` の引数の名前をテキストで書いた、`limits_concurrency` の `key:`。すべてのジョブで同じキーになる |
 | `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
 | `template-helper-for-ivar` | 警告 | 組み込みヘルパーを読む `notice` のような名前。ページのどのアクションも `@notice` を設定し、それを読むテンプレートがない場合 |
-| `template-ignored-argument` | 警告 | テンプレートのヘルパーが受け取らないオプション |
+| `template-ignored-argument` | 警告 | テンプレートのヘルパーが受け取らないオプション、またはフォームのオプションの書き間違い（`modle:`） |
 | `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |
 | `i18n-argument-mismatch` | 警告 | ロケールの間で `%{name}` の異なる文言 |
 | `unknown-rule` | エラー | 存在しない規則を指す無効化コメント |

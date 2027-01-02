@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 1526c2e07f58b03f22bbe00af9fe816606349422f4ca9d09b12a5457cb391e52
+source_sha256: bef999e849c6d5a78f7f854d2d13ed23d37019c74a5e5ab6b44407ed07881a0a
 ---
 # 升级
 
@@ -695,10 +695,13 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 
 | 模板中 | 0.6.1 | 现在（与 Rails 相同） |
 | --- | --- | --- |
-| `link_to`、`button_to`、`form_with` 的未知选项 | 被忽略 | 成为属性：请去掉 HTML 中不需要的 |
+| `link_to`、`button_to`、`form_with` 的未知选项 | 被忽略 | 成为属性：请去掉 HTML 中不需要的。`form_with` 的未知选项在 Rails 中会被丢弃 |
 | `truncate`、`h`、`strip_tags` 的未知选项 | 被忽略 | 指出该选项的错误：请改正或删除 |
 | `button_to "x", @post` | 发送 POST | 对已保存的记录发送 PATCH：要保留 POST，请写 `method: :post` |
 | `link_to "x", @post, method: :delete` | 错误 | 带 `data-method="delete"` 的 GET 链接，需要 JavaScript：请使用 `button_to` |
+| `button_to "x", @post, data_confirm: "Sure?"` | 被忽略 | 按钮上的 `data-confirm="Sure?"` |
+| `t("title", scope: "posts")` | 填入 `%{scope}` | `posts.title` 的文本：请给该值换一个名称 |
+| `t("title") do ... end` | 块被忽略 | 错误，与 Rails 不同：请在模板中写出文本周围的内容 |
 | 未保存记录的地址 | `/posts/0` | `/posts` |
 | `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`，即 JSON：用 `JSON.parse` 读取，或写 `ids.join(" ")` |
 | `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
@@ -712,7 +715,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 | `integrity: true` | `integrity="integrity"` | 错误，与 Rails 不同：请写出哈希值 |
 
 <!-- list: points -->
-- 你自己的辅助方法若与新的内置方法同名，gen 会拒绝；请改名。新的名称有 `j`、`u`、`html_escape`、`url_encode`、`escape_javascript`、`capture`、`concat`、`provide`、`token_list`、`phone_to`、`sms_to`、`button_tag`、`form_for`、`form_tag`、`csrf_meta_tag`、`distance_of_time_in_words_to_now`、媒体标签（`video_tag`、`favicon_link_tag`）、各个 `*_field_tag` 以及 `path_to_*` / `url_to_*`。以 `__partials` 结尾的名称也会被拒绝。
+- 你自己的辅助方法若与新的内置方法同名，gen 会拒绝；请改名。新的名称有 `j`、`u`、`html_escape`、`url_encode`、`escape_javascript`、`capture`、`concat`、`provide`、`token_list`、`phone_to`、`sms_to`、`button_tag`、`form_for`、`form_tag`、`csrf_meta_tag`、`distance_of_time_in_words_to_now`、媒体标签（`video_tag`、`favicon_link_tag`）、各个 `*_field_tag` 以及 `path_to_*` / `url_to_*`。
 - `javascript_tag` 用 CDATA 注释包住其文本。JSON 请用 `tag.script raw(json), type: "application/json"` 来写。
 - `safe_join` 会展开列表中的列表。`strip_links` 会转义 `&`、`<` 和 `>`。`mail_to` 对地址做百分号编码。`excerpt` 不再在空的一侧写 `separator:`。`distance_of_time_in_words` 会计算闰日。
 - 以 HTML 安全文本给出的属性保留其实体，`tag.path` 会自行闭合：`<path d="M0 0" />`。

@@ -108,7 +108,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `job-constant-key` | warning | a `key:` of `limits_concurrency` that is the name of an argument of `perform` as a text: it is the same key for every job |
 | `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
 | `template-helper-for-ivar` | warning | a name such as `notice` that reads a built-in helper, on a page whose every action sets `@notice`, which no template reads |
-| `template-ignored-argument` | warning | an option that a template's helper does not take |
+| `template-ignored-argument` | warning | an option that a template's helper does not take, or a slip in one of a form's (`modle:`) |
 | `i18n-locale-gap` | warning | a text that some of the available locales do not have |
 | `i18n-argument-mismatch` | warning | a text whose `%{name}` differ between the locales |
 | `unknown-rule` | error | a disable comment names a rule that does not exist |
