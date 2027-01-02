@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: c0a7f708936217a904cef2faed67c69d6b8fcd68ff5f00fea40d81f8815af7d2
+source_sha256: dcbe26e4ef681e8bcb7ff37acea522ba0ce5bd12a5cfbe968c207268bec5281e
 ---
 # Переход с Rails
 
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - `symbolize_keys!`, `stringify_keys!` и их deep-вариантов нет: скомпилированный хеш сохраняет класс своих ключей. Пишите `options = options.symbolize_keys`.
 - У Time и Date: `to_fs(:short)` и другие имена форматов; время записи, хранимое в UTC, пишется в `Time.zone`, а `:db` — в UTC. Приложение добавляет формат так: `Time::DATE_FORMATS[:clock] = "%H:%M"`; лямбда не принимается.
 - У Time и Date: `past?`, `all_day`, `next_week` и подобные, а также `1.month`, `1.year` и `Time.zone.now` ([Время и часовой пояс](models.md#times-and-the-time-zone)).
+- `delegate`, `class_attribute`, `mattr_accessor` и `cattr_accessor` остаются как есть в классах и concern в `app/`. gen записывает их методы в копию файла, `gen/lifted/`, поэтому имена должны стоять в самой строке или в константе того же файла; строку, которую gen не может прочитать, он называет. Делегированный метод, вызванный у nil, вызывает `Cybertrain::DelegationError`, если в строке нет `allow_nil: true`.
+- Файл из `app/`, который `gen/app.rb` не загружает, например из `app/services`, берётся из копии, когда его подключает файл из `app/`. Из `config/` или `lib/` подключайте копию: `require_relative "../gen/lifted/services/importer"`.
+- В `lib/`, а также вместо `delegate_missing_to` и `thread_mattr_accessor` напишите методы: `def name = user.name`.
 - `with_indifferent_access`, `extract_options!` и остальных нет. Строки, которые их вызывают, перечисляет `cybertrain port --report`.
 
 ## Перенос кода
