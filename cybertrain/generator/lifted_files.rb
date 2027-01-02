@@ -4,6 +4,7 @@ require "cybertrain/generator/class_macros"
 require "cybertrain/generator/concern_methods"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/job_lift"
+require "cybertrain/generator/mailer_lift"
 require "cybertrain/generator/model_bases"
 
 module Cybertrain
@@ -46,9 +47,9 @@ module Cybertrain
       # "app/controllers/x.rb" => "gen/lifted/controllers/x.rb".
       def self.path_of(path) = "#{DIR}/#{path.delete_prefix("app/")}"
 
-      # The controllers and models as the scans read them, the jobs, then the other
-      # files under root's app/ that hold a macro of ClassMacros or load a
-      # file by require_relative. `concerns`: the concerns, whose copies are
+      # The controllers and models as the scans read them, the jobs, the mailers, then the
+      # other files under root's app/ that hold a macro of ClassMacros or load
+      # a file by require_relative. `concerns`: the concerns, whose copies are
       # ConcernsEmitter's.
       def self.sources(root, controllers, models, concerns)
         out = Array.new(0) { LiftedSource.new("", "", false) }
@@ -75,6 +76,7 @@ module Cybertrain
           out << source_of(path, text, m.lift.lift_changed? || text != m.lift.lift_text)
         end
         add_jobs(out, "#{root}/app/jobs")
+        add_mailers(out, "#{root}/app/mailers")
         read = concern_paths(concerns)
         out.each { |s| read << s.source_path }
         SourceText.ruby_files("#{root}/app").each do |file|
@@ -97,6 +99,18 @@ module Cybertrain
           text = JobLift.loaded(file, source)
           path = ControllerScan.app_path(file)
           ClassMacros.refuse_attributes(path, text) if JobLift.concern?(file)
+          sources << source_of(path, text, text != source)
+        end
+        nil
+      end
+
+      # Adds the files of app/mailers as MailerLift leaves them.
+      def self.add_mailers(sources, dir)
+        SourceText.ruby_files(dir).each do |file|
+          source = SourceText.ruby_text(file)
+          text = MailerLift.loaded(file, source)
+          path = ControllerScan.app_path(file)
+          ClassMacros.refuse_attributes(path, text) if MailerLift.concern?(file)
           sources << source_of(path, text, text != source)
         end
         nil

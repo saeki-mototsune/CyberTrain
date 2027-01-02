@@ -14,31 +14,31 @@ class MessageWebhooksTest < ActiveSupport::TestCase
   test "a mention of a bot in the room queues its webhook" do
     message = Message.create(room_id: rooms(:general).id, user_id: users(:one).id, body: "@deploy bot status?")
     message.deliver_webhooks
-    assert_enqueued_with "BotWebhookJob", [bot, message]
+    assert_enqueued_with(job: BotWebhookJob, args: [bot, message])
   end
 
   test "a message without a mention, or a mention outside the room, queues nothing" do
     Message.create(room_id: rooms(:general).id, user_id: users(:one).id, body: "status?").deliver_webhooks
     Message.create(room_id: rooms(:secret).id, user_id: users(:one).id, body: "@Deploy Bot status?").deliver_webhooks
-    assert_no_enqueued_jobs "BotWebhookJob"
+    assert_no_enqueued_jobs only: BotWebhookJob
   end
 
   test "a bot's own message is not sent back to it" do
     Message.create(room_id: rooms(:general).id, user_id: bot.id, body: "@Deploy Bot hi me").deliver_webhooks
-    assert_no_enqueued_jobs "BotWebhookJob"
+    assert_no_enqueued_jobs only: BotWebhookJob
   end
 
   test "a bot without a webhook is sent nothing" do
     Webhook.where(user_id: bot.id).delete_all
     Message.create(room_id: rooms(:general).id, user_id: users(:one).id, body: "@Deploy Bot status?").deliver_webhooks
-    assert_no_enqueued_jobs "BotWebhookJob"
+    assert_no_enqueued_jobs only: BotWebhookJob
   end
 
   test "every message in a direct room with the bot goes to it" do
     room = Room.direct_between([users(:one), bot])
     message = Message.create(room_id: room.id, user_id: users(:one).id, body: "deploy please")
     message.deliver_webhooks
-    assert_enqueued_with "BotWebhookJob", [bot, message]
+    assert_enqueued_with(job: BotWebhookJob, args: [bot, message])
   end
 
   test "a new bot joins the open rooms, so it can be mentioned there" do

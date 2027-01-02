@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает под CRuby или скомпилированными; задачи, логи, CI."
-source_sha256: bb8e890e82adb38e477c316227dd39dcc99f83a6ff044daee12cd09f11a99517
+source_sha256: 13c36a07616bc4d890aa65dad26d370f0fc51585310128be0dea4484933306ab
 ---
 # Тестирование приложения
 
@@ -178,9 +178,9 @@ ran under CRuby, not compiled: before you call this done, run `cybertrain test -
 
 | Строка в `bin/<app>.rb` | Тестовые помощники |
 | --- | --- |
-| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
-| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
-| `cybertrain/mailer/later` | помощники двух строк выше, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with`, `assert_performed_jobs`, `assert_no_performed_jobs`, `assert_performed_with`, `ActiveJob::TestCase` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `capture_emails`, `read_fixture`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | помощники двух строк выше, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with`, `deliver_enqueued_emails` |
 | `cybertrain/streams`, из пакета [cybertrain-hotwire](realtime.md#adding-the-package) | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
@@ -775,23 +775,23 @@ test "a reset mails a link" do
   assert_emails 1 do
     post passwords_path, params: { email_address: users(:one).email_address }
   end
-  mail = Cybertrain::Mailer.deliveries.last
-  assert_equal "Reset your password", mail.mail_subject
-  assert_includes mail.mail_body, "/passwords/"
+  mail = ActionMailer::Base.deliveries.last
+  assert_equal "Reset your password", mail.subject
+  assert_includes mail.text_part.body.to_s, "/passwords/"
 end
 ```
 
 `assert_emails(count) { }` считает письма, отправленные блоком; письмо,
 поставленное в очередь в блоке через `deliver_later`, сначала отправляется,
 а упавшая почтовая задача валит проверку со своей ошибкой.
-`assert_no_emails { }` требует, чтобы писем не было. Читатели сообщения —
-`mail_to`, `mail_from`, `mail_subject`, `mail_body`, `mail_html` и
-`mail_attachments` (у каждого файла `attachment_filename`,
-`attachment_mime_type` и `attachment_content`).
+`assert_no_emails { }` требует, чтобы писем не было, а `capture_emails { }` отвечает
+самими письмами. Приложение без классов мейлеров читает
+`Cybertrain::Mailer.deliveries` — это тот же список. Читатели письма описаны в разделе
+[Классы мейлеров](external-services.md#mailer-classes).
 
-Действие [класса мейлера](external-services.md#mailer-classes) возвращает
-отрисованное сообщение, поэтому тест мейлера читает его, ничего не отправляя,
-в `ActionMailer::TestCase` (его пишет `cybertrain generate mailer`):
+Чтение письма класса мейлера выполняет его действие, поэтому тест мейлера ничего не
+отправляет; он пишется в `ActionMailer::TestCase` (его пишет
+`cybertrain generate mailer`):
 
 ```ruby test/mailers/user_mailer_test.rb
 require "test_helper"
@@ -799,16 +799,16 @@ require "test_helper"
 class UserMailerTest < ActionMailer::TestCase
   test "welcome" do
     mail = UserMailer.welcome(users(:one))
-    assert_equal "Welcome to My Site", mail.mail_subject
-    assert_equal users(:one).email_address, mail.mail_to
-    assert_match "Welcome", mail.mail_body
+    assert_equal "Welcome to My Site", mail.subject
+    assert_equal [users(:one).email_address], mail.to
+    assert_match "Welcome", mail.body.encoded
   end
 
   test "the digest is queued" do
     assert_enqueued_emails 1 do
       UserMailer.with(user: users(:one)).digest.deliver_later
     end
-    assert_enqueued_email_with UserMailer, :digest, to: users(:one).email_address
+    assert_enqueued_email_with UserMailer, :digest, params: { user: users(:one) }
   end
 end
 ```
@@ -816,9 +816,11 @@ end
 `assert_enqueued_emails(count) { }` считает письма, поставленные блоком в
 очередь через `deliver_later`, и не доставляет ни одного;
 `assert_no_enqueued_emails { }` требует, чтобы их не было;
-`assert_enqueued_email_with(mailer, action, to:)` требует письма в очереди,
-построенного этим действием. Сообщение отрисовано при постановке в очередь,
-поэтому `args:` и `params:` из Rails не сравниваются, а `to:` сравнивается. Тест
+`assert_enqueued_email_with(mailer, action, params:, args:, queue:)` требует письма этого
+действия в очереди ровно с этими аргументами, а если они опущены — без аргументов.
+`deliver_enqueued_emails { }` отправляет то, что поставил в очередь его блок.
+`read_fixture("welcome")` в `UserMailerTest` отвечает строками файла
+`test/fixtures/user_mailer/welcome`. Тест
 самого пути SMTP задаёт `Cybertrain.config.mail_delivery_method = :smtp` и
 возвращает `:test` в `teardown` (настройка не сбрасывается между тестами),
 как в разделе [Тестирование исходящих вызовов](#testing-outbound-calls).
@@ -830,41 +832,46 @@ end
 ```ruby test/jobs/notify_comment_job_test.rb
 require "test_helper"
 
-class NotifyCommentJobTest < ActiveSupport::TestCase
+class NotifyCommentJobTest < ActiveJob::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
     NotifyCommentJob.perform_later(comment)
-    assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", [comment]
+    assert_enqueued_jobs 1, only: NotifyCommentJob
+    assert_enqueued_with(job: NotifyCommentJob, args: [comment])
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
-    assert_equal 1, performed
+    perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
+    assert_performed_with(job: ReminderJob, args: [1])
   end
 end
 ```
 
-- `assert_enqueued_jobs(count, kind = "")` считает задачи в очереди (одного
-  вида, если он указан); `assert_no_enqueued_jobs(kind = "")` требует,
-  чтобы их не было.
-- `assert_enqueued_with(kind, [comment, 7])` требует задачу этого вида в
-  очереди ровно с этими аргументами. С Hash, `assert_enqueued_with(kind, user_id: 7)`,
-  требуется задача, у которой именованные аргументы или последний аргумент, Hash,
-  содержат каждый указанный ключ с равным значением.
-- `perform_enqueued_jobs { }`, встроенная форма Rails, выполняет блок,
-  затем каждую задачу, поставленную в очередь в нём, и задачи, которые
-  ставят они, независимо от их `run_at`, и возвращает, сколько их
-  выполнилось. Задача, бросившая исключение, валит тест со своим классом и
-  ошибкой и не повторяется; задача, которую приложение отбрасывает
-  (`discard_on`), считается выполненной.
-- `perform_enqueued_jobs(now = Time.current)` без блока выполняет по одной
-  каждую задачу, срок которой наступил к `now`, пока такие есть. Повтор,
-  назначенный на потом, остаётся в очереди: переместитесь за него через
-  `travel` или передайте более поздний `now`. Обе формы валят тест после
-  10 000 задач (задача, которая снова ставит себя в очередь).
+Проверки те же, что в `ActiveJob::TestHelper` из Rails, и есть у каждого теста. С блоком
+каждая касается задач этого блока:
+
+- `assert_enqueued_jobs(count, only:, except:, queue:)` считает задачи в очереди;
+  `assert_no_enqueued_jobs` требует, чтобы их не было. `only:` и `except:` принимают
+  класс, имя или Array из них.
+- `assert_enqueued_with(job:, args:, at:, queue:, priority:)` требует задачу в очереди,
+  которая совпадает с указанным. `args:` — весь список аргументов. Hash на его месте,
+  `args: { user_id: 7 }`, сравнивается с именованными аргументами или с последним
+  аргументом по тем ключам, что в нём есть.
+- `perform_enqueued_jobs { }` выполняет блок, затем каждую задачу, поставленную в очередь
+  в нём, и задачи, которые ставят они, на какое бы время они ни были назначены, и
+  отвечает, сколько их выполнилось. Повторы `retry_on` тоже выполняются сразу.
+- `perform_enqueued_jobs` без блока выполняет по одному разу каждую задачу, которая сейчас
+  в очереди. Задача, которую ставит одна из них, и повтор остаются в очереди. `only:`,
+  `except:` и `queue:` выбирают среди них, а `at:` берёт те, срок которых наступил к этому
+  времени.
+- В обоих случаях задача, ошибку которой не берёт ни одна политика, валит тест со своим
+  классом и ошибкой; задача, которую приложение отбрасывает (`discard_on`), считается
+  выполненной. Тест падает после 10 000 задач (задача, которая снова ставит себя в
+  очередь).
+- `assert_performed_jobs`, `assert_no_performed_jobs` и `assert_performed_with` касаются
+  выполненных задач; с блоком они сначала выполняют то, что он поставил в очередь.
 - `clear_enqueued_jobs` удаляет задачи из очереди;
   `WelcomeJob.perform_now(args)` выполняет одну задачу напрямую, и исключение, которое не берёт ни одна политика задачи, доходит до теста.
 - Плановые задачи выполняются по одному такту через

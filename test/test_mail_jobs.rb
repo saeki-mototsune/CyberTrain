@@ -111,7 +111,7 @@ test "assert_emails counts deliver_later in the block" do
   assert_emails(1) { Cybertrain::MailMessage.new(to: "a@example.com", subject: "S", body: "b").deliver_later }
   assert_equal 1, Cybertrain::Mailer.deliveries.size
   assert_equal "S", Cybertrain::Mailer.deliveries[0].mail_subject
-  assert_enqueued_jobs 1, "cybertrain mail"
+  assert_enqueued_jobs 1, only: "cybertrain mail"
   # deliver_now in the block counts too; so do two at once.
   assert_emails(2) do
     hello_mail("Now").deliver_now
@@ -123,7 +123,7 @@ test "assert_emails counts deliver_later in the block" do
   assert_emails 4
   # A job of another kind queued in the block is not performed.
   assert_emails(0) { Cybertrain::Job.enqueue("early", "{}") }
-  assert_enqueued_jobs 1, "early"
+  assert_enqueued_jobs 1, only: "early"
   assert_equal 0, PERFORMED.size
 end
 
@@ -161,7 +161,7 @@ test "perform_enqueued_jobs with a block runs jobs queued in it, the jobs they q
   assert_equal 2, performed
   assert_equal ["chain", "leaf"], PERFORMED
   assert_enqueued_jobs 1
-  assert_enqueued_jobs 1, "early"
+  assert_enqueued_jobs 1, only: "early"
   # A block that queues nothing performs nothing.
   assert_equal 0, perform_enqueued_jobs { nil }
   # Mail queued in the block is delivered (stored) too.
@@ -170,27 +170,14 @@ test "perform_enqueued_jobs with a block runs jobs queued in it, the jobs they q
   assert_equal "Job", Cybertrain::Mailer.deliveries[0].mail_subject
 end
 
-test "the block-less form still runs due jobs at a given time" do
+test "at: takes the jobs due by then" do
   fresh_db
   Cybertrain::Job.enqueue("early", "{}", run_at: Time.at(5000))
-  assert_equal 0, perform_enqueued_jobs(Time.at(4000))
-  assert_equal 1, perform_enqueued_jobs(Time.at(6000))
+  assert_equal 0, perform_enqueued_jobs(at: Time.at(4000))
+  assert_equal 1, perform_enqueued_jobs(at: Time.at(6000))
   assert_equal ["early"], PERFORMED
   Cybertrain::Job.enqueue("leaf", "{}")
   assert_equal 1, perform_enqueued_jobs
-end
-
-test "Job.work_one_after claims above the floor whatever the run_at, of a kind when given" do
-  fresh_db
-  below = Cybertrain::Job.enqueue("early", "{}")
-  Cybertrain::Job.enqueue("leaf", "{}", run_at: 1.day.from_now)
-  Cybertrain::Job.enqueue("early", "{}", run_at: 2.days.from_now)
-  assert Cybertrain::Job.work_one_after(below, "early")
-  assert_equal ["early"], PERFORMED
-  assert Cybertrain::Job.work_one_after(below)
-  assert_equal ["early", "leaf"], PERFORMED
-  refute Cybertrain::Job.work_one_after(below)
-  assert_enqueued_jobs 1, "early"
 end
 
 test "a job that raises fails perform_enqueued_jobs with its kind and error, performed once" do
@@ -200,18 +187,16 @@ test "a job that raises fails perform_enqueued_jobs with its kind and error, per
   assert_equal ["boom"], PERFORMED
 end
 
-test "a job that fails once is not retried in the block; its retry runs once travel_to brings it due" do
+test "a job that fails once is retried in the block, at once" do
   fresh_db
-  Cybertrain.config.job_max_attempts = 5
-  flaky = assert_raises("AssertionFailed") { perform_enqueued_jobs { Cybertrain::Job.enqueue("flaky", "{}") } }
-  assert_equal "perform_enqueued_jobs: the job \"flaky\" (id 1) raised ArgumentError: not yet (now queued)", flaky
-  assert_equal ["flaky 1"], PERFORMED
-  # The retry waits for its run_at (60 s), on the test's clock.
-  refute Cybertrain::Job.work_one_after(0)
-  travel_to(2.minutes.from_now) { assert Cybertrain::Job.work_one_after(0) }
+  Cybertrain.config.job_max_attempts = 2
+  assert_equal 1, perform_enqueued_jobs { Cybertrain::Job.enqueue("flaky", "{}") }
   assert_equal ["flaky 1", "flaky 2"], PERFORMED
-  assert_no_enqueued_jobs
+  assert_performed_jobs 2, only: "flaky"
   Cybertrain.config.job_max_attempts = 1
+  PERFORMED.clear
+  flaky = assert_raises("AssertionFailed") { perform_enqueued_jobs { Cybertrain::Job.enqueue("flaky", "{}") } }
+  assert_equal "perform_enqueued_jobs: the job \"flaky\" (id 2) raised ArgumentError: not yet (now failed)", flaky
 end
 
 test "the count is distinct jobs, and jobs run at the test's clock" do
@@ -241,7 +226,7 @@ test "a mail job that fails names its error in assert_emails; assert_no_emails w
   Cybertrain.config.smtp_from = ""
   nosender = assert_raises("AssertionFailed") { assert_emails(1) { hello_mail("Nobody").deliver_later } }
   Cybertrain.config.smtp_from = "noreply@example.com"
-  assert_equal "assert_emails: the job \"cybertrain mail\" (id 1) raised ArgumentError: the from address is empty (now discarded)",
+  assert_equal "assert_emails: the job \"cybertrain mail\" (id 1) raised ArgumentError: the from address is empty (now failed)",
                nosender
   assert_no_emails
   hello_mail("One").deliver_now

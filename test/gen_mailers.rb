@@ -53,19 +53,17 @@ test "the fixture's mailer classes in load order, the module left out" do
   assert_equal ["ApplicationMailer", "Admin::NoticeMailer", "UserMailer"], infos.map { |i| i.mailer_name }
   assert_equal ["Cybertrain::Mailer::Base", "ApplicationMailer", "ApplicationMailer"], infos.map { |i| i.mailer_super }
   base = infos[0]
-  assert_equal "\"notifications@example.com\"", base.mailer_from
-  assert base.mailer_layout_declared
+  assert_equal ["From"], base.mailer_body.mailer_defaults.keys
   assert_equal "mailer", base.mailer_layout_name
   assert_equal [], base.mailer_actions.map { |a| a.action_name }
   assert_equal ["footer"], base.mailer_ivars
   notice = infos[1]
-  assert notice.mailer_layout_declared
+  assert_equal '""', notice.mailer_body.mailer_layout_code
   assert_equal "", notice.mailer_layout_name
   assert_equal ["module"], notice.mailer_scopes
   user = infos[2]
   assert_equal ["welcome", "reset", "plain_note", "empty_note", "signin", "html_partial_only"], user.mailer_actions.map { |a| a.action_name }
   assert_equal "user, greeting = \"Hello\", copy: false", user.mailer_actions[0].action_params
-  assert_equal "user, greeting, copy: copy", user.mailer_actions[0].action_args
   assert_equal "", user.mailer_actions[1].action_params
   assert_equal ["name", "greeting", "logo", "user", "url", "link"], user.mailer_ivars
 end
@@ -78,23 +76,21 @@ test "view_assigns takes the ancestors' instance variables after the class's own
   out = Cybertrain::Gen::MailersEmitter.emit(scan_mailers(FIXTURE))
   assert out.include?("    { \"name\" => @name, \"greeting\" => @greeting, \"logo\" => @logo, \"user\" => @user, \"url\" => @url, " \
                       "\"link\" => @link, \"footer\" => @footer }\n")
-  assert out.include?("  def self.welcome(user, greeting = \"Hello\", copy: false)\n    with({}).welcome(user, greeting, copy: copy)\n  end\n")
+  assert out.include?("    greeting = job_list.size > 1 ? job_list[1] : (\"Hello\")\n")
 end
 
 test "a parameter list continued over lines is read whole" do
   infos = scan_mailers(one_mailer("  def note(to,\n           subject: \"x\")\n    mail(to: to, subject: subject)\n  end\n"))
   assert_equal "to, subject: \"x\"", infos[1].mailer_actions[0].action_params.gsub(/\s+/, " ")
-  assert_equal "to, subject: subject", infos[1].mailer_actions[0].action_args
 end
 
 test "a parameter list without parentheses ends at the semicolon of a one-line def" do
   infos = scan_mailers(one_mailer("  def note to, subject = \"a;b\"; mail(to: to, subject: subject); end\n"))
   assert_equal "to, subject = \"a;b\"", infos[1].mailer_actions[0].action_params
-  assert_equal "to, subject", infos[1].mailer_actions[0].action_args
   escaped = scan_mailers(one_mailer("  def note to, subject = \"a\\\";b\"; mail(to: to, subject: subject); end\n"))
   assert_equal "to, subject = \"a\\\";b\"", escaped[1].mailer_actions[0].action_params
   comma = scan_mailers(one_mailer("  def note to, subject = \"a\\\",b\"; mail(to: to, subject: subject); end\n"))
-  assert_equal "to, subject", comma[1].mailer_actions[0].action_args
+  assert_equal "to, subject = \"a\\\",b\"", comma[1].mailer_actions[0].action_params
 end
 
 test "a subclass dispatches its ancestors' actions through itself, its own first" do
@@ -106,30 +102,37 @@ test "a subclass dispatches its ancestors' actions through itself, its own first
   out = Cybertrain::Gen::MailersEmitter.emit(scan_mailers(root))
   from = out.index("class BChildMailer").to_i
   child = out[from, out.index("class CEmptyMailer").to_i - from].to_s
-  assert child.include?("      mailer = BChildMailer.new\n      mailer.mailer_setup(@params, \"receipt\")\n      mailer.receipt(order)\n")
-  assert child.include?("      mailer = BChildMailer.new\n      mailer.mailer_setup(@params, \"welcome\")\n")
-  assert_not child.include?("mailer.receipt\n")
+  assert child.include?("    def receipt(order)\n      job_list = Cybertrain::Job::Arguments.list\n      job_list << order\n      " \
+                        "Cybertrain::MailDelivery.new(::BChildMailer.new, \"receipt\", @mailer_params, job_list)\n")
+  assert child.include?("Cybertrain::MailDelivery.new(::BChildMailer.new, \"welcome\", @mailer_params, job_list)\n")
+  assert_not child.include?("    def receipt\n")
   empty = out[out.index("class CEmptyMailer"), out.size].to_s
   assert empty.include?("  def self.with(params)\n")
-  assert empty.include?("      mailer = CEmptyMailer.new\n      mailer.mailer_setup(@params, \"welcome\")\n")
+  assert empty.include?("Cybertrain::MailDelivery.new(::CEmptyMailer.new, \"welcome\", @mailer_params, job_list)\n")
 end
 
-test "refusals: splats, reserved names, a default that is not from: alone, a layout that is not literal" do
-  splat = refusal(one_mailer("  def note(*names)\n    nil\n  end\n"))
-  assert splat.end_with?("app/mailers/note_mailer.rb:2: note: a mailer action takes named parameters only (no *, ** or &), " \
-                         "so gen/mailers.rb can pass them on")
+test "refusals: blocks, reserved names, a layout or default that is not written out, the load order" do
+  block = refusal(one_mailer("  def note(&names)\n    nil\n  end\n"))
+  assert_includes block, "app/mailers/note_mailer.rb:2: note: "
   reserved = refusal(one_mailer("  def params\n    nil\n  end\n"))
   assert reserved.end_with?(":2: params is a method of Cybertrain::Mailer::Base or one gen/mailers.rb writes; give the action another name")
   with = refusal(one_mailer("  def self.with(x)\n    nil\n  end\n"))
   assert with.end_with?(":2: with is a class method gen/mailers.rb writes into every mailer; give the method another name")
-  reply = refusal(one_mailer("  default from: \"a@example.com\", reply_to: \"b@example.com\"\n"))
-  assert reply.end_with?("-- write `default from: \"address\"` on one line (only from: is read)")
-  layout = refusal(one_mailer("  layout name_of_layout\n"))
-  assert layout.end_with?("-- write layout \"name\" (a literal String) or layout false")
   order = refusal(app_tree("app/mailers/application_mailer.rb" => BASE_MAILER,
                            "app/mailers/a_mailer.rb" => "class AMailer < BMailer\nend\n",
                            "app/mailers/b_mailer.rb" => "class BMailer < ApplicationMailer\nend\n"))
   assert order.include?("a_mailer.rb:1: BMailer is defined in ")
+  { "layout name_of_layout" => "layout takes a literal String, the Symbol of a method, a lambda, or false (got name_of_layout)",
+    "default HEADERS" => "default takes its headers by name, written out (got HEADERS)",
+    "helper_method name" => "helper_method takes the methods' names as Symbols (got name)",
+    "append_view_path PATHS" => "append_view_path takes a directory under app/views, written out (\"app/views/mailers\")",
+    "before_action :a, prepend: true" => "before_action takes no prepend: (got true)",
+    "skip_before_action :a, if: :b" => "skip_before_action takes only: and except:; write the condition on the callback itself",
+    "before_action :a if B" => "gen reads before_action without an `if` or `unless` after it" }.each do |line, why|
+    said = refusal(one_mailer("  #{line}\n"))
+    assert_includes said, "app/mailers/note_mailer.rb:2: "
+    assert_includes said, why
+  end
 end
 
 test "private and protected methods are not actions; public after them is" do

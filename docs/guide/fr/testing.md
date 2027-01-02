@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: bb8e890e82adb38e477c316227dd39dcc99f83a6ff044daee12cd09f11a99517
+source_sha256: 13c36a07616bc4d890aa65dad26d370f0fc51585310128be0dea4484933306ab
 ---
 # Tester une application
 
@@ -184,9 +184,9 @@ sous-système viennent avec sa ligne, sans rien ajouter à
 
 | Ligne de `bin/<app>.rb` | Aides de test |
 | --- | --- |
-| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
-| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
-| `cybertrain/mailer/later` | celles des deux lignes ci-dessus, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with`, `assert_performed_jobs`, `assert_no_performed_jobs`, `assert_performed_with`, `ActiveJob::TestCase` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `capture_emails`, `read_fixture`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | celles des deux lignes ci-dessus, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with`, `deliver_enqueued_emails` |
 | `cybertrain/streams`, du paquet [cybertrain-hotwire](realtime.md#adding-the-package) | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
@@ -802,23 +802,23 @@ test "a reset mails a link" do
   assert_emails 1 do
     post passwords_path, params: { email_address: users(:one).email_address }
   end
-  mail = Cybertrain::Mailer.deliveries.last
-  assert_equal "Reset your password", mail.mail_subject
-  assert_includes mail.mail_body, "/passwords/"
+  mail = ActionMailer::Base.deliveries.last
+  assert_equal "Reset your password", mail.subject
+  assert_includes mail.text_part.body.to_s, "/passwords/"
 end
 ```
 
 `assert_emails(count) { }` compte les courriels que le bloc a envoyés&nbsp;; un
 courriel mis en file dans le bloc avec `deliver_later` est d’abord envoyé,
 et un job de courriel qui échoue fait échouer l’assertion avec son erreur.
-`assert_no_emails { }` n’en veut aucun. Les lecteurs d’un message sont
-`mail_to`, `mail_from`, `mail_subject`, `mail_body`, `mail_html` et
-`mail_attachments` (`attachment_filename`, `attachment_mime_type` et
-`attachment_content` de chaque fichier).
+`assert_no_emails { }` n’en veut aucun, et `capture_emails { }` répond les courriels
+eux-mêmes. Une application sans classe de mailer lit
+`Cybertrain::Mailer.deliveries`, qui est la même liste. Les lecteurs d’un courriel
+sont dans [Classes de mailer](external-services.md#mailer-classes).
 
-L’action d’une [classe de mailer](external-services.md#mailer-classes) renvoie
-son message rendu, si bien qu’un test de mailer le lit sans rien envoyer, dans
-un `ActionMailer::TestCase` (ce qu’écrit `cybertrain generate mailer`)&nbsp;:
+Lire un courriel d’une classe de mailer exécute son action, si bien qu’un test de
+mailer n’envoie rien, dans un `ActionMailer::TestCase` (ce qu’écrit
+`cybertrain generate mailer`)&nbsp;:
 
 ```ruby test/mailers/user_mailer_test.rb
 require "test_helper"
@@ -826,26 +826,27 @@ require "test_helper"
 class UserMailerTest < ActionMailer::TestCase
   test "welcome" do
     mail = UserMailer.welcome(users(:one))
-    assert_equal "Welcome to My Site", mail.mail_subject
-    assert_equal users(:one).email_address, mail.mail_to
-    assert_match "Welcome", mail.mail_body
+    assert_equal "Welcome to My Site", mail.subject
+    assert_equal [users(:one).email_address], mail.to
+    assert_match "Welcome", mail.body.encoded
   end
 
   test "the digest is queued" do
     assert_enqueued_emails 1 do
       UserMailer.with(user: users(:one)).digest.deliver_later
     end
-    assert_enqueued_email_with UserMailer, :digest, to: users(:one).email_address
+    assert_enqueued_email_with UserMailer, :digest, params: { user: users(:one) }
   end
 end
 ```
 
 `assert_enqueued_emails(count) { }` compte les courriels que le bloc a mis en
 file avec `deliver_later` et n’en livre aucun&nbsp;; `assert_no_enqueued_emails { }`
-n’en veut aucun&nbsp;; `assert_enqueued_email_with(mailer, action, to:)` veut un
-courriel en file construit par cette action. Le message a été rendu quand il
-a été mis en file, donc les `args:` et `params:` de Rails ne sont pas
-comparés&nbsp;; `to:` l’est. Un test
+n’en veut aucun&nbsp;; `assert_enqueued_email_with(mailer, action, params:, args:, queue:)`
+veut un courriel en file de cette action avec exactement ces arguments, et sans
+argument quand ils sont omis. `deliver_enqueued_emails { }` envoie ce que son bloc a mis
+en file. `read_fixture("welcome")` dans `UserMailerTest` répond les lignes de
+`test/fixtures/user_mailer/welcome`. Un test
 du chemin SMTP lui-même règle
 `Cybertrain.config.mail_delivery_method = :smtp` et remet `:test` dans
 `teardown` (le réglage n’est pas remis à zéro entre les tests), comme dans
@@ -858,41 +859,48 @@ courriel n’est envoyé.
 ```ruby test/jobs/notify_comment_job_test.rb
 require "test_helper"
 
-class NotifyCommentJobTest < ActiveSupport::TestCase
+class NotifyCommentJobTest < ActiveJob::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
     NotifyCommentJob.perform_later(comment)
-    assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", [comment]
+    assert_enqueued_jobs 1, only: NotifyCommentJob
+    assert_enqueued_with(job: NotifyCommentJob, args: [comment])
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
-    assert_equal 1, performed
+    perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
+    assert_performed_with(job: ReminderJob, args: [1])
   end
 end
 ```
 
-- `assert_enqueued_jobs(count, kind = "")` compte les jobs en file (d’un
-  type quand il est donné)&nbsp;; `assert_no_enqueued_jobs(kind = "")` n’en
-  veut aucun.
-- `assert_enqueued_with(kind, [comment, 7])` veut un job en file de ce type avec
-  exactement ces arguments. Avec un Hash, `assert_enqueued_with(kind, user_id: 7)`
-  en veut un dont les mots-clés, ou le dernier argument, un Hash, contiennent
-  chaque clé donnée avec une valeur égale.
-- `perform_enqueued_jobs { }`, la forme en ligne de Rails, exécute le bloc,
-  puis chaque job mis en file pendant celui-ci et les jobs que ceux-ci
-  mettent en file, quel que soit leur `run_at`, et renvoie combien ont
-  tourné. Un job qui lève une exception fait échouer le test avec sa classe
-  et son erreur, et n’est pas réessayé&nbsp;; un job que l’application écarte
-  (`discard_on`) compte comme exécuté.
-- `perform_enqueued_jobs(now = Time.current)` sans bloc exécute chaque job
-  dû à `now`, un par un, jusqu’à ce qu’il n’y en ait plus. Une nouvelle
-  tentative prévue plus tard reste en file&nbsp;: faites `travel` au-delà, ou
-  passez un `now` plus tardif. Les deux formes font échouer le test après
-  10 000 jobs (un job qui se remet lui-même en file).
+Les assertions sont celles du `ActiveJob::TestHelper` de Rails, et chaque test les a.
+Avec un bloc, chacune porte sur les jobs du bloc&nbsp;:
+
+- `assert_enqueued_jobs(count, only:, except:, queue:)` compte les jobs en file&nbsp;;
+  `assert_no_enqueued_jobs` n’en veut aucun. `only:` et `except:` prennent une classe, un
+  nom, ou un Array de ceux-ci.
+- `assert_enqueued_with(job:, args:, at:, queue:, priority:)` veut un job en file qui
+  ressemble à ce qui est donné. `args:` est la liste entière des arguments. Un Hash à sa
+  place, `args: { user_id: 7 }`, est comparé aux mots-clés, ou au dernier argument, pour
+  les clés qu’il a.
+- `perform_enqueued_jobs { }` exécute le bloc, puis chaque job mis en file pendant
+  celui-ci et les jobs que ceux-ci mettent en file, quelle que soit l’heure prévue, et
+  répond combien ont tourné. Les nouvelles tentatives d’un `retry_on` tournent aussitôt,
+  elles aussi.
+- `perform_enqueued_jobs` sans bloc exécute une fois chaque job qui est alors en file. Un
+  job que l’un d’eux met en file, et une nouvelle tentative, restent en file. `only:`,
+  `except:` et `queue:` choisissent parmi eux, et `at:` prend ceux qui sont dus à cette
+  heure.
+- Dans les deux cas, un job dont aucune politique ne prend l’erreur fait échouer le test
+  avec sa classe et son erreur&nbsp;; un job que l’application écarte (`discard_on`)
+  compte comme exécuté. Un test échoue après 10 000 jobs (un job qui se remet lui-même en
+  file).
+- `assert_performed_jobs`, `assert_no_performed_jobs` et `assert_performed_with` portent
+  sur les jobs qui ont tourné&nbsp;; avec un bloc, elles exécutent d’abord ce qu’il met en
+  file.
 - `clear_enqueued_jobs` supprime les jobs en file&nbsp;;
   `WelcomeJob.perform_now(args)` en exécute un directement, et une exception qu’aucune politique du job ne prend remonte jusqu’au test.
 - Les tâches planifiées s’exécutent un tour à la fois avec

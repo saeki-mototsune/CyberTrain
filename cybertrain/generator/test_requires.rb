@@ -26,11 +26,12 @@ module Cybertrain
       # define those].
       HELPERS = [
         ["rate_limit", "", ""],
-        ["jobs", "assert_enqueued_jobs assert_no_enqueued_jobs assert_enqueued_with perform_enqueued_jobs clear_enqueued_jobs",
+        ["jobs", "assert_enqueued_jobs assert_no_enqueued_jobs assert_enqueued_with perform_enqueued_jobs clear_enqueued_jobs " \
+                 "assert_performed_jobs assert_no_performed_jobs assert_performed_with ActiveJob::TestCase ActiveJob::TestHelper",
          "cybertrain/test/jobs cybertrain/test/mail cybertrain/test/mail/later"],
-        ["mailer", "assert_emails assert_no_emails ActionMailer::TestCase",
+        ["mailer", "assert_emails assert_no_emails capture_emails ActionMailer::TestCase ActionMailer::TestHelper",
          "cybertrain/test/mail cybertrain/test/mail/deliveries cybertrain/test/mail/later"],
-        ["mailer/later", "assert_enqueued_emails assert_no_enqueued_emails assert_enqueued_email_with",
+        ["mailer/later", "assert_enqueued_emails assert_no_enqueued_emails assert_enqueued_email_with deliver_enqueued_emails",
          "cybertrain/test/mail cybertrain/test/mail/later"],
         ["streams", "assert_broadcasts assert_no_broadcasts assert_turbo_stream", "cybertrain/test/broadcasts"],
         ["telemetry", "TelemetryReceiver", "cybertrain/test/telemetry_receiver"]

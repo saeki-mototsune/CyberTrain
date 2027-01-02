@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: a99cfbafa6ea342a80fc915817a2523f3b741f1fa60615c45a806d58a3324af6
+source_sha256: b919c9d9217a732f58788b184068074b94359c74b403fa2b9bc43ac9d33b85eb
 ---
 # Mise à jour
 
@@ -832,6 +832,54 @@ Migrations&nbsp;:
 - **Le message de `Mailer::RejectedError` ne contient plus l’adresse du destinataire ni la réponse du serveur.** C’est `smtp.example.com:465: RCPT TO rejected with 550`, là où 0.6.1 écrivait `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Cherchez le code et les tests qui découpent le message ou y cherchent la réponse, et lisez à la place `smtp_step`, `smtp_reply` et `smtp_recipient` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
 - C’est aussi ce message qu’un job `deliver_later` laisse dans `last_error`, dans le journal et dans un rapport d’erreur&nbsp;: ils ne disent plus pourquoi le serveur a refusé, seulement l’étape et le code. S’il vous faut le texte du serveur, envoyez avec `deliver` depuis votre propre classe de job, interceptez l’erreur et conservez `smtp_reply`&nbsp;; il cite souvent l’adresse.
 - Les messages de `TimeoutError`, `ConnectError` et `ProtocolError` nomment eux aussi l’étape sans l’adresse, et l’étape `AUTH (authentication)` s’appelle maintenant `AUTH`.
+
+### Depuis 0.6.1&nbsp;: classes de mailer
+
+Les mailers s’écrivent comme dans Rails&nbsp;: `class ApplicationMailer < ActionMailer::Base`,
+en-têtes propres, callbacks, `rescue_from`, `helper_method`, `default` avec des
+lambdas, `mail` avec un bloc, concerns
+([En-têtes, valeurs par défaut et callbacks](external-services.md#headers-defaults-and-callbacks)).
+`Cybertrain::Mailer::Base` est toujours la même classe.
+
+<!-- list: points -->
+- `mail(subject: "")` envoie un sujet vide. En 0.6.1, c’était la même chose que
+  sans `subject:`. Omettez l’option pour le sujet du dictionnaire.
+- `mail(from: nil)` est un mail sans le `default from:` de la classe, envoyé depuis
+  `CYBERTRAIN_SMTP_FROM`.
+- Une action de mailer ne peut pas porter le nom d’une des nouvelles méthodes&nbsp;:
+  `headers`, `message`, `render`, `process`, `default_i18n_subject`, ou celui d’un
+  callback. gen nomme la ligne.
+- **Un courriel est rendu dans le job.** `UserMailer.welcome(user).deliver_later`
+  enregistre les arguments, et l’action s’exécute dans le job. Cherchez une action qui lit
+  ce que seule la requête a, comme `Current.user`, et donnez-le en argument. Un argument
+  doit être de ceux qu’un job accepte&nbsp;: un enregistrement, un String, un nombre, et
+  des Arrays et des Hash de ceux-ci, pas un objet à vous. Les courriels mis en file par la
+  version précédente sont envoyés tels quels.
+- **L’action s’exécute quand le courriel est lu ou envoyé**&nbsp;: `UserMailer.welcome(user)`
+  seul ne lève plus rien, et un `rescue` a sa place autour de `deliver_now`. Un courriel
+  déjà lu lève une exception à `deliver_later`.
+- **Un job de courriel qui lève une exception est `failed`**, et non `discarded`, quand les
+  réglages SMTP ou le message sont en cause. Regardez `./<app> jobs list failed`.
+- `deliver_later` prend `wait_until:`, `queue:` et `priority:`. `deliver_now` répond le
+  message&nbsp;; c’était `nil`.
+
+### Depuis 0.6.1&nbsp;: tests des jobs et des courriels
+
+Les helpers prennent les arguments de Rails
+([Tester les jobs](testing.md#testing-jobs), [Tester les courriels](testing.md#testing-mail)).
+Les formes de 0.6.1 lèvent une `ArgumentError`&nbsp;:
+
+| 0.6.1 | Maintenant |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+`perform_enqueued_jobs` sans bloc exécute une fois chaque job en file, même dû plus tard,
+et fait échouer le test quand un job échoue. Pour le test d’un job qui échoue, appelez
+`Cybertrain::Job.work_due(Time.current.to_i)`, qui exécute ce qui est dû, comme un worker.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

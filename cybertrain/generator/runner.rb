@@ -235,7 +235,12 @@ module Cybertrain
         mailers = MailerScan.scan_dir("#{root}/app/mailers")
         mailers_rb = "#{root}/#{MailersEmitter::PATH}"
         if !mailers.empty?
-          outputs << [MailersEmitter::PATH, MailersEmitter.emit(mailers, MailerPreviewScan.scan_root(root))]
+          records = job_records(infos)
+          arguments = ""
+          if !records.empty? && jobs.all? { |info| JobScan.base_only?(info, jobs) }
+            arguments = JobsEmitter.arguments_source(records, exact_decimals?)
+          end
+          outputs << [MailersEmitter::PATH, MailersEmitter.emit(mailers, MailerPreviewScan.scan_root(root), arguments)]
         elsif File.exist?(mailers_rb) && File.read(mailers_rb).start_with?(MailersEmitter::HEADER)
           stale_files += remove_file(root, MailersEmitter::PATH, check)
         end

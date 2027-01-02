@@ -216,7 +216,7 @@ test "a timeout requeues after 60 s" do
   assert_includes job_column(id, "last_error"), "TimeoutError: "
 end
 
-test "a payload that fails the checks when the job runs is discarded, nothing sent" do
+test "a payload that fails the checks when the job runs fails the job, nothing sent" do
   fresh_db
   smtp = Cybertrain::Test::SmtpReceiver.new(accept_window: 1.0)
   smtp_to(smtp.start)
@@ -227,7 +227,7 @@ test "a payload that fails the checks when the job runs is discarded, nothing se
   assert_nil smtp.received_message(0.5)
   smtp.stop
   smtp_reset
-  assert_equal "discarded", job_column(id, "state")
+  assert_equal "failed", job_column(id, "state")
   assert_includes job_column(id, "last_error"), "ArgumentError: the subject contains CR, LF or NUL"
 end
 

@@ -211,10 +211,11 @@ test "a class macro is reported when gen does not write it out, and only then" d
   end
 end
 
-test "in a concern of the jobs gen writes delegate out alone, and the others are reported" do
-  ["delegate :a, to: :c", "class_attribute :a", "cattr_reader :a"].each do |line|
+test "in a concern of the jobs or the mailers gen writes delegate out alone, and the others are reported" do
+  lines = ["delegate :a, to: :c", "class_attribute :a", "cattr_reader :a"]
+  lines.product(%w[app/jobs/concerns app/mailers/concerns]).each do |line, dir|
     source = "module Listed\n  #{line}\nend\n"
-    path = "app/jobs/concerns/listed.rb"
+    path = "#{dir}/listed.rb"
     refused = begin
       Cybertrain::Gen::ClassMacros.refuse_attributes(path, source)
       false
@@ -222,12 +223,12 @@ test "in a concern of the jobs gen writes delegate out alone, and the others are
       true
     end
     found = Dir.mktmpdir do |root|
-      FileUtils.mkdir_p("#{root}/app/jobs/concerns")
+      FileUtils.mkdir_p("#{root}/#{dir}")
       File.write("#{root}/#{path}", source)
       scan = Cybertrain::CLI::Port::RubyScan.new(Cybertrain::CLI::Port::Source.new(root))
       scan.run.map { |finding| finding.rule.id }.grep(/delegate|class_macro/)
     end
-    assert_equal [line, refused], [line, found.any?]
+    assert_equal [line, dir, refused], [line, dir, found.any?]
   end
 end
 

@@ -386,8 +386,9 @@ Each of these is a subsystem the application requires in `bin/<app>.rb`
   `limits_concurrency` and concerns. `config/recurring.yml` stays too. The queue is a
   table of the application's
   database ([Background work](background-and-operations.md#background-work)).
-- Action Mailer classes keep their shape: `mail(to:, subject:)`, views,
-  `deliver_later` ([Mailer classes](external-services.md#mailer-classes)).
+- Action Mailer classes stay in `app/mailers` as they are: `mail` with its views,
+  headers and blocks, `default`, callbacks, `rescue_from`, `helper_method`,
+  concerns and `deliver_later`, with their tests and previews ([Mailer classes](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` is `Cybertrain::Cache.fetch`, with String values
   ([The cache store](background-and-operations.md#the-cache-store)).
 - Action Cable and Turbo Streams broadcasts keep their helper names, in the

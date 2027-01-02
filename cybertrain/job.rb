@@ -593,34 +593,15 @@ module Cybertrain
       Executor.work_one(now, queues)
     end
 
-    # Claims and runs the queued job with the lowest id above `floor` and
-    # records the outcome as {.work_one} does: what `perform_enqueued_jobs
-    # { }` and `assert_emails { }` call to run the jobs queued during their
-    # block (ids above the largest one before it), and the jobs those
-    # queue, on the test's thread, in enqueue order. A job not yet
-    # attempted runs whatever its run_at; a retry (a failed attempt
-    # rescheduled) only once its run_at has come. The attempt is timed at
-    # the clock's now ({Clock.now}: `travel_to` moves it, and can bring a
-    # retry due).
-    # @example
-    #   floor = id_before_the_block
-    #   nil while Cybertrain::Job.work_one_after(floor)
-    # @param floor [Integer] only rows whose id is greater
-    # @param kind [String] only rows of this kind; "" for any
-    # @return [Boolean] true when a job was claimed
-    # @api public
-    def self.work_one_after(floor, kind = "")
-      work_one_after_id(floor, kind) >= 0
-    end
-
-    # {.work_one_after}, answering the id of the job it ran, -1 when none
-    # (the test helpers read that row's outcome).
-    # @param floor [Integer]
-    # @param kind [String]
-    # @return [Integer]
+    # Claims and runs the queued job `id`, whatever its time, and records the
+    # outcome as {.work_one} does: what `perform_enqueued_jobs` and the other
+    # job helpers of the tests call, on the test's thread. The attempt is timed
+    # at the clock's now (`travel_to` moves it).
+    # @param id [Integer]
+    # @return [Boolean] true when the job was claimed
     # @api private
-    def self.work_one_after_id(floor, kind = "")
-      Executor.work_one_after_id(floor, kind, SharedClock.shared_seconds)
+    def self.work_id(id)
+      Executor.work_id(id, SharedClock.shared_seconds)
     end
 
     # Works through due jobs, at most `limit` of them, one after another on

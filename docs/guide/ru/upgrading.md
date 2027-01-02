@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: a99cfbafa6ea342a80fc915817a2523f3b741f1fa60615c45a806d58a3324af6
+source_sha256: b919c9d9217a732f58788b184068074b94359c74b403fa2b9bc43ac9d33b85eb
 ---
 # Обновление
 
@@ -816,6 +816,55 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - **В сообщении `Mailer::RejectedError` больше нет адреса получателя и ответа сервера.** Теперь это `smtp.example.com:465: RCPT TO rejected with 550`, а 0.6.1 писала `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Найдите код и тесты, которые разбирают сообщение на части или ищут в нём ответ, и читайте вместо этого `smtp_step`, `smtp_reply` и `smtp_recipient` ([Отправка почты](external-services.md#sending-e-mail)).
 - Это же сообщение задача `deliver_later` оставляет в `last_error`, в логе и в отчёте об ошибке: теперь там нет причины отказа, только шаг и код. Если нужен текст сервера, отправляйте через `deliver` из собственного класса задачи, перехватывайте ошибку и сохраняйте `smtp_reply`; в нём часто приводится адрес.
 - Сообщения `TimeoutError`, `ConnectError` и `ProtocolError` тоже называют шаг без адреса, а шаг `AUTH (authentication)` теперь называется `AUTH`.
+
+### С 0.6.1: классы мейлеров
+
+Мейлеры пишутся как в Rails: `class ApplicationMailer < ActionMailer::Base`,
+собственные заголовки, колбэки, `rescue_from`, `helper_method`, `default` с
+лямбдами, `mail` с блоком, concerns
+([Заголовки, значения по умолчанию и колбэки](external-services.md#headers-defaults-and-callbacks)).
+`Cybertrain::Mailer::Base` — по-прежнему тот же класс.
+
+<!-- list: points -->
+- `mail(subject: "")` отправляет пустую тему. В 0.6.1 это было то же, что и без
+  `subject:`. Чтобы взять тему из словаря, пропустите опцию.
+- `mail(from: nil)` — письмо без `default from:` класса, отправленное с
+  `CYBERTRAIN_SMTP_FROM`.
+- Действие мейлера не может называться как один из новых методов: `headers`,
+  `message`, `render`, `process`, `default_i18n_subject` — или как колбэк. gen
+  называет строку.
+- **Письмо отрисовывается в задаче.** `UserMailer.welcome(user).deliver_later` сохраняет
+  аргументы, а действие выполняется в задаче. Найдите действия, которые читают то, что есть
+  только у запроса, например `Current.user`, и передайте это аргументом. Аргумент должен
+  быть таким, какой принимает задача: запись, String, число, Array и Hash из них, но не
+  ваш собственный объект. Письма, поставленные в очередь прежним выпуском, отправляются как
+  были.
+- **Действие выполняется, когда письмо читают или отправляют**, поэтому само по себе
+  `UserMailer.welcome(user)` больше ничего не бросает: место `rescue` — вокруг
+  `deliver_now`. Прочитанное письмо бросает исключение при `deliver_later`.
+- **Почтовая задача, бросившая исключение, становится `failed`**, а не `discarded`, когда
+  виноваты настройки SMTP или сообщение. Смотрите `./<app> jobs list failed`.
+- `deliver_later` принимает `wait_until:`, `queue:` и `priority:`. `deliver_now`
+  возвращает сообщение; раньше был `nil`.
+
+### С 0.6.1: тесты задач и почты
+
+Помощники принимают аргументы Rails
+([Тестирование задач](testing.md#testing-jobs), [Тестирование почты](testing.md#testing-mail)).
+Формы из 0.6.1 бросают `ArgumentError`:
+
+| 0.6.1 | Теперь |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+`perform_enqueued_jobs` без блока выполняет по одному разу каждую задачу в очереди, даже
+назначенную на потом, и валит тест, когда задача падает. В тесте падающей задачи вызовите
+`Cybertrain::Job.work_due(Time.current.to_i)`: он выполняет то, срок чего наступил, как
+воркер.
 
 ### С 0.6.1: развёртывание
 
