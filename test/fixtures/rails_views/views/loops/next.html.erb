@@ -1,0 +1,7 @@
+<% numbers.each do |n| %><% next if n == 1 %><%= n %>,<% end %>
+<% words.each do |word| -%>
+<% next unless word.size > 5 -%>
+<%= word %>
+<% end -%>
+<% numbers.each do |n|
+     next if n == 3 %><%= n %>,<% end %>

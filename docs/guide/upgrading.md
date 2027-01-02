@@ -1471,6 +1471,44 @@ Migrations:
   only a String's. For HTML of your own write `default: raw("<b>None</b>")` and
   `render html: Cybertrain::Html.safe(text)`. A rich text is sent as before.
 
+### From 0.6.1: templates
+
+Templates take nearly all of Ruby's grammar now, and mean by it what Rails 8.1
+means ([the template language](template-language.md)). Some templates that
+worked before do something else. `cybertrain check` reports the first three rows,
+the third where the template itself writes the Hash:
+
+| In a template | 0.6.1 | Now, as in Rails |
+| --- | --- | --- |
+| `title`, where only `@title` is set | the value of `@title` | an error, `undefined helper 'title' (did you mean @title?)`: write `@title` |
+| `title` in a partial, a local of the page that renders it | the page's value | the same error: pass it, `render "form", title: title` |
+| `h[:size]` and `h["size"]` | one key, `"size"` | two keys: the one that the Hash does not have is `nil` |
+| `title` in a component's template | the value of `@title` | an error: write `@title`, or add `attr_reader :title` to the component |
+| a component's public method or `attr_reader` named like a built-in helper (`tag`, `t`) | could not be reached from its template | gen stops: give it another name |
+| `title` in a layout, a local that the page assigned | the page's value | an error: assign `@title`, or use `content_for` |
+| `items.size -1` | the size less 1 | an error, since Ruby reads `size(-1)`: write `items.size - 1` |
+| `-%>` and `<%-` on a tag beside text | took the line end and the blanks away | change nothing; `<%= x -%>` takes the line end as before |
+| `group_by` | its keys were Strings | the keys are the block's values: `groups[:draft]`, `groups[true]` |
+
+<!-- list: points -->
+- The third row is silent: a missing key prints nothing. Look for Hashes with
+  String keys that a template reads with a Symbol or a number: a json column
+  (`post.meta["size"]`), parsed JSON, and `count_by` (`counts[article.id.to_s]`).
+  `group(:article_id).count` has the numbers, so `counts[article.id]` stays.
+  `params` and `flash` are still read either way.
+- A Hash that Ruby code made with Symbol keys, `{ size: 1 }`, can be read now,
+  with `h[:size]`. It answered `nil` before, so drop what worked around it.
+- A Hash with text for keys cannot set what a helper does: `render(**hash)` with
+  the key `"partial"` is an error. Write the option as a keyword.
+- A key in a loop is what was written too: after `{ draft: 1 }.each do |key, n|`,
+  `when "draft"` no longer finds `:draft`.
+- Compare the HTML of a page whose blank lines matter, such as a plain text
+  mail or a `<pre>`.
+- gen refuses a helper of yours named `loop` or `local_assigns`, which are the
+  framework's now.
+- `render` of an empty collection answers `nil`, and no longer an empty text:
+  `render(@posts) || "None yet"` prints the fallback.
+
 ### From 0.6.1: mail
 
 - **In development, a mail without an SMTP host is written to the log**

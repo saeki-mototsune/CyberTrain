@@ -1,0 +1,10 @@
+<% numbers.each do |n| %>
+  <% if n > 1 %>
+    <% unless n == 3 %>
+      <% next %>
+    <% end %>
+    big
+  <% end %>
+  <% case n when 1 then next when 3 %>three<% end %>
+  <%= n %>
+<% end %>

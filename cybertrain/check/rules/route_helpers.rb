@@ -70,9 +70,9 @@ module Cybertrain
             name = use.name
             wanted = segments(name)
             given = use.argument_count
-            return if wanted && given >= wanted.size
+            return if wanted && (given.nil? || given >= wanted.size)
 
-            local = use.bare? ? @lookup.local?(key, name) : false
+            local = use.maybe_local? ? @lookup.local?(key, name) : false
             return if local
 
             found = @lookup.meanings(key, use)
@@ -84,7 +84,9 @@ module Cybertrain
             source = @sites.template(key)
             severity = @sites.severity(key)
             span = source.name_span(use.node.src_at, name) || source.span(use.node.src_at)
-            wanted ? too_few(name, wanted, given, span, severity) : unknown(name, given, span, severity)
+            return too_few(name, wanted, given, span, severity) if wanted
+
+            unknown(name, given.to_i, span, severity, variable: use.bare? && @lookup.variable?(key, name))
           end
 
           def route_call?(call) = call.own? && call.source.file.match?(RUBY) && call.name.match?(NAME)
@@ -121,11 +123,14 @@ module Cybertrain
 
           def own_method?(owner, name) = !owner.nil? && !@classes.chain(owner).method(name).nil?
 
-          def unknown(name, given, span, severity)
+          # variable: whether the template may have an instance variable of
+          # the name.
+          def unknown(name, given, span, severity, variable: false)
             suffix = name[/_(?:path|url)\z/]
             close = Check.similar(name, @helpers.keys.map { |helper| "#{helper}#{suffix}" })
             near = Check.nearest(name, close.select { |other| segments(other).size <= given })
             fixes = near ? [Fix.replace("write #{near}", span, near)] : []
+            fixes.unshift(Fix.hint("write @#{name}")) if variable
             fixes << Fix.hint("draw the route in config/routes.rb, or name one it has") if fixes.empty?
             @findings.add("route-unknown-helper", span, "no route has the helper #{name}",
                           severity: severity, did_you_mean: close, fixes: fixes)

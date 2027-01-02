@@ -126,13 +126,13 @@ end
 
 test "a name the model does not have is an error naming the template, line, name and model" do
   post = Post.new(title: "t")
-  assert_equal "Cybertrain::Template::RuntimeError: posts/inline:2: undefined method 'titel' for Post",
+  assert_equal "Cybertrain::Template::UnknownCall: posts/inline:2: undefined method 'titel' for Post",
                inline_error("<p>\n<%= post.titel %></p>", "post", post)
   # a name another model has
-  assert_equal "Cybertrain::Template::RuntimeError: posts/inline:1: undefined method 'commenter' for Post",
+  assert_equal "Cybertrain::Template::UnknownCall: posts/inline:1: undefined method 'commenter' for Post",
                inline_error("<%= post.commenter %>", "post", post)
   # a method of the record templates may not call
-  assert_equal "Cybertrain::Template::RuntimeError: posts/inline:1: undefined method 'save' for Post",
+  assert_equal "Cybertrain::Template::UnknownCall: posts/inline:1: undefined method 'save' for Post",
                inline_error("<%= post.save %>", "post", post)
 end
 
@@ -142,7 +142,7 @@ test "associations: a has_many as an Array, a belongs_to as the record, a missin
   comment = Comment.where(commenter: "ann").first
   assert_equal "Hello", inline("<%= comment.post.title %>", "comment", comment)
   assert_equal "none", inline("<% if comment.post %>some<% else %>none<% end %>", "comment", Comment.new)
-  assert_equal "Cybertrain::Template::RuntimeError: posts/inline:1: undefined method 'posts' for Comment",
+  assert_equal "Cybertrain::Template::UnknownCall: posts/inline:1: undefined method 'posts' for Comment",
                inline_error("<%= comment.posts %>", "comment", comment)
 end
 
@@ -151,7 +151,7 @@ test "view methods, a concern's included" do
   assert_equal "Hel|true|true", inline("<%= post.summary %>|<%= post.published? %>|<%= post.visible? %>", "post", post)
   assert_equal "false", inline("<%= post.published? %>", "post", Post.new(title: "t"))
   # private methods of app/models are not view methods
-  assert_equal "Cybertrain::Template::RuntimeError: posts/inline:1: undefined method 'title_not_reserved' for Post",
+  assert_equal "Cybertrain::Template::UnknownCall: posts/inline:1: undefined method 'title_not_reserved' for Post",
                inline_error("<%= post.title_not_reserved %>", "post", post)
 end
 
@@ -164,7 +164,7 @@ end
 
 test "outside a request an unknown name is the same error, and a request-bound helper still OutsideRequest" do
   post = seeded_post
-  assert_equal "Cybertrain::Template::RuntimeError: posts/_typo.html.erb:3: undefined method 'titel' for Post", partial_error("posts/typo", post)
+  assert_equal "Cybertrain::Template::UnknownCall: posts/_typo.html.erb:3: undefined method 'titel' for Post", partial_error("posts/typo", post)
   assert_equal "Cybertrain::Views::OutsideRequest: csrf_token needs a request", partial_error("posts/token", post)
 end
 

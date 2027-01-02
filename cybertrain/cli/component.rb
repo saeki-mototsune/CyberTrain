@@ -61,7 +61,7 @@ module Cybertrain
         body << "class #{modules.last} < Cybertrain::Component\n"
         if names.empty?
           body << "  # Keyword parameters of initialize are what `render component:` passes;\n"
-          body << "  # each @ivar is a local of the template beside this file.\n"
+          body << "  # the template beside this file reads each @ivar.\n"
         else
           body << "  def initialize(#{names.map { |n| "#{n}:" }.join(", ")})\n"
           names.each { |n| body << "    @#{n} = #{n}\n" }
@@ -75,7 +75,7 @@ module Cybertrain
         css = file_name.delete_suffix("_component").tr("_", "-")
         out = +""
         out << "<div class=\"#{css}\">\n"
-        names.each { |n| out << "  <p><%= #{n} %></p>\n" }
+        names.each { |n| out << "  <p><%= @#{n} %></p>\n" }
         out << "  <%= content %>\n"
         out << "</div>\n"
         out

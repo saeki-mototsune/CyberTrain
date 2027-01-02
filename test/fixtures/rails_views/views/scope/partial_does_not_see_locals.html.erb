@@ -1,0 +1,4 @@
+<% mine = 1 %>
+<%= render "local_probe" %>
+<%= render "local_probe", mine: 2 %>
+<%= render partial: "local_probe", locals: { other: 3 } %>

@@ -1,0 +1,4 @@
+<% words.each_with_index do |word, i| %><%= i %>:<%= word %>;<% end %>
+<% words.each.with_index(1) do |word, i| %><%= i %>:<%= word %>;<% end %>
+<% stock.each_with_index do |(key, value), i| %><%= i %><%= key %><%= value %>;<% end %>
+<%= words.map.with_index(1) { |word, i| "#{i}#{word}" }.join(",") %> <%= words.each_with_index.map { |word, i| word.size * i } %>

@@ -20,14 +20,14 @@ module Cybertrain
       # @param kwargs [Hash{String => Object}]
       # @return [SafeString]
       def helper_object_call(name_sym, args, kwargs)
-        raise RuntimeError, "undefined method '#{name_sym}' for #{self.class.name}"
+        raise UnknownCall, "undefined method '#{name_sym}' for #{self.class.name}"
       end
 
       # The same with a block, whose output is `content`.
       # @param content [String]
       # @return [SafeString]
       def helper_object_call_with_block(name_sym, args, kwargs, content)
-        raise RuntimeError, "undefined method '#{name_sym}' for #{self.class.name}"
+        raise UnknownCall, "undefined method '#{name_sym}' for #{self.class.name}"
       end
     end
   end

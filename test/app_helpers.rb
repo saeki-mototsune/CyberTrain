@@ -32,6 +32,12 @@ module ShoutHelper
     block_given? ? "block: #{yield}" : "no block"
   end
 
+  # Says how often it ran.
+  def tick
+    @ticks = (@ticks || 0) + 1
+    "tick #{@ticks}"
+  end
+
   def price(value, unit: "USD")
     "#{Cybertrain::FormBuilder.value_text(value)} #{Cybertrain::FormBuilder.value_text(unit)}"
   end
@@ -65,6 +71,10 @@ class AppHelpersApplicationHelpers < Cybertrain::Template::Helpers
       helper_arity!(name, args, 0, 0)
       helper_no_keywords!(name, kwargs)
       block.nil? ? given : given { app_block_content(block, interp, env) }
+    when "tick"
+      helper_arity!(name, args, 0, 0)
+      helper_no_keywords!(name, kwargs)
+      tick
     when "price"
       helper_arity!(name, args, 1, 1)
       helper_keywords!(name, kwargs, ["unit"], 0)
@@ -177,6 +187,13 @@ end
 
 test "the built-in helpers still come first" do
   assert_equal "&lt;b&gt;", render_inline("<%= h '<b>' %>")
+end
+
+test "defined? finds a helper and runs none" do
+  assert_equal "method", render_inline("<%= defined?(shout) %>")
+  assert_equal "method|tick 1", render_inline("<%= defined?(tick) %>|<%= tick %>")
+  assert_equal "method", render_inline("<%= defined?(content_for) %>")
+  assert_equal "||", render_inline("<%= defined?(nope) %>|<%= defined?(nope_path) %>|")
 end
 
 Cybertrain::Test.run!

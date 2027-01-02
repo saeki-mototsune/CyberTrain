@@ -1,0 +1,6 @@
+<% a = 1 if yes %><%= a %>
+<% b = 1 if no %><%= b.nil? %>
+<%= "shown" if yes %>|<%= "hidden" if no %>|
+<%= "shown" unless no %>|<%= "hidden" unless yes %>|
+<% c = (2 if yes) %><%= c %>
+<%= count if count > 1 and yes %>

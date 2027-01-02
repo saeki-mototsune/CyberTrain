@@ -1,0 +1,49 @@
+=== layout/content_for_or_default
+<nav>links</nav>
+no aside
+page
+
+=== layout/content_for_with_a_fallback
+<title>Default title</title>
+page
+
+=== layout/content_set_in_a_partial
+<script src="a"></script><script src="b"></script>
+b
+
+part a
+
+part b
+
+page b
+
+=== layout/ivars_set_in_the_page
+<title>From the page</title>
+<body class="wide"><p>x</p>
+</body>
+=== layout/locals
+Tea &amp; &lt;b&gt;cake&lt;/b&gt; no own Ivar title
+page&#39;s changed
+
+=== layout/named_content
+<title>A &amp; B</title>  <link href="x">
+
+|
+<p>body</p>
+
+=== layout/partial_in_the_layout
+
+part layout
+<small>Ivar title</small>
+
+<script src="layout"></script>page
+
+=== layout/yield
+<html>
+<body><p>the page</p>
+</body>
+</html>
+=== layout/yield_twice
+<b>twice</b>
+<b>twice</b>
+

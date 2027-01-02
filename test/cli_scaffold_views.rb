@@ -41,8 +41,8 @@ end
 
 test "the form partials declare their strict locals" do
   assert parse_view("posts/_form").strict_locals?, "posts/_form"
-  assert_equal ["post"], parse_view("posts/_form").locals
-  assert_equal ["comment"], parse_view("comments/_form").locals
+  assert_equal ["post"], parse_view("posts/_form").strict.strict_names
+  assert_equal ["comment"], parse_view("comments/_form").strict.strict_names
   refute parse_view("posts/show").strict_locals?, "posts/show"
 end
 

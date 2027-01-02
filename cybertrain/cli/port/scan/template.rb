@@ -2,6 +2,7 @@ require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/views"
 require "cybertrain/cli/port/scan/template_helpers"
 require "cybertrain/cli/port/scan/view_files"
+require "cybertrain/template/parser"
 
 module Cybertrain
   module CLI
@@ -9,50 +10,34 @@ module Cybertrain
       # The ERB files: what their tags hold that the template language
       # (docs/guide/template-language.md) does not read, and calls that its
       # helpers, form builder and values answer in another way or not at all.
+      # The template parser itself has the last word on the first: what it
+      # refuses is reported, also where no rule here knows it.
       class TemplateScan < Scan
         T = TemplateHelpers
 
-        # Prism node types outside the template grammar => rule. The types
-        # that are partly inside it have a method of their own below.
-        SYNTAX = {
-          "views.next" => %i[next_node break_node return_node],
-          "views.destructuring" => %i[multi_write_node],
-          "views.implicit_parameter" => %i[numbered_parameters_node it_local_variable_read_node],
-          "views.lambda" => %i[lambda_node],
-          "views.symbol_to_proc" => %i[block_argument_node],
-          "views.shorthand" => %i[implicit_node],
-          "views.regexp" => %i[regular_expression_node interpolated_regular_expression_node],
-          "views.range" => %i[range_node],
-          "views.quoted_symbol" => %i[interpolated_symbol_node],
-          "views.operator_assignment" => %i[local_variable_operator_write_node local_variable_or_write_node
-                                            local_variable_and_write_node],
-          "views.ivar_set" => %i[instance_variable_write_node instance_variable_or_write_node
-                                 instance_variable_operator_write_node instance_variable_and_write_node],
-          "views.syntax" => %i[while_node until_node for_node begin_node rescue_modifier_node def_node class_node
-                               module_node defined_node splat_node assoc_splat_node x_string_node
-                               interpolated_x_string_node rational_node imaginary_node case_match_node
-                               match_predicate_node match_required_node self_node super_node forwarding_super_node
-                               global_variable_read_node global_variable_write_node class_variable_read_node
-                               index_operator_write_node index_or_write_node index_and_write_node
-                               call_operator_write_node call_or_write_node source_file_node source_line_node
-                               back_reference_read_node numbered_reference_read_node constant_write_node
-                               class_variable_write_node global_variable_operator_write_node redo_node retry_node
-                               alias_method_node undef_node singleton_class_node embedded_variable_node]
-        }.flat_map { |rule, types| types.map { |type| [type, rule] } }.to_h.freeze
+        # Prism node types outside the template grammar. The types that are
+        # partly inside it have a method of their own below.
+        SYNTAX = %i[def_node class_node module_node singleton_class_node x_string_node interpolated_x_string_node
+                    rational_node imaginary_node case_match_node match_predicate_node match_required_node self_node
+                    super_node forwarding_super_node global_variable_read_node global_variable_write_node
+                    global_variable_operator_write_node global_variable_or_write_node global_variable_and_write_node
+                    class_variable_read_node class_variable_write_node call_operator_write_node call_or_write_node
+                    call_and_write_node source_file_node source_line_node back_reference_read_node
+                    numbered_reference_read_node constant_write_node redo_node retry_node alias_method_node
+                    undef_node call_target_node].freeze
 
         BY_TYPE = {
-          if_node: :condition, unless_node: :condition, case_node: :subject, and_node: :word_operator,
-          or_node: :word_operator, local_variable_write_node: :assignment, constant_read_node: :constant,
-          constant_path_node: :constant, symbol_node: :symbol, string_node: :string, interpolated_string_node: :string,
-          array_node: :array, hash_node: :trailing_comma, integer_node: :number, float_node: :number,
-          block_node: :block, call_node: :call
+          **SYNTAX.to_h { |type| [type, :syntax] }, return_node: :returned, begin_node: :guarded,
+          constant_read_node: :constant, constant_path_node: :constant, string_node: :string,
+          interpolated_string_node: :string, block_node: :block, lambda_node: :block,
+          implicit_node: :shorthand, call_node: :call
         }.freeze
 
-        OPERATORS = %w[== != < > <= >= + - * / % ! -@ []].freeze
-        # A backslash in "..." followed by a letter or digit the template
-        # language gives no meaning to.
-        ESCAPE = /(?<!\\)(?:\\\\)*\\[abcfuvxCM1-7]/
-        LOCALS_WITH_DEFAULT = /\A\s*<%#-?\s*locals:\s*\(.*?(?:\w+:\s*[^\s,)]|\*)/
+        # What the parser refuses too, on the line where one of these is, and
+        # what it says of a block that `render_block` and `render_layout` are
+        # about.
+        REFUSED = %w[views.syntax views.return views.constant views.kernel_method].freeze
+        PARTIAL_BLOCK = "a block for a partial"
 
         attr_reader :bare, :readers
 
@@ -76,88 +61,36 @@ module Cybertrain
 
         def template(path)
           @path = path
-          text = @source.text(path)
-          hit("views.strict_locals_default", path, 1, text.lines.first.strip) if text.match?(LOCALS_WITH_DEFAULT)
-          tags(text)
           tree = @source.erb(path)
           return if tree.nil?
 
           prepare(tree)
           Ast.each(tree) { |node| visit(node) }
+          parser(path, @source.text(path))
         end
 
-        # Each tag is read alone for what the joined tree no longer shows:
-        # where a tag ends.
-        def tags(text)
-          Erb.each_tag(text) do |kind, code, line|
-            next if ["#", "%"].include?(kind)
+        # What the template parser says of the file, where nothing was said of
+        # the line yet. It stops at the first thing it refuses, but for
+        # constants, which the walk has reported.
+        def parser(path, text)
+          tokens = Template::Lexer.tokenize(text, path)
+          names = Template::LocalNames.new(Template::Lexer.strict_locals?(tokens))
+          Template::Parser.declared_locals(tokens, path, names)
+          Template::ExprParser.new("", path, 1, names, constants: true, tags: tokens).parse_template
+        rescue Template::SyntaxError => e
+          line, message = e.message.delete_prefix("#{path}:").split(": ", 2)
+          return if message.start_with?(PARTIAL_BLOCK)
+          return if @findings.any? { |f| f.path == path && f.line == line.to_i && REFUSED.include?(f.rule.id) }
 
-            tag_code(code, line)
-            split = code.lines.index { |part| part.end_with?("\\\n") }
-            hit("views.punctuation", @path, line + split + 1, code.lines[split].strip) if split
-          end
+          hit("views.syntax", path, line.to_i, message.lines.first.strip)
         end
 
-        def tag_code(code, line)
-          parsed = Prism.parse(code)
-          whole = Source.whole?(parsed)
-          parsed = Prism.parse("#{code}\nend") unless whole
-          read = Source.whole?(parsed)
-          body = read ? parsed.value.statements.body : []
-          comment = parsed.comments.first
-          if comment && !(read && body.empty?)
-            hit("views.trailing_comment", @path, line + comment.location.start_line, comment.location.slice.strip)
-          end
-          extra = body[1] || (whole_block(body[0]) if whole)
-          hit("views.statements", @path, line + extra.location.start_line, Ast.snippet(extra)) if extra
-        end
-
-        # A `do ... end` that begins and ends in the tag.
-        def whole_block(node) = Ast.calls(node).find { |call| Ast.block?(call) && call.block.opening == "do" }
-
-        # Marks, before the walk, the nodes whose place in the tree decides
-        # what is said of them.
+        # Notes the form builders before the walk.
         def prepare(tree)
           @skip = {}.compare_by_identity      # said already with a node around it
-          @statement = {}.compare_by_identity # stands alone in a tag
-          @inner = {}.compare_by_identity     # an argument of another call
+          @shorthand = {}.compare_by_identity # the values `title:` leaves out
           @builders = {}                      # form builder => whether its form has a record
-          Ast.each(tree) { |node| place(node) }
-        end
-
-        def place(node)
-          case node
-          when Prism::StatementsNode
-            node.body.each { |child| @statement[child] = true } unless @skip.key?(node)
-          when Prism::ParenthesesNode then @skip[node.body] = true
-          when Prism::ImplicitNode then @skip[node.value] = true # `title:`
-          when Prism::BlockNode then brace_body(node) if node.opening == "{" && node.body
-          when Prism::CallNode
-            return if buffer?(node)
-
-            node.arguments&.arguments&.each { |arg| inside(arg) }
-            builder(node)
-          end
-        end
-
-        # `{ |x| ... }` within one tag; one that holds markup spans several.
-        def brace_body(block)
-          @skip[block.body] = true
-          return unless block.body.is_a?(Prism::StatementsNode) && block.body.body.size > 1 && !markup?(block)
-
-          found("views.statements", block)
-          block.body.body.each { |statement| @skip[statement] = true }
-        end
-
-        def markup?(block) = Ast.calls(block).any? { |call| buffer?(call) }
-
-        # A block's body and `#{ }` are read on their own.
-        def apart?(node) = node.is_a?(Prism::BlockNode) || node.is_a?(Prism::EmbeddedStatementsNode)
-
-        # The calls inside an argument.
-        def inside(node)
-          @inner[node] = true if node.is_a?(Prism::CallNode)
-          node.compact_child_nodes.each { |child| inside(child) unless apart?(child) }
+          Ast.calls(tree).each { |call| builder(call) unless buffer?(call) }
         end
 
         # `form_with(...) do |form|`: `form` is a builder. So is the one
@@ -190,38 +123,19 @@ module Cybertrain
         end
 
         def visit(node)
-          rule = SYNTAX[node.type]
-          if rule
-            found(rule, node) unless @skip.key?(node)
-          elsif (reader = BY_TYPE[node.type])
-            send(reader, node)
-          end
+          reader = BY_TYPE[node.type]
+          send(reader, node) if reader
         end
 
         # --- syntax ------------------------------------------------------------
 
-        # An `if` without `end` is a modifier, one without the word a ternary.
-        def condition(node)
-          word = node.is_a?(Prism::IfNode) ? node.if_keyword_loc&.slice : "unless"
-          return if word.nil? || word == "elsif"
+        def syntax(node) = found("views.syntax", node)
 
-          if node.end_keyword_loc.nil?
-            found("views.modifier", node)
-          elsif !@statement.key?(node)
-            found("views.syntax", node)
-          end
-        end
+        def returned(node) = found("views.return", node)
 
-        def subject(node)
-          found("views.case_without_subject", node) if node.predicate.nil?
-        end
-
-        def word_operator(node)
-          found("views.word_operator", node) if %w[and or].include?(node.operator_loc.slice)
-        end
-
-        def assignment(node)
-          found("views.nested_assignment", node) unless @statement.key?(node) || @skip.key?(node)
+        # `begin` with a `rescue` or an `ensure`; one without has none of them.
+        def guarded(node)
+          syntax(node) if node.rescue_clause || node.ensure_clause || node.else_clause
         end
 
         def constant(node)
@@ -230,57 +144,17 @@ module Cybertrain
           node.compact_child_nodes.each { |part| @skip[part] = true }
         end
 
-        def symbol(node)
-          return if node.opening_loc.nil? || node.opening_loc.slice == ":" && Ast.literal(node).match?(/\A[a-z_]/i)
-
-          # `"data-id": 1` opens with the quote alone.
-          found("views.quoted_symbol", node) if node.opening_loc.slice.start_with?(":")
-        end
-
         def string(node)
-          opening = node.opening_loc&.slice
-          if opening&.start_with?("%", "<<")
-            found("views.percent_literal", node)
-          elsif node.is_a?(Prism::InterpolatedStringNode)
-            found("views.syntax", node) if opening.nil? # "a" "b"
-          elsif opening != "'" && node.content_loc.slice.match?(ESCAPE)
-            found("views.string_escape", node)
-          end
+          syntax(node) if node.opening_loc&.slice&.start_with?("<<")
         end
 
-        def array(node)
-          if node.opening_loc&.slice&.start_with?("%")
-            found("views.percent_literal", node)
-          elsif node.elements.any?(Prism::KeywordHashNode)
-            found("views.syntax", node)
-          else
-            trailing_comma(node)
-          end
-        end
-
-        # `[a, b,]`, `{ a: 1, }`, `f(1,)`
-        def trailing_comma(node)
-          closing = node.closing_loc
-          return if closing.nil?
-
-          upto = node.slice.byteslice(0, closing.end_offset - node.location.start_offset)
-          found("views.punctuation", node) if upto.match?(/,\s*[\])}]\z/)
-        end
-
-        def number(node)
-          found("views.syntax", node) unless node.slice.match?(/\A-?\d[\d_]*(\.\d[\d_]*)?\z/)
-        end
-
+        # The parameters of a block or a lambda.
         def block(node)
-          parameters = node.parameters
-          return unless parameters.is_a?(Prism::BlockParametersNode) && (list = parameters.parameters)
-
-          if list.requireds.any?(Prism::MultiTargetNode)
-            found("views.destructuring", node)
-          elsif list.requireds.size > 2 || list.optionals.any? || list.rest || list.keywords.any? || list.block
-            found("views.block_parameters", node)
-          end
+          list = node.parameters.parameters if node.parameters.is_a?(Prism::BlockParametersNode)
+          syntax(node) if list && (list.keywords.any? || list.keyword_rest || list.block)
         end
+
+        def shorthand(node) = @shorthand[node.value] = true
 
         # --- calls ---------------------------------------------------------------
 
@@ -288,45 +162,12 @@ module Cybertrain
           return if buffer?(node)
 
           name = node.name.to_s
-          return operator(node, name) unless name.match?(/\A[a-z_]\w*[?!]?\z/i)
+          return syntax(node) if node.attribute_write? && name != "[]="
+          return unless name.match?(/\A[a-z_]\w*[?!]?\z/i)
 
-          call_syntax(node, name)
           return if @skip.key?(node)
 
           node.receiver ? method(node, name) : helper(node, name)
-        end
-
-        def operator(node, name)
-          if name == "!" && node.message == "not"
-            found("views.word_operator", node)
-          elsif !OPERATORS.include?(name) || (name == "[]" && node.arguments&.arguments&.size != 1)
-            found("views.syntax", node)
-          elsif %w[% *].include?(name) && string?(node.receiver)
-            found("views.format_operator", node)
-          end
-        end
-
-        def string?(node) = node.is_a?(Prism::StringNode) || node.is_a?(Prism::InterpolatedStringNode)
-
-        def call_syntax(node, name)
-          trailing_comma(node)
-          block_syntax(node, name) if Ast.block?(node)
-          return if node.arguments.nil? || node.opening_loc
-
-          first = node.arguments.arguments.first
-          return unless @inner.key?(node) || first.slice.match?(/\A(?:[(\[{!]|-\D)/)
-          return if name.match?(/\Acache(_if|_unless)?\z/) && first.is_a?(Prism::ArrayNode) && !@inner.key?(node)
-
-          found("views.command_argument", node)
-        end
-
-        def block_syntax(node, name)
-          loop = name.match?(/\Aeach(_with_index|_slice)?\z/) && node.receiver
-          if node.block.opening == "{"
-            found("views.brace_block", node) if node.receiver.nil? || loop || markup?(node.block)
-          elsif loop && node.block.parameters.nil?
-            found("views.block_parameters", node)
-          end
         end
 
         # --- a call without a receiver ----------------------------------------
@@ -339,22 +180,26 @@ module Cybertrain
           return (multipart(node) unless @multipart_helper) if @names.helpers.key?(name)
           return found("views.mail_url", node) if @mail.key?(@path) && request_bound?(node, name)
 
-          if node.variable_call? && (local?(name) || !(T::BUILT_IN.key?(name) || bare_rails_name?(name)))
+          if bare?(node) && (local?(name) || !(T::BUILT_IN.key?(name) || bare_rails_name?(name)))
             return if name.match?(/_(path|url)\z/)
-            return found("views.implicit_parameter", node) if name == "it" && !local?("it")
+            return if name == "it"
 
             @bare += 1
           elsif T::BUILT_IN.key?(name) then built_in(node, name)
           elsif T::MISSING.key?(name) then found(T::MISSING[name], node)
           elsif T::FLASH.include?(name) then nil
-          elsif T::KERNEL.include?(name) then found("views.syntax", node)
+          elsif T::RUBY.include?(name) then nil
+          elsif T::KERNEL.include?(name) then found("views.kernel_method", node)
           elsif name.match?(/_(path|url)\z/) || @path.start_with?("app/components/") then nil
           else found("views.unknown_helper", node)
           end
         end
 
+        # A name alone: a local or a call without arguments.
+        def bare?(node) = node.variable_call? || @shorthand.key?(node)
+
         def request_bound?(node, name)
-          return false if T::MISSING.key?(name) || (node.variable_call? && local?(name))
+          return false if T::MISSING.key?(name) || (bare?(node) && local?(name))
 
           T::REQUEST_BOUND.include?(name)
         end
@@ -364,7 +209,7 @@ module Cybertrain
         def bare_rails_name?(name)
           rule = T::MISSING[name]
           name == "csrf_meta_tag" || T::FLASH.include?(name) ||
-            %w[views.request_objects views.local_assigns views.turbo_tag views.action_cable_meta].include?(rule)
+            %w[views.request_objects views.turbo_tag views.action_cable_meta].include?(rule)
         end
 
         # Whether this file is a partial that is given `name`.
@@ -586,7 +431,6 @@ module Cybertrain
         def value_rule(node, name)
           arguments = node.arguments
           known = T::VALUES.include?(name)
-          return "views.first_n" if %w[first last].include?(name) && arguments
           return "views.relation" if query?(node, name)
           return "views.representation" if %w[representation preview previewable? representable?].include?(name)
           return ("views.variant" if Ast.positional(node).any?) if name == "variant"
@@ -732,6 +576,7 @@ module Cybertrain
               keywords = Ast.keywords(call)
               keywords.each_key { |key| found[key] = true }
               hash_keys(keywords["locals"]).each { |key| found[key] = true }
+              hash_keys(Ast.positional(call)[1]).each { |key| found[key] = true }
               as = Ast.literal(keywords["as"])
               found[as] = true if as
             end

@@ -26,6 +26,7 @@ module Cybertrain
           "image_tag" => [1, 1, %w[alt size class]], "javascript_importmap_tags" => [0, 1, []],
           "javascript_include_tag" => [1, 1, ANY], "javascript_tag" => [0, 1, %w[nonce id type data]],
           "l" => [1, 1, ANY], "label_tag" => [1, 2, ANY], "link_to" => [2, 2, LINK], "link_to_if" => [3, 3, LINK],
+          "local_assigns" => [0, 0, []],
           "link_to_unless" => [3, 3, LINK], "link_to_unless_current" => [2, 2, LINK], "localize" => [1, 1, ANY],
           "mail_to" => [1, 2, ANY], "number_to_currency" => [1, 1, %w[unit precision format minor_units]],
           "number_to_human" => [1, 1, %w[precision units minor_units]], "number_to_human_size" => [1, 1, []],
@@ -66,16 +67,17 @@ module Cybertrain
           current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call call_object_method
           component_pop component_push content data_attrs turbo_head flash_messages form_action form_record
           helper_arity!
-          helper_call helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
+          helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
           link_to_path lower_text model_key model_key__routes nested_url keyset_page_method keyset_pager_html
           outside_request!
-          page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper render_helper
+          page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper
+          render_given render_helper render_keywords
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
-          string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
+          string_url text_arg time_arg to_html yield loop form_record_url partial_html render_collection render_records
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
-          dom_id_of__form path_of__form record_of__form render_partial_scope asset_source asset_attrs nonce_attr translate_helper localize_helper blob_path
+          dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint asset_source asset_attrs nonce_attr translate_helper localize_helper blob_path
         ].freeze
 
         # These raise in a mail.
@@ -84,9 +86,9 @@ module Cybertrain
 
         # The helpers that ignore a keyword, or an argument too many, that
         # they do not know; the others raise.
-        IGNORES = %w[button_to content_for content_for? csrf_meta_tags csrf_token current_cycle escape fields_for flash
-                     form_with h link_to link_to_if link_to_unless link_to_unless_current paginate params pluralize
-                     rails_blob_path rails_blob_url raw request_path reset_cycle
+        IGNORES = %w[button_to content_for content_for? csrf_meta_tags csrf_token current_cycle fields_for flash
+                     form_with link_to link_to_if link_to_unless link_to_unless_current paginate params pluralize
+                     rails_blob_path rails_blob_url request_path reset_cycle
                      strip_links strip_tags time_ago_in_words truncate].freeze
 
         TAKES_BLOCK = %w[cache cache_if cache_unless content_for content_tag fields_for form_with javascript_tag render
@@ -120,7 +122,6 @@ module Cybertrain
                                   auto_discovery_link_tag],
           "views.turbo_tag" => %w[turbo_include_tags],
           "views.action_cable_meta" => %w[action_cable_meta_tag],
-          "views.local_assigns" => %w[local_assigns],
           "views.request_objects" => %w[request session cookies controller controller_name controller_path action_name
                                         response headers],
           "views.missing_helper" => %w[csrf_meta_tag debug escape_once escape_javascript j json_escape url_encode u
@@ -136,10 +137,12 @@ module Cybertrain
                                        atom_feed truncate_html content_tag_for div_for sanitize_css]
         }.flat_map { |rule, names| names.map { |name| [name, rule] } }.to_h.freeze
 
-        # Ruby's own, without a receiver.
-        KERNEL = %w[raise require block_given? rand puts print p pp binding loop format sprintf sleep lambda proc
-                    catch throw instance_variable_set instance_variable_get send public_send respond_to? method
-                    Integer Float String Array].freeze
+        # Ruby's own, without a receiver, that the template language has.
+        RUBY = %w[lambda proc loop method].freeze
+        # Those it has not.
+        KERNEL = %w[raise require block_given? rand puts print p pp binding format sprintf sleep catch throw
+                    instance_variable_set instance_variable_get send public_send respond_to? Integer Float String
+                    Array].freeze
 
         # The form builder's methods => the arguments each one reads.
         FORM = {
@@ -174,9 +177,13 @@ module Cybertrain
                     start_with? end_with? zero? positive? negative? abs round floor ceil year month day hour min sec
                     strftime count any? first last reverse join to_a sum max sort uniq compact flatten take drop
                     each_slice zip key? fetch keys values full_messages map collect select filter reject find detect
-                    all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index].freeze
-        WITH_ARGUMENTS = %w[include? start_with? end_with? round strftime join take drop each_slice zip key?
-                            fetch].freeze
+                    all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index
+                    match? match sub gsub scan split each_with_object index_by to_h tally each_key
+                    each_value each_pair each_cons reverse_each times upto downto step dig call to_proc
+                    in? presence].freeze
+        WITH_ARGUMENTS = %w[first last include? start_with? end_with? round strftime join take drop each_slice zip key?
+                            fetch match? match sub gsub scan split each_with_object each_cons upto downto step
+                            dig call in?].freeze
         # What a record, a file, a rich text and a page answer beside the
         # application's own names.
         RECORDS = %w[id persisted? new_record? destroyed? marked_for_destruction? to_param errors created_at updated_at
@@ -193,16 +200,16 @@ module Cybertrain
 
         # Ruby's and Active Support's methods that no value has.
         CORE = %w[
-          split many? without excluding exclude? one? to_sentence to_json to_fs to_formatted_s inspect try try! send
-          public_send presence presence_in in? is_a? kind_of? instance_of?
+          many? without excluding exclude? one? to_sentence to_json to_fs to_formatted_s inspect try try! send
+          public_send presence_in is_a? kind_of? instance_of?
           respond_to? class object_id then tap dup clone
-          freeze itself method instance_variable_get each_with_object inject reduce each_char each_key each_value
-          each_pair each_entry each_cons each_line reverse_each times upto downto step partition flat_map filter_map
-          in_groups_of in_groups find_index index rindex values_at dig except slice slice! merge deep_merge to_h
-          transform_values transform_keys transform_keys! to_set to_proc to_sym to_str to_date to_time to_datetime
-          chars bytes lines gsub sub gsub! sub! tr delete delete_if squish titleize titlecase humanize
+          freeze itself method instance_variable_get inject reduce each_char
+          each_entry each_line partition flat_map filter_map
+          in_groups_of in_groups find_index index rindex values_at except slice slice! merge deep_merge
+          transform_values transform_keys transform_keys! to_set to_sym to_str to_date to_time to_datetime
+          chars bytes lines gsub! sub! tr delete delete_if squish titleize titlecase humanize
           pluralize singularize parameterize underscore camelize classify dasherize constantize truncate truncate_words
-          swapcase center ljust rjust lstrip rstrip chomp chop chr ord hex next succ prev match match? scan casecmp
+          swapcase center ljust rjust lstrip rstrip chomp chop chr ord hex next succ prev casecmp
           casecmp? encode force_encoding unicode_normalize html_escape ago from_now since until
           iso8601 httpdate xmlschema
           beginning_of_day end_of_day beginning_of_week end_of_week beginning_of_month end_of_month beginning_of_year
@@ -210,7 +217,7 @@ module Cybertrain
           wday monday? sunday? saturday? on_weekend? advance change tomorrow yesterday second third fourth fifth
           second_to_last sample shuffle rotate transpose product combination push append prepend unshift pop shift
           insert concat even? odd? divmod modulo fdiv clamp between? truncate_bytes ordinalize ordinal to_c to_r
-          lazy cycle chunk_while tally index_by index_with pick minmax
+          lazy cycle chunk_while index_with pick minmax
           minute week demodulize deconstantize in_seconds in_minutes in_hours in_days extension
           byteslice bytesize byte_size kilobytes megabytes gigabytes minutes hours days weeks months years seconds
         ].uniq.freeze

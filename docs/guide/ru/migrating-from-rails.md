@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 128abe1384a3f6193b4793c14f58c3317cfd36ce34d5e49ae4539debd4e8f7e3
+source_sha256: b532ea63026d1ebe9e652e9ad86d01a32ca1e8fc84b35b8df0ccb042d25d08b5
 ---
 # Переход с Rails
 
@@ -319,7 +319,7 @@ end
 - Исключения: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotUnique` и остальные остаются как есть ([Исключения](models.md#exceptions)). Для того, которое здесь никто не возбуждает, gen называет строку.
 - Объекты форм: класс с `include ActiveModel::Model` остаётся как есть в `app/forms` или `app/models`; класс из другого места перенесите туда ([Объекты форм](models.md#form-objects)).
 - Миграции: скопируйте `db/migrate` как есть. Шаг, которому нет соответствия, например столбец-массив или модель приложения, останавливает `cybertrain db migrate`; что написать, сказано в разделе [Миграции Rails](models.md#rails-migrations).
-- Представления: ERB интерпретируется против фиксированного набора методов, поэтому представление вызывает атрибуты моделей и хелперы, а не произвольный Ruby; переносите логику в хелперы или контроллер ([Отличия от ERB в Rails](template-language.md#differences-from-rails-erb)).
+- Представления: блоки, лямбды, присваивания, диапазоны, регулярные выражения, `local_assigns` и комментарий `locals:` со значениями по умолчанию остаются как написаны и значат то же, что в Rails. То, что представление может вызвать, — это список: атрибуты моделей, хелперы и [методы каждого типа](template-language.md#per-type-method-table). Константы (`Time.now`, `Post::STATES`), heredoc, `$1` и `begin ... rescue` переносите в хелпер или контроллер ([Чего нельзя написать в шаблоне](template-language.md#what-a-template-cannot-say)).
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).
 - Конфигурация: `config/app.rb`, `config/environments/*.rb` ([Окружения](configuration.md#environments)) и переменные окружения вместо `config/application.rb` и credentials.

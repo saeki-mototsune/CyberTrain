@@ -1,0 +1,3 @@
+<% ["/posts", "/posts/1", "x"].each do |path| -%>
+<%= case path when %r{\A/posts/\d+\z} then "show" when /\A\/posts/ then "index" else "none" end %>
+<% end -%>

@@ -145,7 +145,7 @@ end
 test "a template error is a 500 page naming the template and line" do
   res = CLIENT.get("/broken")
   assert_equal 500, res.status
-  assert_includes res.body, "<h1>Cybertrain::Template::RuntimeError</h1>"
+  assert_includes res.body, "<h1>Cybertrain::Template::UnknownCall</h1>"
   assert_includes res.body, "Template: pages/broken.html.erb, line 2"
   assert_includes res.body, "no_such_helper"
   assert_includes res.body, "GET /broken HTTP/1.1"

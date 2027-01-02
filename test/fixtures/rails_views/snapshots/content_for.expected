@@ -1,0 +1,30 @@
+=== content_for/a_slot_with_nothing
+|true|false
+=== content_for/appending
+
+a<b>b</b>c&lt;
+=== content_for/asking
+false true
+=== content_for/asking_for_an_empty_one
+false false
+=== content_for/escaping
+
+Tea &amp; &lt;b&gt;cake&lt;/b&gt; <i> Tea &amp; &lt;b&gt;cake&lt;/b&gt;
+=== content_for/flush
+
+new
+=== content_for/in_a_loop
+
+<ul><li>0apple</li><li>1&lt;fig&gt;</li><li>2cherry</li></ul>
+=== content_for/inside_a_helper_block
+<div>in</div>
+deep
+=== content_for/locals_in_the_block
+
+changed gone changedIvar title
+=== content_for/printed_by_mistake
+[] [] yz
+=== content_for/provide
+P
+=== content_for/reading
+1 true||

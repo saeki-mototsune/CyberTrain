@@ -7,13 +7,12 @@ ok   a code tag alone on its line swallows its indentation and newline
 ok   a comment tag alone on its line is trimmed like a code tag
 ok   output tags are never trimmed automatically
 ok   a code tag sharing its line with text is not trimmed
+ok   a tag's line is taken as Rails takes it
+ok   a line end is a newline in the page, whatever the source has
 ok   explicit <%- -%> trimming
 ok   <%% is a literal <% and %%> inside a tag is a literal %>
 ok   unterminated tag is a SyntaxError with the line
-ok   locals comment on line 1 declares strict locals
-ok   empty locals comment means no locals are allowed
-ok   no locals comment is not strict
-ok   malformed locals comment is a SyntaxError
+ok   a locals comment makes the locals strict, wherever it stands
 ok   a tag's src_at is where its code starts in the source, on its own line
 ok   a lexer error says where it is
-18 tests, 38 assertions, 0 failures
+17 tests, 46 assertions, 0 failures

@@ -1,0 +1,3 @@
+<% if content_for?(:nav) %><nav><%= yield :nav %></nav><% end %>
+<% if content_for?(:aside) %><aside><%= yield :aside %></aside><% else %>no aside<% end %>
+<%= yield %>

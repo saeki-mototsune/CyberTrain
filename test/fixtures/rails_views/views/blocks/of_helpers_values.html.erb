@@ -1,0 +1,5 @@
+<%= content_tag :p do %><% "value<" %><% end %>
+<%= content_tag :p do %>text<% "value" %><% end %>
+<%= content_tag :p do %><% 5 %><% end %>
+<%= content_tag(:p) { next "early" if yes; "late" } %>
+<%= content_tag :p do %>kept<% next "lost" if yes %>never<% end %>

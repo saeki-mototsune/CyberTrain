@@ -1,0 +1,2 @@
+<% words.each_with_index do |word, i| %><% content_for :items do %><li><%= i %><%= word %></li><% end %><% end %>
+<ul><%= yield :items %></ul>

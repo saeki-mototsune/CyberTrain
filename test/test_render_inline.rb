@@ -107,7 +107,7 @@ end
 
 ROOT = Dir.mktmpdir("cybertrain-render-inline")
 FILES = {
-  "app/components/card_component.html.erb" => "<div class=\"card\"><h2><%= title %></h2><p><%= value_text %></p><%= content %></div>",
+  "app/components/card_component.html.erb" => "<div class=\"card\"><h2><%= @title %></h2><p><%= value_text %></p><%= content %></div>",
   "app/views/articles/_form.html.erb" => "<%# locals: (article:) %>\n" \
                                          "<%= form_with(model: article) do |f| %>\n" \
                                          "  <div class=\"field\"><%= f.label :title %>\n  <%= f.text_field :title %></div>\n" \

@@ -1,0 +1,9 @@
+<%= tag.div \
+      id: "bubble",
+      class: "bubble",
+      data: {
+        controller: "bubble",
+        action: "turbo:morph-element->bubble#update:self",
+      } do %>
+  <span><%= name %></span>
+<% end %>

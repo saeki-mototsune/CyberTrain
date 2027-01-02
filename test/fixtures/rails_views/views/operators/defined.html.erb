@@ -1,0 +1,4 @@
+<%= defined?(name) %> <%= defined?(nowhere).nil? %> <%= defined?(@title) %> <%= defined?(@nowhere).nil? %>
+<% if defined?(nowhere) && nowhere %>a<% else %>b<% end %>
+<%= defined?(name) ? name : "none" %> <%= defined?(truncate) %>
+<% if !defined? nowhere %>c<% end %>

@@ -1,0 +1,6 @@
+<% (1..5).each_slice(2) do |slice| %>
+  <tr><% slice.each do |n| %><td><%= n %></td><% end %></tr>
+<% end %>
+<% (1..5).each_slice(2) do |a, b| %><%= a %>-<%= b %>;<% end %>
+<% numbers.each_cons(2) do |a, b| %><%= a %><%= b %>;<% end %>
+<%= (1..5).each_slice(2).map(&:sum) %> <%= (1..5).each_slice(2).to_a.size %>

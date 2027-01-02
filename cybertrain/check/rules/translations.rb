@@ -74,7 +74,7 @@ module Cybertrain
             return unless call.args.size == 1
 
             key = TemplateUses.literal(call.args[0])
-            return @findings.leave_unjudged if key.nil? || @own
+            return @findings.leave_unjudged if key.nil? || @own || call.kwarg_names.include?("**")
 
             at = call.kwarg_names.rindex("count")
             count = at && (call.kwarg_values[at].is_a?(T::IntLit) ? call.kwarg_values[at].int_value : :unknown)

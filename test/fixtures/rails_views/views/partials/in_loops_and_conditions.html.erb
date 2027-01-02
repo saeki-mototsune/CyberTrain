@@ -1,0 +1,5 @@
+<% words.each do |word| %>
+  <%= render "row", word: word if word.size > 4 %>
+<% end %>
+<%= render("row", word: "last") unless no %>
+<% if render("row", word: "x").present? %>printed<% end %>

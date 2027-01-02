@@ -1,0 +1,2 @@
+<%= render partial: "options/pair", locals: { a: 1, "b": 2 } %>
+<% locals = { a: 3, b: 4 } %><%= render "options/pair", **locals %><%= render partial: "options/pair", locals: locals %>

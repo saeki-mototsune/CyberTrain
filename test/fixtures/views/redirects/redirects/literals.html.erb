@@ -24,3 +24,6 @@
 <%= polymorphic_url(@post, @asked) %>
 <%= polymorphic_path(@post, @asked) %>
 <%= url_for(@asked) %>
+<% own = { action: :index, host: "x.y" } %><%= link_to "a", own %>
+<%= link_to "a", { action: :index, **@asked } %>
+<% own = { action: :index, **@asked, page: 2 } %><%= link_to "a", own %>

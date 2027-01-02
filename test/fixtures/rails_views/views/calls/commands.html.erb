@@ -1,0 +1,5 @@
+<%= truncate text, length: 12 %>
+<%= raw h name %>
+<%= safe_join [name, count], "-" %>
+<%= pluralize count, "person" %> <%= pluralize 1, "person" %>
+<%= content_tag :b, name, class: "x" %>

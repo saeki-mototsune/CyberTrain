@@ -1,0 +1,6 @@
+<%= render "row", word: name %>
+<%= render partial: "row", locals: { word: title } %>
+<%= render partial: "partials/row", locals: { word: 1 } %>
+<%= render("row", word: "x") %>
+<%= render :partial => "row", :locals => { :word => "old" } %>
+<%= render "shared/note", text: "<" %>

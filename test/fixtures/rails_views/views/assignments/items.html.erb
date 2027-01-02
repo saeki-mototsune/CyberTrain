@@ -1,0 +1,4 @@
+<% list = [1, 2] %><% list[1] = 5 %><% list[3] = 9 %><%= list.size %> <%= list[1] %> <%= list[2].nil? %>
+<% h = {} %><% h["a"] = 1; h["a"] += 1; h["b"] ||= 7; h["b"] ||= 8 %><%= h["a"] %> <%= h["b"] %> <%= h.size %>
+<% counts = { "x" => 0 }; words.each { |word| counts["x"] += word.size } %><%= counts["x"] %>
+<% a, h["c"] = 1, 2 %><%= h["c"] %>

@@ -1,0 +1,8 @@
+<% case kind %>
+<% when :published %>
+  <b>live</b>
+<% when :draft, :review %>
+  <i>not yet</i>
+<% else %>
+  ?
+<% end %>

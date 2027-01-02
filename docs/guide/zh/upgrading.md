@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: b919c9d9217a732f58788b184068074b94359c74b403fa2b9bc43ac9d33b85eb
+source_sha256: 4d260943cec8a80a83ca81f0bb3dfd8dd0797d4f4b2d16f82876f8b51bc8fefd
 ---
 # 升级
 
@@ -656,6 +656,31 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - 邮件或广播中的 `*_url` 辅助方法以 `Cybertrain.url_root` 开头，不再抛出 `Cybertrain::Views::OutsideRequest`。在那里使用之前，请在 `config/app.rb` 中设置它。
 - `stylesheet_link_tag` 和 `javascript_include_tag` 把以前忽略的选项写成属性。
 - 模板中的 `t("x_html", default: text)` 与 Rails 一样转义 `default:`；`render html:` 不仅转义 String，也转义列表或其他对象的文本。对于自己编写的 HTML，请写 `default: raw("<b>None</b>")` 和 `render html: Cybertrain::Html.safe(text)`。富文本仍照原样发送。
+
+### 从 0.6.1：模板
+
+模板现在接受几乎全部的 Ruby 语法，含义也与 Rails 8.1 相同（[模板语言](template-language.md)）。有些以前能用的模板，行为会改变。`cybertrain check` 会报告前三行，其中第三行限于由模板自身写出 Hash 的情况：
+
+| 模板中 | 0.6.1 | 现在，与 Rails 相同 |
+| --- | --- | --- |
+| `title`，而只设置了 `@title` | `@title` 的值 | 错误 `undefined helper 'title' (did you mean @title?)`：请写 `@title` |
+| 局部模板中的 `title`，它是渲染该局部模板的页面的局部变量 | 页面的值 | 同样的错误：请传入，`render "form", title: title` |
+| `h[:size]` 和 `h["size"]` | 一个键 `"size"` | 两个键：Hash 中没有的那个为 `nil` |
+| 组件模板中的 `title` | `@title` 的值 | 错误：请写 `@title`，或在组件中加上 `attr_reader :title` |
+| 组件中与内置辅助方法同名（`tag`、`t`）的公开方法或 `attr_reader` | 在其模板中无法调用到 | gen 会停止：请换一个名称 |
+| 布局中的 `title`，它是页面赋值的局部变量 | 页面的值 | 错误：请给 `@title` 赋值，或使用 `content_for` |
+| `items.size -1` | 元素个数减 1 | 错误，因为 Ruby 读作 `size(-1)`：请写 `items.size - 1` |
+| 与文本相邻的标签上的 `-%>` 和 `<%-` | 去掉换行和空白 | 不改变任何东西；`<%= x -%>` 和以前一样去掉换行 |
+| `group_by` | 键是 String | 键是块的值：`groups[:draft]`、`groups[true]` |
+
+<!-- list: points -->
+- 第三行不会报错：缺少的键什么都不输出。请查找键为 String、而模板用 Symbol 或数字读取的 Hash：json 列（`post.meta["size"]`）、解析后的 JSON，以及 `count_by`（`counts[article.id.to_s]`）。`group(:article_id).count` 的键是数字，所以 `counts[article.id]` 保持不变。`params` 和 `flash` 仍然两种方式都能读取。
+- 由 Ruby 代码以 Symbol 键创建的 Hash（`{ size: 1 }`）现在可以用 `h[:size]` 读取。以前得到的是 `nil`，所以请去掉为此所做的变通。
+- 键为文本的 Hash 不能设置辅助方法的行为：含有键 `"partial"` 的 `render(**hash)` 是错误。请把选项写成关键字。
+- 循环中的键也是所写的键：在 `{ draft: 1 }.each do |key, n|` 之后，`when "draft"` 不再匹配 `:draft`。
+- 对于空行有意义的页面，例如纯文本邮件或 `<pre>`，请比较它们的 HTML。
+- 如果你有名为 `loop` 或 `local_assigns` 的辅助方法，gen 会拒绝：这两个名称现在属于框架。
+- 对空集合调用 `render` 现在返回 `nil`，不再是空文本：`render(@posts) || "None yet"` 会输出后备文本。
 
 ### 从 0.6.1：邮件
 

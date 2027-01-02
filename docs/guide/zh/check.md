@@ -1,5 +1,5 @@
 ---
-source_sha256: b082695b6caa1e3c732e27823612cb3e41f02f88d67e110924ecc579730bc0be
+source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -58,6 +58,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `template-unknown-helper` | 错误 | 模板中既不是局部变量也不是辅助方法的名字 |
 | `template-helper-arguments` | 错误 | 用辅助方法不接受的参数调用它 |
 | `template-unknown-method` | 错误 | 模板中，值在那里没有的方法 |
+| `template-hash-key` | 错误 | Hash 中写作 `a:` 的键用 `"a"` 读取，或者相反；Hash 或读取方式无法确定时为警告 |
 | `route-unknown-helper` | 错误 | 没有任何路由提供的 `_path` 或 `_url` 辅助方法 |
 | `route-helper-arguments` | 错误 | 没有为每个路径段提供值的路由辅助方法 |
 | `route-unloaded-class` | 错误 | `config/routes.rb` 的约束、重定向或 `direct` 调用，但服务器没有任何文件加载的类 |
@@ -107,6 +108,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `job-hidden-policy` | 警告 | 写在另一行之上的 `retry_on`、`discard_on` 或 `rescue_from`，而下面那行（例如 `StandardError`）也处理它的错误：在匹配的各行中使用最后一行 |
 | `job-constant-key` | 警告 | `limits_concurrency` 的 `key:` 以文本写出了 `perform` 某个参数的名字：它对每个作业都是同一个键 |
 | `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
+| `template-helper-for-ivar` | 警告 | 像 `notice` 这样读取内置辅助方法的名称，而该页面的每个动作都设置了 `@notice`，却没有模板读取它 |
 | `template-ignored-argument` | 警告 | 模板的辅助方法忽略的选项 |
 | `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |
 | `i18n-argument-mismatch` | 警告 | 各语言区域之间 `%{name}` 不同的文本 |
@@ -135,7 +137,7 @@ render :edti, status: :unprocessable_entity
 ```
 
 ```text 输出 — cybertrain check
-show.html.erb: unexpected 'do' in 'admin? do' [template-syntax]
+show.html.erb: 'admin?' without 'end' [template-syntax]
 show.html.erb: no partial "comments/from": app/views/comments/_from.html.erb does not exist [template-missing-partial]
 show.html.erb: component comment takes no keyword coment: [template-component]
 new.html.erb: partial articles/form misses article and is given post, which it does not declare [template-strict-locals]

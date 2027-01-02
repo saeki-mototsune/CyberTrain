@@ -1,0 +1,2 @@
+<% sizes = words.each_with_object({}) { |word, memo| memo[:"#{word}"] = word.size } %><%= sizes[:apple] %> <%= sizes["apple"].nil? %>
+<% sizes = words.each_with_object({}) { |word, memo| memo[word] = word.size } %><%= sizes["apple"] %> <%= sizes[:apple].nil? %>

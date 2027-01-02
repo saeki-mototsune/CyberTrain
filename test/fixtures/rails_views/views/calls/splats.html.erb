@@ -1,0 +1,5 @@
+<% args = [:b, name]; more = { class: "x", id: "y" } -%>
+<%= content_tag(*args, **more) %>
+<%= content_tag :i, name, **more, title: "t" %>
+<%= content_tag(*args, **{}) %>
+<%= safe_join([*words, *numbers, *nil]) %>

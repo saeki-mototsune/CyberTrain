@@ -8,4 +8,4 @@ ok   blank text between case and the first when is dropped
 ok   case inside each, and an assignment inside a when stays block-local
 ok   nested case
 ok   syntax errors name the line
-10 tests, 35 assertions, 0 failures
+10 tests, 33 assertions, 0 failures

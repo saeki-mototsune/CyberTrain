@@ -1,0 +1,4 @@
+<% total = 0 %>
+<% numbers.each do |n| %><% total += n %><% end %>
+<%= total %>
+<% numbers.each do |n| %><% seen ||= 0; seen += n %><%= seen %>,<% end %>

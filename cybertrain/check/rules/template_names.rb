@@ -37,7 +37,7 @@ module Cybertrain
 
             call.kwarg_names.each_with_index do |name, at|
               value = call.kwarg_values[at]
-              next if known.include?(name) || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
+              next if known.include?(name) || name == "**" || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
 
               ignored(findings, source, call, name, call.kwarg_ats[at], known)
             end
@@ -108,10 +108,22 @@ module Cybertrain
             known, who = given
             return @findings.leave_unjudged(read.size) if known.nil?
 
-            read.each { |name, nodes| unassigned(name, nodes, known, who) unless known.include?(name) }
+            asked = @app.render_sites.uses(@key).asked
+            read.each do |name, nodes|
+              next if known.include?(name) || asked.include?("@#{name}") || in_template?(name)
+
+              unassigned(name, nodes, known, who)
+            end
           end
 
           private
+
+          # Whether some template assigns it, which the layout, its partials
+          # and the page around them then have.
+          def in_template?(name)
+            sites = @app.render_sites
+            sites.keys.any? { |key| sites.uses(key)&.given&.include?("@#{name}") }
+          end
 
           def walk(value, read)
             return value.each { |item| walk(item, read) } if value.is_a?(Array)
@@ -138,6 +150,8 @@ module Cybertrain
             names = infos.flat_map do |info|
               Gen::ControllersEmitter.visible_ivars(info, @app.controllers, @app.controller_concerns)
             end
+            # A component has its own, which go on to the partials it renders.
+            names += context.names.grep(/\A@/) { |name| name.delete_prefix("@") }
             [names.to_set, wearing(infos.map(&:class_name))]
           end
 

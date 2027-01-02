@@ -1,0 +1,56 @@
+=== calls/arguments_over_lines
+<p class="a" id="b">Ann</p>
+<p class="a" data-controller="x" data-action="y">Ann</p>
+=== calls/chains
+Quick Brown Fox
+16
+apple
+6 &amp; 4
+=== calls/commands
+the quick...
+Ann
+Ann-3
+3 people 1 person
+<b class="x">Ann</b>
+=== calls/continued_line
+<p>Ann</p>
+3
+=== calls/indexing
+3 2 true b 3 two
+3 4 3 &lt; true
+=== calls/item_with_a_space_as_an_argument
+3 days 1 day
+=== calls/methods_of_nil_and_truth
+0 0 0.0 0 nil
+none none none the quick brown fox
+true true nil nil rescued
+true true false true true false 1
+=== calls/methods_of_safe_text
+<b>x</b> &lt;B&gt;X&lt;/B&gt; &lt;b&gt;x&lt;/b&gt; &lt;b&gt;x&lt;/b&gt; true false true
+34 ab too few
+=== calls/nested_commands
+<p id="a">the qu...</p>
+<p class="b">3 items</p>
+Ann
+=== calls/parentheses
+3x Ann 3 a||
+3
+=== calls/predicates_and_blanks
+true true true true false true
+true true true true false
+=== calls/question_and_colon
+f
+has 3
+=== calls/raw_truncate
+Tea &amp;...
+=== calls/shorthand_keywords
+<b id="x">Ann</b>
+the quick␠
+=== calls/splats
+<b class="x" id="y">Ann</b>
+<i class="x" id="y" title="t">Ann</i>
+<b>Ann</b>
+apple&lt;fig&gt;cherry312
+=== calls/trailing_comma
+the qui...
+true
