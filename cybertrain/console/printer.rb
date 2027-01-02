@@ -127,7 +127,7 @@ module Cybertrain
       end
 
       def self.relation_text(rel)
-        text = +"#<#{rel.class.name} #{rel.to_sql}"
+        text = +"#<#{rel.class.name} #{rel.bound_sql__sql}"
         binds = rel.binds
         text << " binds: " << inline(binds) unless binds.empty?
         text << ">\n"
