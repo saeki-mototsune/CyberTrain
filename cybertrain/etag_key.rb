@@ -117,7 +117,7 @@ module Cybertrain
 
     def self.relation_key(relation, version)
       parts = Array.new(0) { "" }
-      parts << relation.to_sql
+      parts << relation.bound_sql__sql
       parts << list_key(relation.binds)
       parts << version
       list_key(parts)

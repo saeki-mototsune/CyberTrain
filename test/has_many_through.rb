@@ -88,7 +88,7 @@ test "the reader is one Relation over the target, joined with the middle table" 
   seed
   p1 = post_titled("p1")
   assert_equal "SELECT `tags`.* FROM `tags` INNER JOIN `taggings` ON `tags`.`id` = `taggings`.`tag_id` " \
-               "WHERE `taggings`.`post_id` = ?", p1.tags.to_sql
+               "WHERE `taggings`.`post_id` = ?", p1.tags.bound_sql__sql
   assert_equal ["ruby", "sql"], tag_names(p1.tags.order(id: :asc).to_a)
   assert_equal ["ruby", "sql"], tag_names(p1.labels.order(id: :asc).to_a)
 end

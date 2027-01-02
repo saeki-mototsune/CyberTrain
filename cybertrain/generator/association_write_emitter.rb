@@ -59,13 +59,7 @@ module Cybertrain
 
         src = +"  def held_one__assoc(name)\n    case name\n"
         ones.each do |plan|
-          n = plan.name
-          held = "@#{n}_loaded"
-          if plan.kind == :belongs_to
-            held += " && @#{n}_loaded_key == #{asked_key(plan)}"
-            held += " && @#{n}_loaded_type == Cybertrain::Cast.str(@#{plan.type_column})" if plan.polymorphic?
-          end
-          src << "    when \"#{n}\" then #{held} ? @#{n}_record : nil\n"
+          src << "    when \"#{plan.name}\" then #{held_when(plan)} ? @#{plan.name}_record : nil\n"
         end
         src << "    end\n  end\n\n  def give_one__assoc(name, record)\n    case name\n"
         ones.each do |plan|
@@ -79,6 +73,17 @@ module Cybertrain
           src << "      end\n"
         end
         src << "    end\n    nil\n  end\n\n"
+      end
+
+      # When a has_one or a belongs_to is read already, for the key that the
+      # record has now.
+      def self.held_when(plan)
+        held = "@#{plan.name}_loaded"
+        return held unless plan.kind == :belongs_to
+
+        held += " && @#{plan.name}_loaded_key == #{asked_key(plan)}"
+        held += " && @#{plan.name}_loaded_type == Cybertrain::Cast.str(@#{plan.type_column})" if plan.polymorphic?
+        held
       end
 
       # count_rows__assoc: this record's counter_cache column moves with rows

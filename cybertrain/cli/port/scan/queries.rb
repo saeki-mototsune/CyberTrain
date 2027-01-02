@@ -27,8 +27,7 @@ module Cybertrain
           "load_async" => "models.query_missing", "skip_preloading!" => "models.reflection",
           "preload_associations" => "models.reflection", "sanitize_sql_for_conditions" => "models.sanitize_sql",
           "sanitize_sql_for_order" => "models.sanitize_sql", "sanitize_sql_for_assignment" => "models.sanitize_sql",
-          "find_by_sql" => "models.connection", "count_by_sql" => "models.connection",
-          "arel_table" => "models.sql_builder", "create_with" => "models.create_with",
+          "create_with" => "models.create_with",
           "find_signed" => "models.token", "find_signed!" => "models.token"
         }.freeze
 
@@ -90,12 +89,24 @@ module Cybertrain
         VALUE_METHODS = %w[pluck pick group sum minimum maximum average].freeze
         VALUE_TERM = /\A(?<of>[A-Za-z_]\w*\(\g<of>?\)|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\z/
         # Query methods that do not take `Arel.sql(text)`.
-        NAMES_ONLY = %w[select regroup from joins left_joins left_outer_joins average].freeze
+        NAMES_ONLY = %w[regroup from joins left_joins left_outer_joins average].freeze
+        # What an expression of Arel has (cybertrain/arel).
+        AREL = %w[eq not_eq gt gteq lt lteq between not_between in not_in matches does_not_match matches_any matches_all
+                  and or not asc desc nulls_first nulls_last lower count sum average minimum maximum + - * / as
+                  [] coalesce name to_sql to_s freeze].freeze
+        # What `connection` has (Cybertrain::RawConnection).
+        CONNECTED = %w[execute exec_query select_all select_one select_rows select_value select_values exec_update
+                       exec_delete update delete insert exec_insert quote quote_string quote_column_name
+                       quote_table_name adapter_name transaction transaction_open? table_exists? data_source_exists?
+                       column_exists? active?].freeze
+        # What `association(:name)` has (Cybertrain::AssociationHandle).
+        HELD = %w[owner loaded? target target= reset reload reader].freeze
         PERIOD = /\Aall_(day|week|month|quarter|year)\z/
 
         BROADCAST = /\Abroadcast_(append|prepend|replace|update|remove|before|after|refresh|render|action)
                      (_later)?(_to)?\z/x
-        CONNECTION = /\A(lease_|with_)?connection(_pool|_db_config)?\z/
+        CONNECTION = /\A(lease_|with_)?connection\z/
+        POOL = /\Aconnection_(pool|db_config|handler)\z/
         TRANSACTION_OPTIONS = %w[requires_new isolation].freeze
 
         RAILS = {
@@ -177,7 +188,7 @@ module Cybertrain
           when Prism::CallNode
             call(node, scope, locals)
             return if included_modules?(node)
-            return walk(node.arguments, scope, locals) if arel_text?(node)
+            return walk(node.arguments, scope, locals) if arel?(node)
           when Prism::ConstantReadNode, Prism::ConstantPathNode
             constant(node)
             return
@@ -315,6 +326,8 @@ module Cybertrain
           rules << preload(node) if %w[includes preload eager_load].include?(name)
           rules << "models.batches" if batches_enumerated?(node, name)
           rules << "models.reorder" if merges_a_part?(node, name)
+          rules << "models.connection" if beyond_connection?(node, name)
+          rules << "models.reflection" if beyond_association?(node, name)
           rules << "models.sql_builder" if arel_refused?(node, name) || plain_sql?(node, name)
           rules
         end
@@ -338,8 +351,7 @@ module Cybertrain
           when "find_by_token_for", "find_by_token_for!" then "models.token" if relation?(node.receiver)
           when "new" then "models.query_missing" if relation?(node.receiver)
           when "build", "create", "create!" then "models.query_missing" if given_a_list?(node)
-          when CONNECTION then "models.connection" if record_class?(node.receiver)
-          when "association" then "models.reflection" if first(node) && Ast.literal(first(node))
+          when POOL then "models.connection" if record_class?(node.receiver)
           when "variant" then "models.attachment_variants" if named_variant?(node)
           when *BATCHES then "models.batches" if batches?(node, name)
           when *MISSING, "update", "update!", "insert", "insert!", "count" then of_records(node, name)
@@ -570,6 +582,20 @@ module Cybertrain
           %w[ActiveRecord::Base ApplicationRecord self.class].include?(receiver.slice) || model_constant?(receiver)
         end
 
+        # A method of Rails' adapters alone, on what `connection` answers.
+        def beyond_connection?(node, name)
+          made = node.receiver
+          made.is_a?(Prism::CallNode) && made.name.match?(CONNECTION) && record_class?(made.receiver) &&
+            !CONNECTED.include?(name)
+        end
+
+        # A method of Rails' association objects alone: `association(:user).klass`.
+        def beyond_association?(node, name)
+          made = node.receiver
+          made.is_a?(Prism::CallNode) && made.name == :association && Ast.positional(made).size == 1 &&
+            Ast.literal(first(made)) && !HELD.include?(name)
+        end
+
         # Whether every term is one that order takes. What only the running
         # application knows (a variable, a method) passes.
         def order?(node, name)
@@ -586,7 +612,7 @@ module Cybertrain
           when Prism::KeywordHashNode, Prism::HashNode
             node.elements.grep(Prism::AssocNode).all? { |pair| order_key?(pair.key) }
           when Prism::CallNode
-            arel_text?(node) || !node.slice.match?(/\A(::)?Arel\b|arel_table|\A(\w+\.)?sanitize_sql/)
+            arel_made?(node) || !node.slice.match?(/\A(::)?Arel\b|\A(\w+\.)?sanitize_sql/)
           else true
           end
         end
@@ -604,16 +630,25 @@ module Cybertrain
           !key.slice.match?(/\A(::)?Arel\b|arel_table/)
         end
 
-        # `Arel.sql(text)`, the one thing of Arel that is here.
-        def arel_text?(node)
-          node.is_a?(Prism::CallNode) && node.name == :sql && Ast.receiver(node)&.delete_prefix("::") == "Arel" &&
-            node.arguments&.arguments&.size == 1
+        # `Arel.sql(text)`, with a value for each `?`.
+        def arel_text?(node) = arel?(node) && node.name == :sql
+
+        # `Arel.sql(text)`, `Arel.star`.
+        def arel?(node)
+          node.is_a?(Prism::CallNode) && %i[sql star].include?(node.name) &&
+            Ast.receiver(node)&.delete_prefix("::") == "Arel"
         end
 
-        # `select(Arel.sql("..."))`, `Arel.sql("...").as("x")`,
-        # `pluck(Arel.sql("a, b"))`
+        # An expression of Arel: `Post.arel_table[:views].gt(3)`.
+        def arel_made?(node) = chain(node).any? { |call| call.name == :arel_table || arel?(call) }
+
+        # `arel_table.project(...)`, `relation.arel.join_sources`,
+        # `joins(Arel.sql("..."))`, `pluck(Arel.sql("a, b"))`
         def arel_refused?(node, name)
-          return true if arel_text?(node.receiver)
+          made = node.receiver
+          return true if arel_made?(made) && !AREL.include?(name)
+          asked = made.is_a?(Prism::CallNode) && made.name == :arel && made.arguments.nil?
+          return true if asked && !%w[exists as].include?(name)
 
           texts = Ast.positional(node).select { |one| arel_text?(one) }
           return texts.any? { |one| several?(first(one)) } if %w[pluck pick].include?(name)

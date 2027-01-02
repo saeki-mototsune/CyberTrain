@@ -10,16 +10,16 @@ module Cybertrain
                     first! last! second! third! fourth! fifth! forty_two! second_to_last! third_to_last! take! sole
                     find_sole_by].freeze
         MAYBE_RECORD = %w[first last second third fourth fifth forty_two second_to_last third_to_last find_by].freeze
-        RECORDS = %w[to_a destroy_all destroy_by].freeze
+        RECORDS = %w[to_a destroy_all destroy_by find_by_sql].freeze
         # Those that hand the block the new record.
         MAKING = %w[find_or_create_by find_or_create_by! find_or_initialize_by create_or_find_by create_or_find_by!
                     first_or_create first_or_create! first_or_initialize].freeze
         # A relation's, and its model's class.
         QUERY = {
           integer: %w[count size length delete_all delete_by update_all update_all_sql increment update_counters touch_all
-                      sum_int],
+                      sum_int count_by_sql],
           float: %w[sum_float], bool: %w[exists? empty? any? none? one? many? include? member? exclude?],
-          hash: %w[count_by count_by_sql sum_int_by sum_float_by]
+          hash: %w[count_by sum_int_by sum_float_by]
         }.flat_map { |kind, names| names.map { |name| [name, kind] } }.to_h.freeze
         # The kinds of value that are one id.
         ONE_ID = %i[integer float string symbol].freeze

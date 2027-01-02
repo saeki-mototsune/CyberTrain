@@ -1,0 +1,7 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   an application loads the parts of the framework that its SQL names, and no others
+ok   a name of a SELECT that the application calls gets a reader
+ok   a default_scope is a block or a lambda without arguments, one for a model
+ok   a subclass on its parent's table takes the parent's default_scope and has none of its own
+ok   a job finds its record argument without the default_scope
+6 tests, 27 assertions, 0 failures

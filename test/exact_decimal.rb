@@ -317,7 +317,7 @@ test "the readers and SQL texts that would take a count for the value are refuse
    -> { LedgerEntry.sum_float_by(:memo, :amount) }, -> { LedgerEntry.where_like(:amount, "1") },
    -> { LedgerEntry.where("amount > ?", 10) }, -> { LedgerEntry.where_sql("AMOUNT > 10") },
    -> { LedgerEntry.order_sql("amount * 2") }, -> { LedgerEntry.sum_float_sql("amount * 2") },
-   -> { LedgerEntry.count_by_sql("amount / 10") }, -> { LedgerEntry.having_sql("SUM(amount) > 1") },
+   -> { LedgerEntry.having_sql("SUM(amount) > 1") },
    -> { LedgerEntry.all.update_all_sql("amount = 10") },
    -> { LedgerEntry.joins(:ledger_account).where("ledger_accounts.balance > 10") }].each do |attempt|
     assert_includes assert_raises("ArgumentError") { attempt.call }, refused

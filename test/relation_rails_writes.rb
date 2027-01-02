@@ -608,8 +608,8 @@ test "a batch holds the rows it read and no other that comes to match" do
     assert_equal [1, 2, 4], films.order(:id).ids
   end
   # The bare table goes by the range of ids, as in Rails.
-  Film.in_batches(of: 5) { |films| assert films.to_sql.include?("BETWEEN") }
-  Film.where(year: 9).in_batches(of: 5) { |films| refute films.to_sql.include?("BETWEEN") }
+  Film.in_batches(of: 5) { |films| assert films.bound_sql__sql.include?("BETWEEN") }
+  Film.where(year: 9).in_batches(of: 5) { |films| refute films.bound_sql__sql.include?("BETWEEN") }
 end
 
 test "in_batches.each_record goes by id, down with order: :desc" do

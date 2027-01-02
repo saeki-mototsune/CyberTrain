@@ -103,7 +103,7 @@ test "page fetches one page of typed records and knows whether more follow" do
   assert !pg.prev?
   assert_equal 2, pg.next_number
   assert_equal 1, pg.prev_number
-  assert_equal "SELECT * FROM `items` ORDER BY `id` LIMIT 10", rel.to_sql
+  assert_equal "SELECT * FROM `items` ORDER BY `id` LIMIT 10", rel.bound_sql__sql
 end
 
 test "the middle and the last page" do
@@ -113,7 +113,7 @@ test "the middle and the last page" do
   assert pg.next?
   assert pg.prev?
   assert_equal 10, pg.row_offset
-  assert_equal "SELECT * FROM `items` ORDER BY `id` LIMIT 10 OFFSET 10", rel.to_sql
+  assert_equal "SELECT * FROM `items` ORDER BY `id` LIMIT 10 OFFSET 10", rel.bound_sql__sql
 
   last = PaginationItem.all.order("id")
   lp = last.page(3, per: 10)
@@ -147,7 +147,7 @@ test "page keeps where conditions and their binds, and replaces an earlier limit
   pg = rel.page(2, per: 5)
   assert_equal "item14,item12,item10,item8,item6", names(rel.to_a)
   assert pg.next?
-  assert_equal "SELECT * FROM `items` WHERE `tag` = ? ORDER BY `id` DESC LIMIT 5 OFFSET 5", rel.to_sql
+  assert_equal "SELECT * FROM `items` WHERE `tag` = ? ORDER BY `id` DESC LIMIT 5 OFFSET 5", rel.bound_sql__sql
 end
 
 test "the page number is clamped to 1..Params.max_page" do

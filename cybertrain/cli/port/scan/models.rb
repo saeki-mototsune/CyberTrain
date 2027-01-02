@@ -19,7 +19,7 @@ module Cybertrain
       class ModelScan < Scan
         # Class-level calls by name alone.
         MACROS = {
-          "default_scope" => "models.default_scope", "store" => "models.store", "serialize" => "models.store",
+          "store" => "models.store", "serialize" => "models.store",
           "has_json" => "models.has_json", "has_delegated_json" => "models.has_json",
           "encrypts" => "models.encrypts", "composed_of" => "models.composed_of",
           "generates_token_for" => "models.token_key",
@@ -281,6 +281,7 @@ module Cybertrain
 
         def rules(entry, call, name)
           return [MACROS[name]] if MACROS.key?(name)
+          return default_scope(entry, call) if name == "default_scope"
           return ["models.callback_missing"] if MISSING_CALLBACKS.include?(name)
           return foreign_macro(entry, name) unless KNOWN.include?(name)
 
@@ -288,6 +289,17 @@ module Cybertrain
           return found if found.any?
 
           [DeclarationForms.new(call, @index.options(call), constants(entry)).refused].compact
+        end
+
+        # One for a class, in the line, without what would change each
+        # association that leads to it.
+        def default_scope(entry, call)
+          body = call.block || Ast.positional(call).first
+          lines = @index.all_calls(entry, "default_scope")
+          parts = Ast.each(body).grep(Prism::CallNode).map(&:name)
+          taken = (body.is_a?(Prism::BlockNode) || body.is_a?(Prism::LambdaNode)) && lines.first.equal?(call) &&
+                  !parts.intersect?(%i[group limit])
+          taken ? [] : ["models.default_scope"]
         end
 
         # The constants of the class body: name => value node.

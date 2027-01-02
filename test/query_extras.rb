@@ -483,7 +483,7 @@ end
 
 test "where_like quotes the column and binds the pattern" do
   rel = Stat.where_like(:key, "50%_")
-  assert_equal "SELECT * FROM `stats` WHERE `key` LIKE ? ESCAPE '\\'", rel.to_sql
+  assert_equal "SELECT * FROM `stats` WHERE `key` LIKE ? ESCAPE '\\'", rel.bound_sql__sql
   assert_equal ["%50\\%\\_%"], rel.binds
   assert_raises("ArgumentError") { Stat.where_like("key OR 1=1", "x") }
 end
@@ -542,13 +542,18 @@ test "count_by merges NULL into the empty-String key and groups only the window"
   assert_raises("ArgumentError") { Stat.all.count_by("project_id, key") }
 end
 
-test "count_by_sql groups by an expression: hour buckets" do
+test "group counts by an expression: hour buckets" do
   seed_stats
-  hours = Stat.all.where_sql("seen_at IS NOT NULL").count_by_sql("strftime('%Y-%m-%dT%H', seen_at)")
+  hours = Stat.all.where_sql("seen_at IS NOT NULL").group(Arel.sql("strftime('%Y-%m-%dT%H', seen_at)")).count
   assert_equal ["2026-10-25T09", "2026-10-25T10"], hours.keys
   assert_equal 2, hours["2026-10-25T09"]
   assert_equal 1, hours["2026-10-25T10"]
-  assert_equal 1, Stat.all.order("id").offset(2).limit(1).count_by_sql("calls * 2")["10"]
+end
+
+test "count_by_sql answers the number that a statement selects" do
+  seed_stats
+  assert_equal 2, Stat.all.count_by_sql("SELECT COUNT(*) FROM stats WHERE seen_at LIKE '2026-10-25 09%'")
+  assert_equal 0, Stat.all.count_by_sql(["SELECT COUNT(*) FROM stats WHERE calls > ?", 1000])
 end
 
 # ---- sum_int / sum_float ----------------------------------------------------

@@ -1103,6 +1103,7 @@ module Cybertrain
           src << "      start = 0\n"
           src << "      while start < ids_#{n}_#{k}.size\n"
           src << "        found_#{n}_#{k} = #{t}Relation.new(\"#{plan.target_tables[k]}\")" \
+                 "#{plan.default_target?(t) ? ".#{ScopeScan::DEFAULT_SCOPE}" : ""}" \
                  ".where(id: ids_#{n}_#{k}[start, step]).to_a\n"
           src << "        j = 0\n"
           src << "        while j < found_#{n}_#{k}.size\n"

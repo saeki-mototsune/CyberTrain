@@ -1975,7 +1975,7 @@ module Cybertrain
         v = rec.call_view_method(sym)
         return v unless v.nil?
 
-        undefined(node, name, rec.class.name) unless rec.attribute_or_method?(sym)
+        undefined(node, name, rec.class.name) unless rec.attribute_or_method?(sym) || rec.selected_name__sql?(name)
         nil
       end
     end

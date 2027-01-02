@@ -251,6 +251,13 @@ module Cybertrain
       def self.merge(info, base)
         taken = Array.new(0) { "" }
         info.scopes.each { |sc| taken << sc.name }
+        if taken.include?(ScopeScan::DEFAULT_SCOPE)
+          above = base.scopes.find { |sc| sc.name == ScopeScan::DEFAULT_SCOPE }
+          own = info.scopes.find { |sc| sc.name == ScopeScan::DEFAULT_SCOPE }
+          unless above.nil? || own.nil?
+            raise ModelScan::Error, ModelScan.two_default_scopes("#{own.file}:#{own.line}", above)
+          end
+        end
         scopes = base.scopes.reject { |sc| taken.include?(sc.name) }
         refuse_hidden_scope(info, scopes, base)
         info.scopes.each { |sc| scopes << sc }

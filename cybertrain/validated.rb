@@ -405,6 +405,11 @@ module Cybertrain
     # @api private
     def attribute_or_method?(name) = true
 
+    # Whether the SELECT that read the record gave it this name beside its
+    # columns (cybertrain/model.rb).
+    # @api private
+    def selected_name__sql?(_name) = false
+
     # Validations (docs/design.md D48): the generated class answers if: /
     # unless: through a `case` over the names its file gives. A hand-written
     # one has every condition true.

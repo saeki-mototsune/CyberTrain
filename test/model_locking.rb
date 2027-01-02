@@ -132,9 +132,9 @@ test "a model's own locking_column; a NULL lock refuses the save; no lock, no ch
 end
 
 test "lock adds nothing to SQLite's SELECT; lock! re-reads and refuses pending changes" do
-  assert_equal Wallet.where(owner: "x").to_sql, Wallet.where(owner: "x").lock.to_sql
-  assert_equal Wallet.all.to_sql, Wallet.lock("FOR SHARE").to_sql
-  assert_equal Wallet.all.to_sql, Wallet.lock.lock(false).to_sql
+  assert_equal Wallet.where(owner: "x").bound_sql__sql, Wallet.where(owner: "x").lock.bound_sql__sql
+  assert_equal Wallet.all.bound_sql__sql, Wallet.lock("FOR SHARE").bound_sql__sql
+  assert_equal Wallet.all.bound_sql__sql, Wallet.lock.lock(false).bound_sql__sql
   assert_raises("ArgumentError") { Wallet.lock(5) }
   a, b = two_wallets
   b.update(balance: 50)

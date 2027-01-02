@@ -616,7 +616,8 @@ FILES = {
         ActiveRecord::Base.transaction { @post.save }
         ActiveSupport::TimeZone["Tokyo"] #= time_zone
         ActiveModel::Type::Boolean.new
-        ActiveRecord::Base.connection #= rails_constant
+        ActiveRecord::Base.connection.select_value("SELECT 1")
+        ActiveRecord::Base.descendants #= rails_constant
         Stripe::Charge.create #= gem_constant
         PaperTrail.request #= gem_constant
         Post::Gone.new

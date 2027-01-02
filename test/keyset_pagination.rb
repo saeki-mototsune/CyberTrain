@@ -31,7 +31,7 @@ test "the id alone: the cursor is the id" do
   assert page.next?
   assert_equal 3, page.per
   assert_equal "3", page.next_cursor
-  assert_equal "SELECT * FROM `keyset_rows` WHERE `id` IN (?, ?, ?) ORDER BY `id` ASC LIMIT 3", rel.to_sql
+  assert_equal "SELECT * FROM `keyset_rows` WHERE `id` IN (?, ?, ?) ORDER BY `id` ASC LIMIT 3", rel.bound_sql__sql
 
   rel = KeysetRow.all.limit(1).offset(9)
   page = rel.keyset_page(after: 38, per: 3)
@@ -142,7 +142,7 @@ test "where, or, distinct and joins keep their conditions" do
   rel.keyset_page(per: 2)
   assert_equal "SELECT DISTINCT `keyset_rows`.* FROM `keyset_rows` INNER JOIN keyset_notes ON " \
                "keyset_notes.keyset_row_id = keyset_rows.id WHERE `keyset_rows`.`id` IN (?, ?) " \
-               "ORDER BY `keyset_rows`.`views` DESC, `keyset_rows`.`id` DESC LIMIT 2", rel.to_sql
+               "ORDER BY `keyset_rows`.`views` DESC, `keyset_rows`.`id` DESC LIMIT 2", rel.bound_sql__sql
 end
 
 # How SQLite runs each statement of the page after row `skip` of `order`.
@@ -192,7 +192,7 @@ test "a cursor that is not one of the order's is a client fault" do
   assert_equal bad, keyset_fault(KeysetRow.all.order("views"), by_views[0, by_views.size - 4].to_s)
   assert_equal bad, keyset_fault(KeysetRow.all.order("views"), "#{by_views}AAAA")
 
-  order = "keyset_rows #{KeysetRow.all.order("views").to_sql.split("BY ")[1]} ASC, `id` ASC"
+  order = "keyset_rows #{KeysetRow.all.order("views").bound_sql__sql.split("BY ")[1]} ASC, `id` ASC"
   mark = Cybertrain::KeysetCursor.mark(order.gsub("`views`", "\x01`views`").gsub("`id`", "\x01`id`"))
   forged = ["i1:1", "i1:1i1:2i1:3", "i1:1s1:2", "i1:1n0:", "x1:1i1:2", "i9:1i1:2", "i:1i1:2", "f3:abci1:2",
             "i20:99999999999999999999i1:2", "s1:éi1:2"]

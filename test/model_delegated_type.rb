@@ -52,7 +52,7 @@ end
 test "a scope per type" do
   assert_equal ["first"], Entry.messages.to_a.map { |e| e.title }
   assert_equal ["second"], Entry.comments.to_a.map { |e| e.title }
-  assert_equal "SELECT * FROM `entries` WHERE `entryable_type` = ?", Entry.messages.to_sql
+  assert_equal "SELECT * FROM `entries` WHERE `entryable_type` = ?", Entry.messages.bound_sql__sql
 end
 
 test "the polymorphic reader answers either type, and the type's has_one finds the entry" do

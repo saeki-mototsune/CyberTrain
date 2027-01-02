@@ -85,7 +85,7 @@ test "a subclass's queries see its rows and its descendants'" do
   assert_equal ["Ada:admin", "Sam:super admin"], names(Admin.senior.order(:id))
   assert_equal ["Sam:super admin"], names(Admin.named("Sam"))
   assert_nil Admin.find_by(name: "Gus")
-  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).to_sql
+  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).bound_sql__sql
 end
 
 test "callbacks run for the table model, then for the record's own classes" do

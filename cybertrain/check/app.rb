@@ -144,8 +144,17 @@ module Cybertrain
           next [] if schema.nil?
 
           Gen::ModelValidation.check_validator_classes(infos, known)
-          Gen::ModelValidation.validate_all(schema, infos, Gen::SchemaPlaces.in_app("."))
+          validated = Gen::ModelValidation.validate_all(schema, infos, Gen::SchemaPlaces.in_app("."))
+          Gen::SqlUse.mark(validated, Gen::SqlUse.sources("."))
+          validated
         end
+      end
+
+      # The names the application's own SELECTs give, which any record may
+      # answer (Gen::SqlUse).
+      # @return [Array<String>]
+      def selected_names
+        fact(:selected_names, "app") { Gen::SqlUse.selected_names(Gen::SqlUse.sources(".")) }
       end
 
       # The dictionaries' merged entries (Gen::LocaleYaml's), each with its

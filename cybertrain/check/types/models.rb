@@ -21,6 +21,7 @@ module Cybertrain
           @subclasses = app.models.flat_map(&:sti_subclasses).to_h { |sub| [sub.name, sub] }
           @subclasses.each { |name, sub| @parents[name] = sub.parent }
           @roots = {}
+          @selected = app.selected_names
           @names = @tables.keys + @parents.keys
         end
 
@@ -138,7 +139,8 @@ module Cybertrain
         def attributes(name)
           return nil if own?(name, "read_attribute")
 
-          (line(name) + heirs(name)).flat_map { |each| instance_keys(each, "read_attribute").to_a }.to_set
+          (line(name) + heirs(name)).flat_map { |each| instance_keys(each, "read_attribute").to_a }.to_set |
+            @selected
         end
 
         # Whether the application defines one of these methods for the model's
@@ -219,7 +221,7 @@ module Cybertrain
           @viewed ||= {}
           @viewed[name] ||= (line(name) + heirs(name)).flat_map do |each|
             VIEWED.flat_map { |method| instance_keys(each, method).to_a }
-          end.to_set | Framework.arms("template/interpreter.rb", "model_method") | Framework.universal
+          end.to_set | Framework.arms("template/interpreter.rb", "model_method") | Framework.universal | @selected
         end
 
         # The definition of a method of the application's, for its records (or
@@ -281,7 +283,7 @@ module Cybertrain
         def nil_or(value) = value || nil
 
         def record?(name, method)
-          Framework.object?(method) || @classes.object_methods.include?(method) ||
+          @selected.include?(method) || Framework.object?(method) || @classes.object_methods.include?(method) ||
             ([name] + heirs(name)).any? { |each| names_of(each, :record).include?(method) } ||
             kin(name).any? { |owner| owner.methods.key?(method) }
         end

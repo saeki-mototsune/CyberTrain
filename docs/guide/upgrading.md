@@ -1288,6 +1288,20 @@ Names and tables:
   then makes its model. A table whose `id` is no integer needs `type: :uuid` or
   `type: :string` on the references to it.
 
+SQL:
+
+<!-- list: points -->
+- `default_scope`, `arel_table`, `find_by_sql`, `connection` and
+  `association(:name)` work as in Rails ([SQL of your
+  own](models.md#sql-of-your-own)).
+- **`count_by_sql` runs a whole statement and answers its number**, as in Rails.
+  It took an expression to group by, which is now a database error: write
+  `Article.count_by_sql("LENGTH(title)")` as
+  `Article.group(Arel.sql("LENGTH(title)")).count`, whose keys are the
+  database's values and no longer text.
+- **`to_sql` writes the values into the text**, where it had a `?` for each. Code
+  that gave it to `execute` with binds of its own passes it alone.
+
 ### From 0.6.1: the arguments of jobs
 
 A job's `perform` takes its own parameters now, records among them, as in Rails

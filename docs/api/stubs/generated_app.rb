@@ -132,7 +132,7 @@ class Article < Cybertrain::Model
   # `sum_int_by`, `sum_float_by`, `sum_float_sql`, `minimum_float_sql`,
   # `maximum_float_sql`, `average_sql`, `having_sql`, `includes`, `preload`,
   # `where_sql`, `pluck_str`, `pluck_int`, `pluck_float`, `count_by`,
-  # `count_by_sql`, `sum_int`, `sum_float`, `increment`, `lock`, `joins`,
+  # `find_by_sql`, `sum_int`, `sum_float`, `increment`, `lock`, `joins`,
   # `left_outer_joins`, `left_joins`, `destroy_by`, `find_sole_by`,
   # `find_or_create_by!`, `create_or_find_by`, `create_or_find_by!`,
   # `first_or_create`, `first_or_create!`, `first_or_initialize`, `first!`,

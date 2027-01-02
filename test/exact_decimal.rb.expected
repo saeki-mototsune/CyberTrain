@@ -23,4 +23,4 @@ ok   uniqueness compares the values
 ok   BigDecimals compare with numbers by their digits
 ok   a fixture's number is written as the count, one that does not fit is refused
 ok   the declaration is checked, and its CHECK and default are written as counts
-25 tests, 206 assertions, 0 failures
+25 tests, 204 assertions, 0 failures

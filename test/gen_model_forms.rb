@@ -263,8 +263,10 @@ test "an attribute declaration gen cannot read is refused with what to write" do
    ["alias_attribute :x", "alias_attribute takes the new name and the attribute's: alias_attribute :subject, :title"],
    ["attr_readonly", "attr_readonly names no attribute"],
    ["store_accessor :x, :y, prefix: tidy", "store_accessor: prefix: is true or a Symbol (got tidy)"],
-   ["default_scope { where(a: 1) }", "gen reads no default_scope, which changes every query of the model"],
-   ["default_scope -> { where(a: 1) }", "write it as a scope and name it where it is meant"]].each do |line, why|
+   ["default_scope Visible", "app/models/post.rb:2: write it as default_scope { ... }"],
+   ["default_scope ->(a) { where(a: a) }", "a default_scope takes no arguments"],
+   ["default_scope { limit(3) }", "a default_scope with group or limit is not supported; write it as a scope"],
+   ["default_scope { where(a: 1) }\n  default_scope { order(:a) }", "a model has one default_scope here"]].each do |line, why|
     assert_includes assert_raises("ModelScan::Error") { ModelForms.scan([line]) }, why
   end
 end

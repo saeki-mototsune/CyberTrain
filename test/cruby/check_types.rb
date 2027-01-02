@@ -59,7 +59,10 @@ FILES = {
       def bark = 1
     end
   RUBY
-  "app/models/mark.rb" => "class Mark\n  belongs_to :holder, polymorphic: true\nend\n"
+  "app/models/mark.rb" => "class Mark\n  belongs_to :holder, polymorphic: true\nend\n",
+  # What an application has the parts of the framework for that gen requires
+  # where a file names them (Gen::SqlUse).
+  "lib/plain_sql.rb" => "def plain_sql = [Mark.arel_table[:id].eq(1), Mark.connection.select_value(\"SELECT 1\"), Mark.new.association(:holder)]\n"
 }.freeze
 MODELS = %w[Article Comment User Sample LoudSample Mark].freeze
 
@@ -72,7 +75,7 @@ ARGUMENTS = {
   "find_or_initialize_by" => "(word: \"w\")", "update_all" => "(word: \"w\")", "update_all_sql" => "(\"word = 'w'\")",
   "delete_by" => "(id: 0)", "increment" => "(:number)", "update_counters" => "({ number: 1 })",
   "sum_int" => "(:number)", "sum_float" => "(:ratio)",
-  "count_by" => "(:word)", "count_by_sql" => "(\"word\")", "sum_int_by" => "(:word, :number)",
+  "count_by" => "(:word)", "count_by_sql" => "(\"SELECT 3\")", "find_by_sql" => "(\"SELECT * FROM marks\")", "sum_int_by" => "(:word, :number)",
   "sum_float_by" => "(:word, :ratio)", "pluck_int" => "(:number)", "pluck_str" => "(:word)", "pluck_float" => "(:ratio)",
   "page" => "(1)", "keyset_page" => "", "assign_attributes" => "(word: \"w\")", "decrement" => "(:number)",
   "truncate" => "(1)", "truncate_words" => "(1)", "truncate_bytes" => "(3)", "to_query" => "(:q)",

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: cc95f2e06e8bdcf88eb023ee4a58645dbc107e1f89f6d59b27c22b44c76db23a
+source_sha256: 8df4dca1c78bcac15dd3f2d9258a599fca0b8369f514efaa76a74bc575c0cd3d
 ---
 # 关联与继承
 
@@ -351,6 +351,17 @@ Comment.preload(article: { author: :profile })             # 四次
 ```
 
 每一层多一次查询，与上一层的记录数无关（若某层的 id 多于 SQLite 一条语句可绑定的数量，则每一批 id 一次）：先是所有文章的评论，再是这些评论的所有作者。没有可加载内容的层（没有评论，或父记录全为 nil）不执行查询。串联中的第二个 `includes` 会追加到第一个之上。在该层模型中不是关联的名字，会在调用 `includes` 时、任何查询之前抛出 `ArgumentError`（`unknown association nope for Comment`）；检查发生在运行时，而不是由生成器进行（`docs/design.md` D95）。在多态 `belongs_to` 之下，每种父类型多一次查询，且路径必须是 `as:` 声明的每种类型的关联。[through 关联](#through-associations)与其他关联一样可以嵌套。
+
+### 记录所持有的内容：`association(:name)`
+
+```ruby
+post.association(:comments).loaded?            # => false
+post.association(:author).target = author      # post.author now answers it, without a query
+post.association(:comments).target = comments
+post.association(:author).reset                # the next post.author reads it again
+```
+
+它有 `loaded?`、`target`、`target=`、`reset`、`reload`、`owner` 和 `reader`。`target=` 不保存任何内容。gen 从你的代码中读取名字，所以请直接写出来：如果传入变量（`association(name)`），每个模型都会得到针对其所有关联的方法。
 
 ## 嵌套属性
 

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
+source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
 ---
 # モデルとデータベース
 
@@ -56,7 +56,6 @@ end
 
 gen は宣言をテキストとして読みます（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）。読めない宣言は、ファイル、行、代わりに書くものを示して拒否します。次のものは常に拒否します：
 
-- `default_scope`：スコープを書き、必要なところで呼んでください。
 - `connects_to`、`establish_connection`、`connected_to`：アプリケーションのデータベースは一つです。
 - concern の `class_methods` の中の `attr_accessor`、`delegate`、`define_method`。
 - 抽象クラスの中では、gen がモデルに書くものと同じ名前のメソッド（`def title`）と、キーで書いた[独自のバリデータ](#custom-validators)。後者は `validates_with` を使ってください。
@@ -645,6 +644,24 @@ gen は次のものを、ファイル、行、理由を示して拒否します�
 - 拡張メソッドのブロック（`scope :x, -> { } do ... end`）：メソッドごとにスコープを書いてください。
 - 引数としての `_1`：名前を付けるか、`it` を使ってください。
 
+### すべてのクエリに付く条件：`default_scope`
+
+```ruby
+class Post < ApplicationRecord
+  default_scope { where(draft: false).order(:title) }
+end
+
+Post.count                # drafts are left out
+Post.unscoped.count       # every row
+Post.new.draft            # => false
+```
+
+モデルのどのクエリもこれから始まり、そのモデルへの関連付け、`includes`、`joins`、同じテーブルのサブクラスにも付きます。`unscoped` は全体を、`unscope(:order)` や `rewhere(draft: true)` はその一部を外します。レコードの `update`、`destroy`、`reload` と、`uniqueness` の検証は、Rails と同じくすべての行を見ます。新しいレコードは、等しいという条件の値を持って始まります。
+
+- `default_scope` は一つのモデルに一つです。条件はすべてその中に書いてください。親のテーブルを使うサブクラスは、自分のものを持てません。
+- 引数と `all_queries:` は取らず、`group` と `limit` は使えません。
+- `Post.unscoped.new` もその値を持ちます。Rails では持ちません。
+
 ## `where` を超えるクエリ
 
 上の条件のほかに、たいていのアプリケーションが必要とするカウンター、統計、検索ボックスは、クエリビルダーではなく専用のメソッドとして用意されています（`docs/design.md` D22、D270）。どれも SQL のカラム名を受け取り、検査してクォートし（それ以外は `ArgumentError`）、すべての値をバインドします：
@@ -718,7 +735,6 @@ Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite の st
 ```ruby
 Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   （pluck_str、pluck_float もある）
 Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # 1 時間ごとの集計（SQLite の strftime。MySQL では DATE_FORMAT(created_at, '%Y-%m-%dT%H')）
 Stat.where(project_id: 1).sum_int(:calls)                 # sum_float もある
 ```
 
@@ -728,7 +744,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # sum_float もある
 | `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal`。`maximum_` にも同じ語尾がある |
 | `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
-| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).count` | `count_by(:kind)` |
 | `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by`。最小と最大の各メソッドにも `_by` がある |
 | `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`。`having_sql(text, [2.0])` は以前からの名前 |
 
@@ -737,6 +753,60 @@ Stat.where(project_id: 1).sum_int(:calls)                 # sum_float もある
 - `_sql` の式と `having` は、`order_sql` と同じく信頼できる SQL です。
 - `distinct` のもとでは重複のない入力を読みます（`SUM(DISTINCT x)`）。さらに limit があると、範囲は最初の n 個の重複のない値です。
 - 式とグループの両方にわたる集計は `group(:kind).sum(Arel.sql("price * quantity"))` か `DB.with` で書きます。
+
+## 自分で書く SQL
+
+### 式：`arel_table`
+
+```ruby
+posts = Post.arel_table
+
+Post.where(posts[:score].gt(3).or(posts[:title].matches("%ruby%")))
+Post.order(posts[:score].desc.nulls_last, posts[:title].lower.asc)
+Post.joins(:author).where(Author.arel_table[:name].eq("Ann"))
+Author.where(Post.where("posts.author_id = authors.id").arel.exists)   # サブクエリ
+```
+
+`arel_table` のカラムには、`eq`、`not_eq`、`gt`、`gteq`、`lt`、`lteq`、`in`、`not_in`、`between`、`matches`、`does_not_match`、`and`、`or`、`not`、`asc`、`desc`、`nulls_first`、`nulls_last`、`lower`、`count`、`sum`、`average`、`minimum`、`maximum`、`+`、`-`、`*`、`/`、`as` があります。それらが返すものと `Arel.sql(...)` でも同じです。値は SQL に書き込まれず、必ずバインドされます。`where`、`order`、`select`、`pluck`、`group` に渡せます。
+
+Arel の内側のクラスはありません。`Arel::Nodes`、`Arel::Table.new`、`project`、手で組み立てる結合の代わりに、`Arel.sql(...)` か、`joins` に渡す JOIN 句を書いてください。
+
+### SELECT の値とレコード
+
+```ruby
+posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
+author = Author.select(:id, :name, posts.as("total")).first!
+author.total                                        # => 2。投稿の数
+
+Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
+Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
+```
+
+- カラムでない名前にレコードが答えるのは、gen が読める形で SQL に名前があるときです。`app/` か `lib/` のファイルの `AS points` や `.as("total")` がそれです。ほかの名前は `read_attribute(:points)` で読みます。クエリがそれを選んでいないレコードは `MissingAttributeError` を発生させます。
+- 値はデータベースが返したままです。時刻はテキストになります。
+- この値は、Rails と同じく、SELECT が付けた名前で `attributes` に入り、`as_json` と `render json:` にも出ます。`only:` と `except:` にはこの名前も渡せます：`author.as_json(except: [:total])`。
+- `select` が取るのはカラムで、ほかの SQL は `Arel.sql` で印を付けたものだけです。
+- `group` のあとの `select` は例外になります。`find_by_sql` を使ってください。
+
+### 文の実行：`connection`
+
+```ruby
+connection = ActiveRecord::Base.connection
+connection.select_value("SELECT MAX(score) FROM posts")
+connection.select_rows("SELECT title, score FROM posts")      # [["Hi", 3], ...]
+connection.select_all(Post.where(score: 3)).to_a              # [{"id" => 1, ...}, ...]
+connection.exec_update("UPDATE posts SET score = score + 1")  # => 4
+connection.execute("DELETE FROM posts WHERE title = #{connection.quote(title)}")
+```
+
+`execute`、`exec_query`、`select_` で始まるメソッド、`insert`、`update`、`delete`、`exec_update`、`exec_delete`、`quote` とその仲間、`transaction`、`table_exists?`、`column_exists?` があります。`lease_connection` と `with_connection` も同じオブジェクトを返します。
+
+- いまのリクエストやトランザクションが使っている接続です。接続プールを調べるメソッドも `connected_to` もありません。
+- `execute` は、MySQL でも、行を Hash の Array で返します。
+- `to_sql` は値をテキストに書き込むので、そのまま実行できます。
+
+リクエストのデータは SQL のテキストに入れないでください。`["... > ?", value]` のようにバインドするか、`quote` を通します。
 
 ## テーブルの結合（joins）
 

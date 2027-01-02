@@ -76,7 +76,7 @@ end
 test "the reader joins the join table, from either side" do
   a = seed
   assert_equal "SELECT `tags`.* FROM `tags` INNER JOIN `posts_tags` ON `tags`.`id` = `posts_tags`.`tag_id` " \
-               "WHERE `posts_tags`.`post_id` = ?", a.tags.to_sql
+               "WHERE `posts_tags`.`post_id` = ?", a.tags.bound_sql__sql
   assert_equal ["a x y", "x x", ""], tagged
   assert_equal ["a b b", "a", "a"], Tag.order(:id).to_a.map { |t| titles(t.posts) }
   assert_equal [3, 2, 0], posts.map { |p| p.tags.count }

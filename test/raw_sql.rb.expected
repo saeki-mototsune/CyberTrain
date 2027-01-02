@@ -1,0 +1,19 @@
+ok   the columns of arel_table compare
+ok   and, or and not join them, with the other conditions of where
+ok   an order and a list of columns take expressions
+ok   a subquery is given by in and by exists
+ok   what a select works out is read from the records by its name
+ok   find_by_sql answers records, and count_by_sql a number
+ok   connection runs statements of the application's own
+ok   connection reads a relation, and its transaction rolls back
+ok   quote writes a value as a literal
+ok   to_sql writes the values in, and can be run as it stands
+ok   association answers what a record holds
+ok   association of a polymorphic belongs_to, and of a name that is none
+ok   default_scope is in every query of the model, and unscoped leaves it out
+ok   associations to a model with a default_scope take it
+ok   a new record starts with what the default_scope says
+ok   uniqueness looks at every row, whatever the default_scope
+ok   an STI subclass takes the default_scope of its table's model
+ok   a template reads what a select worked out, and no name that it did not
+18 tests, 118 assertions, 0 failures

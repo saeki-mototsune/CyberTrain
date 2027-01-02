@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
+source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
 ---
 # 模型与数据库
 
@@ -56,7 +56,6 @@ end
 
 gen 把声明当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)）。读不了的声明会被拒绝，并给出文件、行号和应当写什么。以下内容总是被拒绝：
 
-- `default_scope`：请写一个 scope，并在需要的地方调用它；
 - `connects_to`、`establish_connection` 和 `connected_to`：一个应用只有一个数据库；
 - concern 的 `class_methods` 中的 `attr_accessor`、`delegate` 和 `define_method`；
 - 在抽象类中，与 gen 写进各模型的方法同名的方法（`def title`），以及按键书写的[自定义校验器](#custom-validators)：后者请用 `validates_with`。
@@ -645,6 +644,24 @@ gen 会拒绝以下内容，并给出文件、行号和原因：
 - 扩展方法的块（`scope :x, -> { } do ... end`）：请为每个方法写一个 scope；
 - 用 `_1` 作参数：请给它取名，或使用 `it`。
 
+### 每个查询都带的条件：`default_scope`
+
+```ruby
+class Post < ApplicationRecord
+  default_scope { where(draft: false).order(:title) }
+end
+
+Post.count                # drafts are left out
+Post.unscoped.count       # every row
+Post.new.draft            # => false
+```
+
+该模型的每个查询都从它开始，指向该模型的关联、`includes`、`joins` 以及同一张表上的子类也是如此。`unscoped` 去掉整个条件，`unscope(:order)` 或 `rewhere(draft: true)` 去掉其中一部分。记录的 `update`、`destroy`、`reload` 以及 `uniqueness` 校验会查看所有的行，与 Rails 相同。新记录带有其中相等条件的值。
+
+- 一个模型只有一个 `default_scope`，请把所有条件写在里面。使用父类的表的子类不能有自己的。
+- 它不接受参数，也不接受 `all_queries:`，并且不能使用 `group` 或 `limit`。
+- `Post.unscoped.new` 也带有这些值，在 Rails 中则没有。
+
 ## `where` 之外的查询
 
 除了上面的条件，大多数应用需要的计数器、统计和搜索框都有各自的方法（`docs/design.md` D22、D270），而不是查询构建器；每个方法都接受 SQL 列名，经过检查并加引号（其他内容都是 `ArgumentError`），并绑定每一个值：
@@ -718,7 +735,6 @@ Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite 的 st
 ```ruby
 Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   （另有 pluck_str、pluck_float）
 Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # 按小时分组（SQLite 的 strftime；MySQL 上为 DATE_FORMAT(created_at, '%Y-%m-%dT%H')）
 Stat.where(project_id: 1).sum_int(:calls)                 # 另有 sum_float
 ```
 
@@ -728,7 +744,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # 另有 sum_float
 | `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal`，以及同样结尾的 `maximum_` |
 | `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
-| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).count` | `count_by(:kind)` |
 | `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by`，最小值和最大值的方法也都有 `_by` 形式 |
 | `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`；`having_sql(text, [2.0])` 是较早的名字 |
 
@@ -737,6 +753,60 @@ Stat.where(project_id: 1).sum_int(:calls)                 # 另有 sum_float
 - `_sql` 表达式和 `having` 是可信的 SQL，与 `order_sql` 相同。
 - 在 `distinct` 下，它们读取去重后的输入（`SUM(DISTINCT x)`）；若同时有 limit，窗口就是前 n 个不同的值。
 - 同时涉及表达式*和*分组的聚合，写作 `group(:kind).sum(Arel.sql("price * quantity"))`，或用 `DB.with`。
+
+## 自己编写的 SQL
+
+### 表达式：`arel_table`
+
+```ruby
+posts = Post.arel_table
+
+Post.where(posts[:score].gt(3).or(posts[:title].matches("%ruby%")))
+Post.order(posts[:score].desc.nulls_last, posts[:title].lower.asc)
+Post.joins(:author).where(Author.arel_table[:name].eq("Ann"))
+Author.where(Post.where("posts.author_id = authors.id").arel.exists)   # 子查询
+```
+
+`arel_table` 的列有 `eq`、`not_eq`、`gt`、`gteq`、`lt`、`lteq`、`in`、`not_in`、`between`、`matches`、`does_not_match`、`and`、`or`、`not`、`asc`、`desc`、`nulls_first`、`nulls_last`、`lower`、`count`、`sum`、`average`、`minimum`、`maximum`、`+`、`-`、`*`、`/` 和 `as`。它们返回的结果以及 `Arel.sql(...)` 也有这些方法。值总是以绑定方式传递，不会写进 SQL。`where`、`order`、`select`、`pluck` 和 `group` 都接受它们。
+
+这里没有 Arel 内部的类。请用 `Arel.sql(...)`，或在 `joins` 中写 JOIN 子句，代替 `Arel::Nodes`、`Arel::Table.new`、`project` 和手工构造的连接。
+
+### SELECT 的值与记录
+
+```ruby
+posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
+author = Author.select(:id, :name, posts.as("total")).first!
+author.total                                        # => 2，文章的数量
+
+Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
+Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
+```
+
+- 对于不是列的名字，只有当 SQL 以 gen 能读到的形式写出它时，记录才会响应：`app/` 或 `lib/` 的文件中的 `AS points` 或 `.as("total")`。其他名字用 `read_attribute(:points)` 读取。如果查询没有选取它，记录会抛出 `MissingAttributeError`。
+- 值就是数据库给出的值，时间在这里是文本。
+- 与 Rails 一样，这个值会以 SELECT 给出的名字出现在 `attributes` 中，因此也会出现在 `as_json` 和 `render json:` 中。`only:` 和 `except:` 也接受这个名字：`author.as_json(except: [:total])`。
+- `select` 接受列；其他 SQL 必须用 `Arel.sql` 标记。
+- 在 `group` 之后，`select` 会抛出异常，请用 `find_by_sql`。
+
+### 执行语句：`connection`
+
+```ruby
+connection = ActiveRecord::Base.connection
+connection.select_value("SELECT MAX(score) FROM posts")
+connection.select_rows("SELECT title, score FROM posts")      # [["Hi", 3], ...]
+connection.select_all(Post.where(score: 3)).to_a              # [{"id" => 1, ...}, ...]
+connection.exec_update("UPDATE posts SET score = score + 1")  # => 4
+connection.execute("DELETE FROM posts WHERE title = #{connection.quote(title)}")
+```
+
+它有 `execute`、`exec_query`、以 `select_` 开头的方法、`insert`、`update`、`delete`、`exec_update`、`exec_delete`、`quote` 及其同类、`transaction`、`table_exists?` 和 `column_exists?`。`lease_connection` 和 `with_connection` 返回同一个对象。
+
+- 它就是当前请求或事务所用的连接。这里没有可以查询的连接池，也没有 `connected_to`。
+- `execute` 以 Hash 的 Array 返回各行，在 MySQL 上也一样。
+- `to_sql` 把值写进文本，所以可以直接执行。
+
+请求数据绝不能放进 SQL 文本：请像 `["... > ?", value]` 那样绑定，或用 `quote` 处理。
 
 ## 表连接（joins）
 

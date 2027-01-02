@@ -23,6 +23,7 @@ ok   pluck_str, pluck_int and pluck_float read one column in the relation's orde
 ok   pluck refuses a name that is not a column
 ok   count_by counts the rows per value, keys as Strings in order
 ok   count_by merges NULL into the empty-String key and groups only the window
-ok   count_by_sql groups by an expression: hour buckets
+ok   group counts by an expression: hour buckets
+ok   count_by_sql answers the number that a statement selects
 ok   sum_int and sum_float add up a column, 0 for no rows
-27 tests, 156 assertions, 0 failures
+28 tests, 157 assertions, 0 failures
