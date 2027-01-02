@@ -92,7 +92,7 @@ class CommentBroadcastTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "<strong class=\"comment-author\">Dave</strong> wrote:"
     assert_includes response.body, "Streamed &lt;i&gt;in&lt;/i&gt;"
     assert_includes response.body, "<turbo-stream action=\"update\" target=\"comment_form\"><template>" \
-                                   "<form action=\"/articles/#{article.id}/comments\" method=\"post\">"
+                                   "<form action=\"/articles/#{article.id}/comments\" accept-charset=\"UTF-8\" method=\"post\">"
     assert_includes response.body, "<textarea name=\"comment[body]\" id=\"comment_body\">\n</textarea>"
     assert_nil response.body.index("<html")
     assert_enqueued_with(job: NotifyCommentJob, args: [comment])

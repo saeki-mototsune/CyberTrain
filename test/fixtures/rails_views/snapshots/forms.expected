@@ -1,0 +1,72 @@
+=== forms/fields
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="post_title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="post_title" />
+<label for="post_3_title">Title</label><input type="text" value="Tea &amp; &lt;b&gt;" name="post[3][title]" id="post_3_title" /><input type="text" name="post[3][a][b]" id="post_3_a_b" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[7][title]" id="post_7_title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="n_post_title" /><input type="text" name="post[a][b]" id="n_post_a_b" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="post_title" />
+<input type="text" name="q[a]" id="q_a" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="post_title" />
+<input type="text" value="Tea &amp; &lt;b&gt;" name="article[1][title]" id="article_1_title" />
+<input type="text" name="a" id="a" /><input type="text" name="a[b][c]" id="a_b_c" />
+=== forms/form_for
+<form class="edit_post" id="edit_post_7" action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="post_title" /></form>
+<form class="new_post" id="new_post" action="/posts" accept-charset="UTF-8" method="post"><input type="text" name="post[title]" id="post_title" /></form>
+<form class="edit_post" id="edit_post_7" action="/admin/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="post_title" /></form>
+<form class="new_post" id="new_post" action="/posts/7/posts.json" accept-charset="UTF-8" method="post"></form>
+<form class="edit_article" id="edit_article" action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="article[title]" id="article_title" /></form>
+<form class="new_a[b]" id="n_new_a[b]" action="/posts" accept-charset="UTF-8" method="post"><input type="text" name="a[b][title]" id="n_a_b_title" /></form>
+<form class="edit_post" id="n_edit_post_7" action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><label for="n_post_title">Title</label><input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="n_post_title" /></form>
+<form class="c" id="edit_post_7" data-a="1" action="/x" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="put" />x</form>
+<form class="edit_post" data-a="1" action="/x" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form>
+<form action="/s" accept-charset="UTF-8" method="get"><input type="text" name="search[term]" id="search_term" /></form>
+<form enctype="multipart/form-data" action="/s" accept-charset="UTF-8" method="post"><input type="text" name="search[term]" id="search_term" /></form>
+<form class="edit_post" id="edit_post_7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form>
+<form class="edit_post" id="edit_post_7" enctype="multipart/form-data" action="/posts/7" accept-charset="UTF-8" data-remote="true" method="post"><input type="hidden" name="_method" value="patch" /><input type="file" name="post[cover]" id="post_cover" /></form><form class="edit_post" id="edit_post_7" action="/posts/7" accept-charset="UTF-8" data-remote="true" method="get">x</form>
+=== forms/form_tag
+<form action="/s" accept-charset="UTF-8" method="post">x</form>
+<form action="/s" accept-charset="UTF-8" method="post"><input type="text" name="a" id="a" /></form>
+<form class="c" id="i" data-a="1" action="/s" accept-charset="UTF-8" method="get">x</form>
+<form enctype="multipart/form-data" action="/s" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="delete" />x</form>
+<form accept-charset="UTF-8" method="post">x</form><form accept-charset="UTF-8" method="post">x</form><form action="/s" accept-charset="UTF-8" method="post">x</form>
+<form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form><form action="/admin/posts/7" accept-charset="UTF-8" data-remote="true" method="post"><input type="hidden" name="utf8" value="&#x2713;" />x</form>
+<form action="/s" accept-charset="UTF-8" method="post">x</form>
+=== forms/form_with
+<form action="/search?a=1&amp;b=2" accept-charset="UTF-8" method="post"><input type="text" name="q" id="q" /></form>
+<form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="post_title" /><label for="post_title">Title</label></form>
+<form action="/posts" accept-charset="UTF-8" method="post"><input type="text" name="post[title]" id="post_title" /></form>
+<form action="/x" accept-charset="UTF-8" method="post"><input type="text" value="Tea &amp; &lt;b&gt;" name="article[title]" id="article_title" /></form>
+<form action="/admin/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="post_title" /></form>
+<form action="/posts/7/posts.json" accept-charset="UTF-8" method="post"></form>
+<form action="/posts/7.json" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="put" /></form>
+<form action="/s" accept-charset="UTF-8" method="get"><input type="search" name="q[term]" id="q_term" /></form>
+<form action="/s" accept-charset="UTF-8" method="get"></form>
+<form action="/s" accept-charset="UTF-8" method="post"><input type="text" name="a" id="a" /></form>
+<form action="/posts/7" accept-charset="UTF-8" method="post">x</form><form action="/admin/posts" accept-charset="UTF-8" method="post">x</form>
+<form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="title" id="title" /></form>
+=== forms/form_with_alone
+<form action="/s" accept-charset="UTF-8" method="post">x</form>
+<form class="c" enctype="multipart/form-data" action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form>
+<form action="/s" accept-charset="UTF-8" method="get">x</form>
+=== forms/form_with_files
+<form enctype="multipart/form-data" action="/s" accept-charset="UTF-8" method="post"><input type="file" name="cover" id="cover" /></form>
+<form enctype="multipart/form-data" action="/posts/7" accept-charset="UTF-8" method="get"><input type="file" name="post[cover]" id="post_cover" /></form>
+<form enctype="multipart/form-data" action="/s" accept-charset="UTF-8" method="post"><input type="file" name="cover" id="cover" /></form>
+<form action="/s" accept-charset="UTF-8" method="post"><input type="file" name="cover" id="cover" /></form>
+<form enctype="multipart/form-data" action="/s" accept-charset="UTF-8" method="post"><input type="file" name="p[a][b][cover]" id="p_a_b_cover" /></form>
+<form action="/s" accept-charset="UTF-8" method="post"><input type="file" name="a[cover]" id="a_cover" /><input type="file" name="b" id="b" /></form>
+=== forms/form_with_options
+<form id="i" class="a b" data-turbo="false" data-ids="[1]" action="/s" accept-charset="UTF-8" method="post">x</form>
+<form id="j" class="b" data-a="1" target="_blank" novalidate="novalidate" action="/s" accept-charset="UTF-8" method="post">x</form>
+<form accept-charset="UTF-8" method="post">x</form><form accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form>
+<form action="/s" accept-charset="UTF-8" method="post">x</form><form accept-charset="UTF-8" method="post">x</form>
+<form action="/s" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="delete" />x</form><form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form>
+<form enctype="multipart/form-data" action="/s" accept-charset="UTF-8" method="post">x</form><form enctype="multipart/form-data" action="/s" accept-charset="UTF-8" method="post">x</form>
+<form enctype="text/plain" accept-charset="UTF-8" action="/s" method="post">x</form>
+<form action="/s" accept-charset="UTF-8" data-remote="true" method="post">x</form><form action="/s" accept-charset="UTF-8" method="post">x</form><form action="/s" accept-charset="UTF-8" data-remote="true" method="post">x</form>
+<form action="/s" accept-charset="UTF-8" method="post"><input type="hidden" name="utf8" value="&#x2713;" /><input type="hidden" name="_method" value="patch" />x</form><form action="/s" accept-charset="UTF-8" method="post">x</form><form action="/s" accept-charset="UTF-8" method="get"><input type="hidden" name="utf8" value="&#x2713;" />x</form>
+<form action="/s?a=1&amp;b=2" accept-charset="UTF-8" method="post">x</form>
+<form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><label for="n_post_title">Title</label><input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="n_post_title" /></form>
+<form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><label for="post_3_title">Title</label><input type="text" value="Tea &amp; &lt;b&gt;" name="post[3][title]" id="post_3_title" /></form>
+<form action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="text" value="Tea &amp; &lt;b&gt;" name="post[7][title]" id="post_7_title" /></form>
+<form action="/s" accept-charset="UTF-8" method="post"><input type="text" name="title" id="n_title" /></form>

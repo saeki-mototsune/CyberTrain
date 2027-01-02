@@ -33,6 +33,16 @@ require "cybertrain/key"
 require "cybertrain/clock"
 
 module Cybertrain
+  # Whether the fields of a form, those of its fields_for too, send a file.
+  # @api private
+  class FormFiles
+    attr_accessor :found
+
+    def initialize
+      @found = false
+    end
+  end
+
   class FormBuilder
     ERROR_CLASS = "field_with_errors"
     # Keywords a field reads itself; they are never written as attributes.
@@ -542,8 +552,51 @@ module Cybertrain
       @model = model
       @model_key = model.nil? ? "" : Inflector.underscore(model.model_name)
       @scope = scope.empty? ? FormBuilder.param_key(model, @model_key) : scope
+      @object_name = @scope
+      @namespace = ""
       @id_scope = FormBuilder.scope_id(@scope)
       @nested_record_id = ""
+      @files = FormFiles.new
+    end
+
+    # The name of the fields' level, without an index, and the record.
+    # @api private
+    attr_reader :object_name
+
+    # @api private
+    def form_model = @model
+
+    # Names the fields anew: "post[3][title]" and "n_post_3_title" of a name,
+    # an index ("" for none) and a namespace ("" for none).
+    # @api private
+    def named_fields!(name, index, namespace)
+      @object_name = name
+      @namespace = namespace
+      @scope = index.empty? || name.empty? ? name : "#{name}[#{index}]"
+      id = FormBuilder.scope_id(name)
+      id = "#{id}_#{index}" unless index.empty? || id.empty?
+      id = id.empty? ? namespace : "#{namespace}_#{id}" unless namespace.empty?
+      @id_scope = id
+      nil
+    end
+
+    # Whether the form has a file field, in a builder of fields_for too.
+    # @api private
+    def files? = @files.found
+
+    # A builder of this form, for fields_for.
+    # @api private
+    def child__form(record, scope)
+      builder = FormBuilder.new(record, scope)
+      builder.within__form!(@files, @namespace)
+      builder
+    end
+
+    # @api private
+    def within__form!(files, namespace)
+      @files = files
+      named_fields!(@scope, "", namespace) unless namespace.empty?
+      nil
     end
 
     def call_method(name_sym, args, kwargs)
@@ -597,7 +650,7 @@ module Cybertrain
         else record = FormBuilder.other_record__form(given)
         end
       end
-      FormBuilder.new(record, field_name(name))
+      child__form(record, field_name(name))
     end
 
     # The builders `f.fields_for :name` yields to, in order. For an
@@ -634,7 +687,7 @@ module Cybertrain
       i = -1
       records.each do |rec|
         i += 1
-        builder = FormBuilder.new(rec, kind == 2 ? "#{base}[#{i}]" : base)
+        builder = child__form(rec, kind == 2 ? "#{base}[#{i}]" : base)
         builder.nested_record_id!(rec.id.to_s) if rec.persisted?
         out << builder
       end
@@ -815,6 +868,7 @@ module Cybertrain
     def file_field(args, kwargs)
       attr = attribute_name(args, "file_field", "")
       sym = attribute_sym(args, attr)
+      @files.found = true
       multiple = kwargs["multiple"] == true
       name = Html.escape(multiple ? "#{field_name(attr)}[]" : field_name(attr))
       hidden = multiple && kwargs["include_hidden"] != false ? "<input type=\"hidden\" name=\"#{name}\" value=\"\" autocomplete=\"off\">" : ""
@@ -940,7 +994,7 @@ module Cybertrain
     # name is the scope, the model's key unless scope: gives one), else the
     # model's human_attribute_name, else (no model) the attribute humanized.
     def label_text(attr)
-      scope = @scope
+      scope = @object_name
       unless scope.empty?
         found = I18n.find_translation("helpers.label.#{scope}.#{attr}")
         return found unless found.nil?

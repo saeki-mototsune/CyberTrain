@@ -1,0 +1,10 @@
+<%= fields_for :post, post do |f| %><%= f.text_field :title %><% end %>
+<%= fields_for post do |f| %><%= f.text_field :title %><% end %>
+<%= fields_for :post, post, index: 3 do |f| %><%= f.label :title %><%= f.text_field :title %><%= f.fields_for :a do |g| %><%= g.text_field :b %><% end %><% end %>
+<%= fields_for "post[]", post do |f| %><%= f.text_field :title %><% end %>
+<%= fields_for :post, post, { child_index: 2, namespace: "n" } do |f| %><%= f.text_field :title %><%= f.fields_for :a do |g| %><%= g.text_field :b %><% end %><% end %>
+<%= fields_for :post, post, as: :x, include_id: false do |f| %><%= f.text_field :title %><% end %>
+<%= fields_for :q do |f| %><%= f.text_field :a %><% end %>
+<%= fields model: post do |f| %><%= f.text_field :title %><% end %>
+<%= fields :article, model: post, index: 1 do |f| %><%= f.text_field :title %><% end %>
+<%= fields do |f| %><%= f.text_field :a %><% end %><%= fields "a[b]" do |f| %><%= f.text_field :c %><% end %>

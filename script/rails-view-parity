@@ -32,6 +32,7 @@ require "active_support/all"
 require "action_view"
 require "action_view/testing/resolvers"
 require "action_dispatch/http/mime_type"
+require "action_controller"
 require_relative "../test/support/rails_views"
 require_relative "../test/fixtures/rails_views/values"
 
@@ -58,9 +59,38 @@ module NoPolicy
   def content_security_policy_nonce = nil
 end
 
+# The record of the values, and the routes it has.
+class RailsViewPost
+  # What Active Model answers, which Action Pack does not install.
+  Name = Struct.new(:name, :param_key, :singular, :route_key, :singular_route_key, :i18n_key, :human)
+
+  attr_reader :id, :title
+
+  def self.make(id, title) = new.tap { |post| post.instance_exec { @id, @title = id, title } }
+  def self.model_name = Name.new("Post", "post", "post", "posts", "post", :post, "Post")
+  def model_name = self.class.model_name
+  def to_model = self
+  def persisted? = !id.nil?
+  def to_key = id && [id]
+  def to_param = id&.to_s
+  def errors = {}
+  def cover = nil
+end
+
+ROUTES = ActionDispatch::Routing::RouteSet.new
+ROUTES.draw do
+  resources(:posts) { resources :posts }
+  namespace(:admin) { resources :posts }
+end
+# As the railties put them together.
+VIEW = Class.new(ActionView::Base.with_empty_template_cache) do
+  include ROUTES.url_helpers
+  include ActionView::RoutingUrlFor
+end
+
 def render_case(name, sources)
   # A view of its own for each case, as a request has one.
-  view = ActionView::Base.with_empty_template_cache.with_view_paths([ActionView::FixtureResolver.new(sources)])
+  view = VIEW.with_empty_template_cache.with_view_paths([ActionView::FixtureResolver.new(sources)])
   view.extend(NoPolicy)
   # Where `render "item"` looks: the directory of the controller's views.
   view.lookup_context.prefixes = [RailsViews.subject(name)]

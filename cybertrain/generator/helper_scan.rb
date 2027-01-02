@@ -75,13 +75,13 @@ module Cybertrain
       # name helper_call answers before app_helper_call, and the interpreter's
       # `yield`. script/check-reserved-names keeps it complete against
       # cybertrain/template/helpers.rb, link_helpers.rb, asset_helpers.rb,
-      # text_helpers.rb, form_tags.rb and interpreter.rb.
+      # text_helpers.rb, form_tags.rb, form_helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         blob_path rails_blob_path rails_blob_url cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
         record_name__render record_path__render records_html__render polymorphic_path__render action_path__routes request_base__routes polymorphic_path polymorphic_url
         edit_polymorphic_path edit_polymorphic_url new_polymorphic_path new_polymorphic_url named_path__routes
         dom_id_of__form path_of__form record_of__form request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render polymorphic_action_path__routes
-        record_route current_cycle cycle excerpt fields_for fields_for_helper highlight link_to_condition link_to_if
+        record_route current_cycle cycle excerpt fields_for highlight link_to_condition link_to_if
         link_to_unless link_to_unless_current mail_to reset_cycle sanitize sanitize_helper simple_format
         strip_links strip_tags word_wrap simple_format_helper highlight_helper excerpt_helper word_wrap_helper
         mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper
@@ -98,7 +98,7 @@ module Cybertrain
         distance_of_time_in_words dom_id escape flash
         flash_messages form_action form_record form_with h helper_arity!
         helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields
-        html_arg initialize int_text kwarg_attr link_to link_to_path
+        html_arg initialize int_text link_to link_to_path
         lower_text model_key model_key__routes nested_url number_to_currency number_to_human
         number_to_human_size number_to_percentage number_with_delimiter
         number_with_precision
@@ -117,7 +117,11 @@ module Cybertrain
         color_field_tag checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
         number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag grouped_options_for_select
         option_groups_from_collection_for_select
-        csp_meta_tag javascript_tag content_security_policy_nonce form_record_url
+        csp_meta_tag javascript_tag content_security_policy_nonce form_for form_tag
+        form_with__forms form_for__forms blank_token__forms? form_names__forms
+        form_record! refuse_form_options__forms! record_form__forms configure_fields__forms
+        form_tag__forms form_html__forms fields_for__forms fields__forms
+        fields_html__forms
         turbo_frame_tag turbo_stream time_tag current_page?
         turbo_stream_action_tag turbo_stream_refresh_tag turbo_refreshes_with turbo_refresh_method_tag
         turbo_refresh_scroll_tag turbo_exempts_page_from_cache turbo_exempts_page_from_cache_tag

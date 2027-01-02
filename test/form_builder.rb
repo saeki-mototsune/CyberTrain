@@ -181,7 +181,7 @@ def render_article(src, article)
   Cybertrain::Template::Interpreter.new(helpers).render(template, env)
 end
 
-FIELD_OPEN = "<form action=\"/x\" method=\"get\">"
+FIELD_OPEN = "<form action=\"/x\" accept-charset=\"UTF-8\" method=\"get\">"
 
 # One builder call's HTML: src is the call (`f.select :status, [...]`)
 # inside a GET form, which adds no hidden fields, with the form taken off.
@@ -201,24 +201,24 @@ TOKEN = "<input type=\"hidden\" name=\"authenticity_token\" value=\"T0K\">"
 
 test "form_with a new record posts to the collection path" do
   html = render_inline("<%= form_with(model: post) do |f| %>|<% end %>", new_post)
-  assert_equal "<form action=\"/posts\" method=\"post\">#{TOKEN}|</form>", html
+  assert_equal "<form action=\"/posts\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}|</form>", html
 end
 
 test "form_with a persisted record patches the member path" do
   html = render_inline("<%= form_with model: post, class: 'edit' do |form| %>|<% end %>", saved_post)
-  assert_equal "<form action=\"/posts/7\" method=\"post\" class=\"edit\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}|</form>", html
+  assert_equal "<form class=\"edit\" action=\"/posts/7\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}|</form>", html
 end
 
 test "form_with url: and method: without a model" do
   html = render_inline("<%= form_with url: '/search', method: :get do |f| %><%= f.text_field :q %><% end %>", new_post)
-  assert_equal "<form action=\"/search\" method=\"get\"><input type=\"text\" name=\"q\" id=\"q\"></form>", html
+  assert_equal "<form action=\"/search\" accept-charset=\"UTF-8\" method=\"get\"><input type=\"text\" name=\"q\" id=\"q\"></form>", html
   html = render_inline("<%= form_with model: post, url: '/custom', method: :delete do |f| %><% end %>", saved_post)
-  assert_equal "<form action=\"/custom\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"delete\">#{TOKEN}</form>", html
+  assert_equal "<form action=\"/custom\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"delete\">#{TOKEN}</form>", html
 end
 
 test "form_with a nested [parent, child] model" do
   html = render_inline("<%= form_with model: [post, comment] do |f| %><%= f.text_field :body %><% end %>", saved_post)
-  assert_equal "<form action=\"/posts/7/blog_comments\" method=\"post\">#{TOKEN}<input type=\"text\" name=\"blog_comment[body]\" id=\"blog_comment_body\"></form>", html
+  assert_equal "<form action=\"/posts/7/blog_comments\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}<input type=\"text\" name=\"blog_comment[body]\" id=\"blog_comment_body\"></form>", html
 end
 
 test "text_field escapes the value" do
@@ -239,7 +239,7 @@ test "label, text_area, hidden_field, number_field and check_box" do
     "<input type=\"number\" name=\"post[id]\" id=\"post_id\" value=\"7\">",
     "<input type=\"hidden\" name=\"post[published]\" value=\"0\"><input type=\"checkbox\" name=\"post[published]\" id=\"post_published\" value=\"1\" checked=\"checked\"></form>"
   ].join("\n")
-  assert_equal "<form action=\"/posts/7\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}#{expected}", html
+  assert_equal "<form action=\"/posts/7\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}#{expected}", html
   # Explicit label text is escaped unless it is already a SafeString.
   html = render_inline("<%= form_with model: post do |f| %><%= f.label :title, '<i>T</i>' %>|<%= f.label :title, raw('<i>T</i>') %><% end %>", saved_post)
   assert_includes html, "<label for=\"post_title\">&lt;i&gt;T&lt;/i&gt;</label>|<label for=\"post_title\"><i>T</i></label></form>"
@@ -271,24 +271,24 @@ end
 
 test "form_with a new record whose name is its own plural posts to <plural>_index" do
   html = render_inline("<%= form_with(model: sheep) do |f| %>|<% end %>", new_post)
-  assert_equal "<form action=\"/sheep\" method=\"post\">#{TOKEN}|</form>", html
+  assert_equal "<form action=\"/sheep\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}|</form>", html
   html = render_inline("<%= form_with(model: [post, sheep]) do |f| %>|<% end %>", saved_post)
-  assert_equal "<form action=\"/posts/7/sheep\" method=\"post\">#{TOKEN}|</form>", html
+  assert_equal "<form action=\"/posts/7/sheep\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}|</form>", html
 end
 
-test "form_with multipart: true adds enctype after method and keeps the hidden fields" do
+test "form_with multipart: true adds enctype and keeps the hidden fields" do
   html = render_inline("<%= form_with(model: post, multipart: true) do |f| %>|<% end %>", new_post)
-  assert_equal "<form action=\"/posts\" method=\"post\" enctype=\"multipart/form-data\">#{TOKEN}|</form>", html
+  assert_equal "<form enctype=\"multipart/form-data\" action=\"/posts\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}|</form>", html
   html = render_inline("<%= form_with model: post, multipart: true, class: 'up' do |f| %>|<% end %>", saved_post)
-  assert_equal "<form action=\"/posts/7\" method=\"post\" enctype=\"multipart/form-data\" class=\"up\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}|</form>", html
+  assert_equal "<form class=\"up\" enctype=\"multipart/form-data\" action=\"/posts/7\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}|</form>", html
   # false and absent leave the form urlencoded.
   html = render_inline("<%= form_with(model: post, multipart: false) do |f| %>|<% end %>", new_post)
-  assert_equal "<form action=\"/posts\" method=\"post\">#{TOKEN}|</form>", html
+  assert_equal "<form action=\"/posts\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}|</form>", html
 end
 
-test "form_with multipart: true on a GET form is an error" do
-  msg = assert_raises("RuntimeError") { render_inline("<%= form_with(url: '/search', method: :get, multipart: true) do |f| %><% end %>", new_post) }
-  assert_equal "posts/_form:1: form_with multipart: true needs a non-GET method", msg
+test "form_with multipart: true on a GET form is written, as in Rails" do
+  assert_equal "<form enctype=\"multipart/form-data\" action=\"/search\" accept-charset=\"UTF-8\" method=\"get\"></form>",
+               render_inline("<%= form_with(url: '/search', method: :get, multipart: true) do |f| %><% end %>", new_post)
 end
 
 test "file_field has no value, and accept and required pass through" do
@@ -302,7 +302,7 @@ test "file_field has no value, and accept and required pass through" do
   assert_includes html, "<input type=\"file\" name=\"post[title]\" id=\"post_title\"></form>"
   # Without a model the bare attribute is the name; a String attribute works.
   html = render_inline("<%= form_with url: '/up', multipart: true do |f| %><%= f.file_field 'doc' %><% end %>", new_post)
-  assert_includes html, "<form action=\"/up\" method=\"post\" enctype=\"multipart/form-data\">"
+  assert_includes html, "<form enctype=\"multipart/form-data\" action=\"/up\" accept-charset=\"UTF-8\" method=\"post\">"
   assert_includes html, "<input type=\"file\" name=\"doc\" id=\"doc\"></form>"
 end
 
@@ -428,19 +428,19 @@ end
 
 test "form_with scope: and a namespaced model" do
   html = render_article("<%= form_with url: '/search', scope: :q, method: :get do |f| %><%= f.text_field :term %><% end %>", article(nil))
-  assert_equal "<form action=\"/search\" method=\"get\"><input type=\"text\" name=\"q[term]\" id=\"q_term\"></form>", html
+  assert_equal "<form action=\"/search\" accept-charset=\"UTF-8\" method=\"get\"><input type=\"text\" name=\"q[term]\" id=\"q_term\"></form>", html
   html = render_article("<%= form_with model: [:admin, article] do |f| %><%= f.text_field :title %><% end %>", article(nil))
-  assert_equal "<form action=\"/admin/articles/3\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}<input type=\"text\" name=\"article[title]\" id=\"article_title\" value=\"Hi\"></form>", html
+  assert_equal "<form action=\"/admin/articles/3\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}<input type=\"text\" name=\"article[title]\" id=\"article_title\" value=\"Hi\"></form>", html
   html = render_article("<%= form_with model: [:admin, article] do |f| %><%= f.submit %><% end %>", FormBuilderArticle.new(0, "", nil, 0, nil))
-  assert_equal "<form action=\"/admin/articles\" method=\"post\">#{TOKEN}<input type=\"submit\" name=\"commit\" value=\"Create Article\"></form>", html
+  assert_equal "<form action=\"/admin/articles\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}<input type=\"submit\" name=\"commit\" value=\"Create Article\"></form>", html
   # With model:, scope: replaces the model's prefix; the submit text still names the model.
   html = render_article("<%= form_with model: article, scope: 'post', local: true do |f| %><%= f.text_field :title %><%= f.submit %><% end %>", article(nil))
-  assert_equal "<form action=\"/articles/3\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}<input type=\"text\" name=\"post[title]\" id=\"post_title\" value=\"Hi\"><input type=\"submit\" name=\"commit\" value=\"Update Article\"></form>", html
+  assert_equal "<form action=\"/articles/3\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}<input type=\"text\" name=\"post[title]\" id=\"post_title\" value=\"Hi\"><input type=\"submit\" name=\"commit\" value=\"Update Article\"></form>", html
 end
 
 test "form_with data: writes data- attributes" do
   html = render_article("<%= form_with url: '/s', class: 'f', data: { turbo_frame: 'top', x: '<' } do |f| %>|<% end %>", article(nil))
-  assert_equal "<form action=\"/s\" method=\"post\" class=\"f\" data-turbo-frame=\"top\" data-x=\"&lt;\">#{TOKEN}|</form>", html
+  assert_equal "<form class=\"f\" data-turbo-frame=\"top\" data-x=\"&lt;\" action=\"/s\" accept-charset=\"UTF-8\" method=\"post\">#{TOKEN}|</form>", html
 end
 
 test "a data: key is checked, a Hash for another attribute refused, a SafeString attribute escaped once" do
@@ -483,7 +483,7 @@ end
 
 test "nested and array field names round-trip through params.expect" do
   html = render_article("<%= form_with url: '/a', scope: 'article[meta]', method: :get do |f| %><%= f.text_field :source %><% end %>", article(nil))
-  assert_equal "<form action=\"/a\" method=\"get\"><input type=\"text\" name=\"article[meta][source]\" id=\"article_meta_source\"></form>", html
+  assert_equal "<form action=\"/a\" accept-charset=\"UTF-8\" method=\"get\"><input type=\"text\" name=\"article[meta][source]\" id=\"article_meta_source\"></form>", html
   html = field(article(nil), "f.select :tags, ['a', 'b'], multiple: true")
   assert_includes html, "name=\"article[tags][]\""
   # What a browser sends for those names, the hidden "" first.

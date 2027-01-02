@@ -44,17 +44,8 @@ module Cybertrain
           write: "`form_with url: ..., method: ... do |f|` with `hidden_field_tag` and a `<button>`",
           silent: "the option is dropped, `params:` too; only `method:`, `class:` and `data:` are read"
         define "views.form_options", :rewrite, :M, doc: helpers,
-          found: "`id:`, `html:`, `hidden:` and others on `form_with`",
-          write: "the id on an element around the form, or `<form>` by hand with " \
-                 "`hidden_field_tag :authenticity_token, csrf_token`",
-          silent: "the attribute is dropped"
-        define "views.multipart", :rewrite, :S, doc: template,
-          found: "a file form without `multipart: true`",
-          write: "add it to `form_with`",
-          silent: "the file is not sent"
-        define "views.form_for", :rewrite, :M, doc: template,
-          found: "`form_for` / `form_tag`",
-          write: "`form_with model:` / `form_with url:`"
+          found: "`builder:` or `action:` on `form_with` or `form_for`",
+          write: "helpers of the application around the form's fields for a builder; `url:` for `action:`"
         define "views.url_options", :rewrite, :S, doc: helpers,
           found: "`:back`, or `controller:` and `action:` without braces, in `link_to`, `button_to` or `current_page?`",
           write: "the route's helper, `articles_path(page: 2)`, or `link_to \"All\", { action: :index }`; " \
@@ -71,7 +62,7 @@ module Cybertrain
         define "views.dropped_options", :rewrite, :S, doc: helpers,
           found: "options that the built-in helper ignores",
           write: "the signature in the helper table of the template guide",
-          silent: "the option does nothing (`fields_for :a, @a, builder:`)"
+          silent: "the option does nothing (`rails_blob_path @a, only_path:`)"
         define "views.dropped_block", :rewrite, :S, doc: helpers,
           found: "a block given to a helper that takes none (`submit_tag`, `mail_to`, `link_to_if`)",
           write: "`tag.label for: ... do`, `tag.a href: \"mailto:...\" do`, or an `if`",

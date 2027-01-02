@@ -508,7 +508,7 @@ module Cybertrain
 
         def block_item(node, key)
           if node.recv.nil?
-            return %w[form_with fields_for].include?(node.name) ? plain(:form) : UNKNOWN
+            return %w[form_with form_for fields_for fields].include?(node.name) ? plain(:form) : UNKNOWN
           end
 
           on = type_of(node.recv, key).present

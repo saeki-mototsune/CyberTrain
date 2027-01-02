@@ -277,7 +277,7 @@ test "a form rendered by form_with posts back through CSRF, re-renders with erro
   assert_response page, :ok
   assert_includes page.body, "<head><title>New note</title></head>"
   assert_includes page.body, "<h1>New note</h1>"
-  assert_includes page.body, "<form action=\"/notes\" method=\"post\"><input type=\"hidden\" name=\"authenticity_token\""
+  assert_includes page.body, "<form action=\"/notes\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"authenticity_token\""
   assert_includes page.body, "<label for=\"note_title\">Title</label>"
   assert_includes page.body, "<input type=\"text\" name=\"note[title]\" id=\"note_title\" value=\"\">"
   assert_includes page.body, "<input type=\"submit\" name=\"commit\" value=\"Create Note\">"

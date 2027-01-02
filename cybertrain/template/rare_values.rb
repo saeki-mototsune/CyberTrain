@@ -13,7 +13,6 @@ module Cybertrain
                            tld_length trailing_slash script_name original_script_name use_route user password
                            _recall].freeze
       TRANSLATION_OPTIONS = %w[default locale scope raise throw format count].freeze
-      FORM_OPTIONS = %w[model scope url method format multipart].freeze
 
       # Seeded with the kinds of keys and of values.
       MIXED_HASH = { "" => [nil, 0, 0.0, "", true, :a][0], 1 => [nil, 0, 0.0, "", true, :a][0],
@@ -183,7 +182,8 @@ module Cybertrain
         refused = true
         if rule == INode::TEXT_ADDRESS then refused = ADDRESS_OPTIONS.include?(name)
         elsif rule == INode::TEXT_TRANSLATION then refused = TRANSLATION_OPTIONS.include?(name)
-        elsif rule == INode::TEXT_FORM then refused = FORM_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_FORM then refused = INode::FORM_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_FORM_TAG then refused = INode::FORM_TAG_OPTIONS.include?(name)
         elsif rule == INode::TEXT_TAG then refused = name == "escape"
         elsif rule == INode::TEXT_LINK then refused = INode::LINK_OPTIONS.include?(name)
         elsif rule == INode::TEXT_BUTTON then refused = INode::BUTTON_OPTIONS.include?(name)

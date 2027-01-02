@@ -61,7 +61,7 @@ https://req.example:4000/admin/posts/5/edit
 ok   a template's *_url changes the request's own address, not the default one
 <a href="/redirects?a=1">a</a>
 <form class="button_to" method="post" action="/redirects?a=1"><button type="submit">a</button></form>
-<form action="/redirects?a=1" method="post"></form>
+<form action="/redirects?a=1" accept-charset="UTF-8" method="post"></form>
 <a href="https://req.example:4000/redirects">a</a>
 /posts/5.json
 http://x.y:4000/posts/5
@@ -81,7 +81,7 @@ false
 <a href="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1">a</a>
 <a href="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1">a</a>
 <form class="button_to" method="post" action="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1"><button type="submit">a</button></form>
-<form action="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1" method="post"></form>
+<form action="http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1" accept-charset="UTF-8" method="post"></form>
 http://req.example:4000/posts/5?action=index&amp;host=evil.example&amp;protocol=javascript&amp;port=1&amp;only_path=false
 /posts/5?action=index&amp;host=evil.example&amp;protocol=javascript&amp;port=1&amp;only_path=false
 http://req.example:4000/redirects?host=evil.example&amp;protocol=javascript&amp;port=1

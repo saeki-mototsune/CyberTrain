@@ -16,6 +16,44 @@ require "cybertrain/controller"
 require_relative "support/rails_views"
 require_relative "fixtures/rails_views/values"
 
+# The record of the values, and its routes, as in script/rails-view-parity.
+class RailsViewPost < Cybertrain::Model
+  def self.make(id, title)
+    post = RailsViewPost.new
+    post.given!(id || 0, title)
+    post
+  end
+
+  def given!(id, title)
+    set_id(id)
+    mark_persisted! if id > 0
+    @title = title
+    nil
+  end
+
+  def model_name = "Post"
+
+  def read_attribute(name)
+    case name
+    when :id then @id
+    when :title then @title
+    end
+  end
+end
+
+Cybertrain::Views.url_resolver = lambda do |name, args, options|
+  ids = args.map { |arg| Cybertrain::Gen.param(arg) }
+  path = case name
+         when "posts_path" then "/posts"
+         when "post_path" then "/posts/#{ids[0]}"
+         when "post_posts_path" then "/posts/#{ids[0]}/posts"
+         when "admin_posts_path" then "/admin/posts"
+         when "admin_post_path" then "/admin/posts/#{ids[0]}"
+         else raise ArgumentError, "unknown route helper '#{name}'"
+         end
+  Cybertrain::Gen.with_options(path, options)
+end
+
 RAILS_VIEWS_DIFFER = {
   "control/trailing_rescue_of_an_unknown_method" =>
     "on purpose: `rescue` does not hide a method that templates do not have",

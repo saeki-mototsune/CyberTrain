@@ -162,7 +162,7 @@ module Cybertrain
       # The names #helper_call answers itself (script/check-reserved-names holds
       # the list to its `when`s).
       BUILT_IN = %w[
-        link_to button_to form_with select_tag options_for_select options_from_collection_for_select
+        link_to button_to form_with form_for form_tag select_tag options_for_select options_from_collection_for_select
         label_tag text_field_tag hidden_field_tag check_box_tag submit_tag render h escape raw pluralize
         truncate number_with_delimiter number_with_precision number_to_human number_to_percentage
         number_to_currency number_to_human_size time_ago_in_words distance_of_time_in_words content_for
@@ -237,7 +237,9 @@ module Cybertrain
         case "#{name}"
         when "link_to" then link_to(args, kwargs, block, interp, env)
         when "button_to" then button_to(args, kwargs, block, interp, env)
-        when "form_with" then form_with(kwargs, block, interp, env)
+        when "form_with" then form_with__forms(args, kwargs, block, interp, env)
+        when "form_for" then form_for__forms(args, kwargs, block, interp, env)
+        when "form_tag" then form_tag__forms(args, kwargs, block, interp, env)
         when "select_tag" then select_tag__forms(args, kwargs)
         when "options_for_select" then options_for_select__forms(args, kwargs)
         when "options_from_collection_for_select" then options_from_collection__forms(args, kwargs, interp)
@@ -353,7 +355,7 @@ module Cybertrain
         when "link_to_if" then link_to_condition(name, args, kwargs, true, block, interp, env)
         when "link_to_unless" then link_to_condition(name, args, kwargs, false, block, interp, env)
         when "link_to_unless_current" then link_to_unless_current(args, kwargs, block, interp, env)
-        when "fields_for" then fields_for_helper(args, block, interp, env)
+        when "fields_for" then fields_for__forms(args, kwargs, block, interp, env)
         when "video_tag" then media_tag__assets("video", args, kwargs)
         when "audio_tag" then media_tag__assets("audio", args, kwargs)
         when "picture_tag" then picture_tag__assets(args, kwargs, block, interp, env)
@@ -431,8 +433,8 @@ module Cybertrain
       # scanned and calls super for the rest, which ends here.
       #
       # `notice` and `alert`, Rails' names of `flash[:notice]` and
-      # `flash[:alert]`, come last, as do `request`, `controller_name` and the
-      # like, so that a helper of the application by that name goes on
+      # `flash[:alert]`, come last, as do `request`, `controller_name`, `fields`
+      # and the like, so that a helper of the application by that name goes on
       # answering.
       def app_helper_call(name, args, kwargs, block, interp, env)
         case "#{name}"
@@ -444,6 +446,7 @@ module Cybertrain
           helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
           return request_name__text("#{name}")
+        when "fields" then return fields__forms(args, kwargs, block, interp, env)
         end
         controller = @controller
         if !controller.nil? && controller.flash_type__redirect?("#{name}")
@@ -748,48 +751,6 @@ module Cybertrain
 
       # --- forms ---------------------------------------------------------------
 
-      # form_with(model: post) do |f| ... end, form_with(model: [post, comment]),
-      # form_with(url: "/search", method: :get). A new record posts to the
-      # collection route, a saved one patches its member route.
-      # `multipart: true` adds enctype="multipart/form-data" (needed for
-      # f.file_field); it raises ArgumentError on a GET form.
-      # `scope: :q` prefixes the field names (q[term]); with model: it
-      # replaces the model's prefix. `model: [:admin, article]` posts to the
-      # namespaced route (admin_article_path) with fields named after the
-      # last record. `data: { turbo_frame: "x" }` writes data- attributes;
-      # `local:` is accepted and changes nothing (every form submits as
-      # Turbo or the browser decides).
-      def form_with(kwargs, block, interp, env)
-        raise ArgumentError, "form_with needs a block (form_with(...) do |f| ... end)" if block.nil?
-
-        model = kwargs["model"]
-        record = form_record(model)
-        scope = kwargs["scope"].nil? ? "" : FormBuilder.value_text(kwargs["scope"])
-        action = kwargs["url"].nil? ? form_record_url(model) : url_for(kwargs["url"])
-        verb = "post"
-        if !kwargs["method"].nil?
-          verb = lower_text(kwargs["method"])
-        elsif !record.nil? && record.persisted?
-          verb = "patch"
-        end
-        # No auto-detect from a file_field inside: the <form> tag is built
-        # before the block runs, so the caller says so up front.
-        multipart = kwargs["multipart"] == true
-        raise ArgumentError, "form_with multipart: true needs a non-GET method" if multipart && verb == "get"
-
-        buf = +"<form"
-        written = Html.escape(action)
-        buf << " action=\"" << written << "\""
-        buf << " method=\"" << (verb == "get" ? "get" : "post") << "\""
-        buf << " enctype=\"multipart/form-data\"" if multipart
-        buf << kwarg_attr(kwargs, "class", "class") << kwarg_attr(kwargs, "data", "data")
-        buf << ">"
-        buf << hidden_fields(verb, written)
-        buf << interp.capture(block, env, FormBuilder.new(record, scope))
-        buf << "</form>"
-        SafeString.of(buf)
-      end
-
       # The record the fields read from: the model itself, or the last of a
       # nested [parent, child] pair.
       def form_record(model)
@@ -828,41 +789,6 @@ module Cybertrain
       def self.route_key(singular)
         plural = Inflector.pluralize(singular)
         plural == singular ? "#{plural}_index" : plural
-      end
-
-      # posts_path / post_path(post); nested: post_comments_path(post).
-      def form_record_url(model)
-        case model
-        when Cybertrain::Model, Array then url_for(model)
-        else
-          path = path_of__form(model, Cybertrain::Gen::NO_OPTIONS)
-          return path unless path.empty?
-
-          raise ArgumentError, "form_with needs model: or url:"
-        end
-      end
-
-      # _method for verbs HTML forms cannot send, then the CSRF token for
-      # anything but GET (omitted without a session to take it from, for an
-      # action on another site, and where config/app.rb sets `csrf` to
-      # false). action is the HTML of the attribute, as token_field__links takes
-      # it. Tag builders append what these return rather than passing their buffer
-      # down: a method that appends to a String it was given (`buf << ...`
-      # on a parameter) makes Spinel run the GC write barrier on the
-      # caller's stack slot, which later crashes a minor collection.
-      def hidden_fields(verb, action)
-        return "" if verb == "get"
-
-        override = verb == "post" ? "" : "<input type=\"hidden\" name=\"_method\" value=\"#{Html.escape(verb)}\">"
-        "#{override}#{token_field__links(nil, action)}"
-      end
-
-      # class: "btn" -> ` class="btn"`, or "" (a static literal, nothing
-      # allocated) when the keyword is absent.
-      def kwarg_attr(kwargs, key, attr_name)
-        return "" if kwargs[key].nil?
-
-        Html.known_attribute_html(attr_name, kwargs[key])
       end
 
       # --- routes ------------------------------------------------------------
@@ -2157,16 +2083,6 @@ module Cybertrain
         query == req.query_string.to_s
       end
 
-      # fields_for(:person, @person) { |f| ... } outside a form: a builder
-      # whose fields are named person[...].
-      def fields_for_helper(args, block, interp, env)
-        raise ArgumentError, "fields_for needs a block (fields_for(:x, record) do |f| ... end)" if block.nil?
-
-        helper_arity!("fields_for", args, 1, 2)
-        record = args.size > 1 ? form_record(args[1]) : nil
-        SafeString.of(interp.capture(block, env, FormBuilder.new(record, FormBuilder.value_text(args[0]))))
-      end
-
       # "/articles/" and "/articles" are the same page; "/" is itself.
       def self.same_path?(a, b)
         x = a.size > 1 && a.end_with?("/") ? a[0, a.size - 1].to_s : a
@@ -2291,3 +2207,4 @@ require "cybertrain/template/link_helpers"
 require "cybertrain/template/asset_helpers"
 require "cybertrain/template/text_helpers"
 require "cybertrain/template/form_tags"
+require "cybertrain/template/form_helpers"

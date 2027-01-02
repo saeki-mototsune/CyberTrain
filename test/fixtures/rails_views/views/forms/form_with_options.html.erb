@@ -1,0 +1,14 @@
+<%= form_with url: "/s", id: "i", class: ["a", { "b" => true }], data: { turbo: false, ids: [1] } do %>x<% end %>
+<%= form_with url: "/s", id: "i", class: "a", html: { id: "j", class: "b", target: "_blank", novalidate: true, data: { a: 1 } }, data: { b: 2 } do %>x<% end %>
+<%= form_with url: false do %>x<% end %><%= form_with url: false, model: post do %>x<% end %>
+<%= form_with url: "/s", html: { action: "/evil" } do %>x<% end %><%= form_with url: "/s", html: { action: false } do %>x<% end %>
+<%= form_with url: "/s", html: { method: :delete } do %>x<% end %><%= form_with model: post, html: { method: nil } do %>x<% end %>
+<%= form_with url: "/s", multipart: true do %>x<% end %><%= form_with url: "/s", html: { multipart: true, enctype: "text/plain" } do %>x<% end %>
+<%= form_with url: "/s", html: { enctype: "text/plain", "accept-charset" => "ISO-8859-1" } do %>x<% end %>
+<%= form_with url: "/s", local: false do %>x<% end %><%= form_with url: "/s", local: true do %>x<% end %><%= form_with url: "/s", html: { remote: true } do %>x<% end %>
+<%= form_with url: "/s", enforce_utf8: true, method: :patch do %>x<% end %><%= form_with url: "/s", skip_enforcing_utf8: true do %>x<% end %><%= form_with url: "/s", skip_enforcing_utf8: false, method: :get do %>x<% end %>
+<%= form_with url: raw("/s?a=1&amp;b=2") do %>x<% end %>
+<%= form_with model: post, namespace: "n" do |f| %><%= f.label :title %><%= f.text_field :title %><% end %>
+<%= form_with model: post, index: 3 do |f| %><%= f.label :title %><%= f.text_field :title %><% end %>
+<%= form_with model: post, scope: "post[]" do |f| %><%= f.text_field :title %><% end %>
+<%= form_with url: "/s", namespace: "n", index: 2 do |f| %><%= f.text_field :title %><% end %>

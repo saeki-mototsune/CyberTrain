@@ -34,6 +34,23 @@ test "a field the action's list does not have" do
   assert_silent app
 end
 
+test "form_for is read as form_with is, and a form whose names or address are not known is not" do
+  head = File.read("examples/blog/#{FORM}")[/form_with\(model: article.*?\) do/]
+  field = "<%= f.text_field :cover_filename %>"
+  message = "this field sends article[cover_filename] to #{BOTH}, and nothing there reads it"
+  { "form_for(article) do" => [message], "form_for(article, as: :article, html: { id: \"x\" }) do" => [message],
+    "form_for(article, index: 1) do" => [], "form_with(model: article, html: { method: :get }) do" => [],
+    "form_with(model: article, html: params) do" => [], "form_with(model: article, url: false) do" => [] }.each do |opening, found|
+    app = CheckApp.of("blog", FORM => ->(text) { text.sub(head, opening).sub(FIELD, "#{FIELD}#{field}\n") })
+    assert_equal [opening, found], [opening, app.report.findings.map(&:message)]
+  end
+end
+
+test "a number field's tag is a field of the form" do
+  app = CheckApp.of("blog", "app/views/articles/index.html.erb" => ["<%= f.label :from", "<%= number_field_tag :size %><%= f.label :from"])
+  assert_equal ["this field sends size to articles#index, and nothing there reads it"], app.report.findings.map(&:message)
+end
+
 test "a field of the first level, of a tag helper and of a search form" do
   app = CheckApp.of("blog", "app/views/passwords/new.html.erb" => ["f.email_field :email_address", "f.email_field :email_adress"],
                             "app/views/articles/index.html.erb" => ["<%= f.label :from", "<%= text_field_tag :author %><%= f.label :from"])

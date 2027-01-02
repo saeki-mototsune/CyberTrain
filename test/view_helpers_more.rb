@@ -117,7 +117,7 @@ end
 
 def event = ViewHelpersMoreEvent.new(3, "Party", "2026-03-07", nil, ["2"])
 
-FORM_OPEN = "<form action=\"/x\" method=\"get\">"
+FORM_OPEN = "<form action=\"/x\" accept-charset=\"UTF-8\" method=\"get\">"
 
 def field(src)
   html = render("<%= form_with model: event, url: '/x', method: :get do |f| %><%= #{src} %><% end %>", event)

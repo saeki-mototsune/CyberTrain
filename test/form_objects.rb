@@ -457,7 +457,7 @@ test "form_with has the form's values, and names them after its class" do
   form = FoForm::Import.new(data: "a<b", kind: "x")
   html = view("<%= form_with model: form, url: '/imports' do |f| %><%= f.label :data %><%= f.text_field :data %>" \
               "<%= f.select :kind, ['x', 'y'] %><%= f.submit %><% end %>", form)
-  assert_includes html, "<form action=\"/imports\" method=\"post\">"
+  assert_includes html, "<form action=\"/imports\" accept-charset=\"UTF-8\" method=\"post\">"
   assert_includes html, "<label for=\"fo_form_import_data\">Data</label>"
   assert_includes html, "<input type=\"text\" name=\"fo_form_import[data]\" id=\"fo_form_import_data\" value=\"a&lt;b\">"
   assert_includes html, "<option selected=\"selected\" value=\"x\">x</option>"

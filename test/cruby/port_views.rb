@@ -141,9 +141,7 @@ HITS = {
   "views.link_options" => "<%= link_to \"x\", @article, target: \"y\" %>",
   "views.link_method" => "<%= link_to \"x\", @article, method: :delete %>",
   "views.button_options" => "<%= button_to \"x\", @article, params: { a: 1 } %>",
-  "views.form_options" => "<%= form_with model: @article, id: \"x\" do |f| %>x<% end %>",
-  "views.multipart" => "<%= form_with model: @article do |f| %><%= f.file_field :image %><% end %>",
-  "views.form_for" => "<%= form_for @article do |f| %>x<% end %>",
+  "views.form_options" => "<%= form_with model: @article, builder: @b do |f| %>x<% end %>",
   "views.url_options" => "<%= link_to \"x\", action: \"index\" %>",
   "views.stylesheet" => "<%= stylesheet_link_tag :app %>",
   "views.frame" => "<%= turbo_frame_tag @article, :edit do %>x<% end %>",
@@ -542,11 +540,17 @@ test "the options of the text and time helpers" do
   end
 end
 
-test "a file field in a partial needs multipart: on the form that renders it" do
-  found, = scan("app/views/a/new.html.erb" => "<%= form_with model: @a do |form| %>\n<%= render \"image\", form: form %>\n<% end %>",
-                "app/views/a/_image.html.erb" => "<%= form.file_field :image %>")
-  assert_equal [["views.multipart", "app/views/a/new.html.erb", 1]],
-               found.map { |finding| [finding.rule.id, finding.path, finding.line] }
+test "form_with, form_for and form_tag take Rails' options, and the two of a builder are reported" do
+  known = ["form_with(model: @a, id: 1, html: { class: 1 }, namespace: :x) { |f| }", "form_with(model: [:b, @a], url: false)",
+           "form_for(@a, as: :b, html: { multipart: true }, index: 1) { |f| }", "form_tag(\"/x\", method: :get, class: 1) { }",
+           "form_tag({ action: :index }, { id: 1 })", "fields_for(:a, @a, index: 1) { |f| }", "fields(model: @a) { |f| }"]
+  known.each { |call| assert_equal [call, []], [call, scan("app/views/a/b.html.erb" => "<%= #{call} %>").first.map(&:text)] }
+  refused = ["form_with(model: @a, builder: B) { |f| }", "form_with(model: nil) { |f| }", "form_with(action: :index) { |f| }",
+             "form_for(@a, { builder: B }) { |f| }"]
+  refused.each do |call|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, ["views.form_options"]], [call, found.map { |finding| finding.rule.id }.grep(/form/)]
+  end
 end
 
 test "names whose types the views do not show are counted" do
@@ -650,10 +654,10 @@ end
 
 # The Turbo Streams' helpers and builder are held to these tables by the
 # package cybertrain-hotwire, which has their sources.
-SOURCE = %w[helpers asset_helpers text_helpers form_tags cache_helpers form_builder interpreter rare_values].to_h do |name|
+SOURCE = %w[helpers asset_helpers text_helpers form_tags form_helpers cache_helpers form_builder interpreter rare_values].to_h do |name|
   [name, File.read("cybertrain/template/#{name}.rb")]
 end
-HELPER_CALLS = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags", "cache_helpers")
+HELPER_CALLS = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags", "form_helpers", "cache_helpers")
                      .flat_map { |text| Ast.calls(Prism.parse(text).value) }
 
 # The literal calls `check!("helper", ...)`: name => its arguments.
@@ -666,13 +670,13 @@ end
 def names_in(node)
   return node.elements.map { |element| Ast.literal(element) } if node.is_a?(Prism::ArrayNode)
 
-  list = SOURCE.values_at("helpers", "text_helpers").join[/^\s*#{node.slice} = (%w\[.*?\]|\[.*?\])/m, 1]
+  list = SOURCE.values_at("helpers", "text_helpers", "form_helpers").join[/^\s*#{node.slice} = (%w\[.*?\]|\[.*?\])/m, 1]
   Prism.parse(list).value.statements.body.first.elements.map { |element| Ast.literal(element) }
 end
 
 test "the helpers' numbers of arguments are those they check" do
   checks(:helper_arity!).each do |name, (_, _, least, most)|
-    next if name == "render"
+    next if name == "render" || TABLES::AFTER_OWN.include?(name)
 
     limits = [least, most].map { |node| node.slice[/\d+\z/] || node.slice }
     # `block.nil? ? 1 : 0`: the table has the one without a block.
@@ -686,15 +690,6 @@ test "the helpers' keywords are those they check" do
     # simple_format's keywords are attributes but behind those.
     table = name == "simple_format" ? TABLES::FORMAT_OPTIONS : TABLES::BUILT_IN.fetch(name)[2]
     assert_equal [name, names_in(known).sort], [name, table.sort]
-  end
-end
-
-test "the keywords of the helpers that check none are those they read" do
-  { "form_with" => %w[local] }.each do |name, special|
-    body = SOURCE["helpers"][/^      def #{name}\(.*?^      end/m]
-    read = body.scan(/kwargs\["(\w+)"\]|kwarg_attr\(kwargs, "(\w+)"/).flatten.compact.uniq
-    known = TABLES::BUILT_IN.fetch(name)[2]
-    assert_equal [name, (read | special).sort], [name, (known | special).sort]
   end
 end
 
@@ -719,7 +714,7 @@ test "the values' methods are those the interpreter answers" do
 end
 
 test "the helpers that need a request are those that ask for one" do
-  bound = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags").join.scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
+  bound = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags", "form_helpers").join.scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
   assert_equal bound.sort, TABLES::REQUEST_BOUND.sort
 end
 

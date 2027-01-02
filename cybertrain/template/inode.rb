@@ -218,9 +218,16 @@ module Cybertrain
       TEXT_BUTTON = 7
       # Where an asset is asked for, ASSET_OPTIONS.
       TEXT_ASSET = 8
+      # FORM_TAG_OPTIONS.
+      TEXT_FORM_TAG = 9
       LINK_OPTIONS = %w[method remote].freeze
       BUTTON_OPTIONS = %w[method remote params form form_class authenticity_token].freeze
       ASSET_OPTIONS = %w[host protocol].freeze
+      # What form_tag reads itself, as `html:` of form_with does, and what
+      # form_with and form_for read.
+      FORM_TAG_OPTIONS = %w[method multipart remote authenticity_token enforce_utf8 action].freeze
+      FORM_OPTIONS = (FORM_TAG_OPTIONS + %w[model scope url format html local namespace index as
+                                            skip_enforcing_utf8]).freeze
 
       attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline,
                     :irx, :isplat, :ilater
@@ -756,7 +763,7 @@ module Cybertrain
       # included. Their names are reserved, so no application's helper is one.
       URL_CALLS = %w[link_to link_to_if link_to_unless link_to_unless_current button_to url_for current_page?
                      polymorphic_path polymorphic_url edit_polymorphic_path edit_polymorphic_url
-                     new_polymorphic_path new_polymorphic_url auto_discovery_link_tag].freeze
+                     new_polymorphic_path new_polymorphic_url auto_discovery_link_tag form_tag].freeze
 
       # The helpers that write the keywords they do not know as attributes, or
       # read their own by any kind of key, as Rails' do. The links and button_to
@@ -785,7 +792,7 @@ module Cybertrain
         case name
         when "url_for" then return INode::TEXT_ADDRESS
         when "t", "translate", "l", "localize" then return INode::TEXT_TRANSLATION
-        when "form_with" then return INode::TEXT_FORM
+        when "form_with", "form_for" then return INode::TEXT_FORM
         # Behind a partial's name they are locals.
         when "render" then return args.empty? || splat?(args) ? INode::TEXT_NONE : INode::TEXT_FREE
         # Behind its attributes they are options.
@@ -803,6 +810,7 @@ module Cybertrain
       def self.address_place(name, block)
         case name
         when "link_to", "button_to" then block ? 0 : 1
+        when "form_tag" then 0
         when "link_to_unless_current", "auto_discovery_link_tag" then 1
         when "link_to_if", "link_to_unless" then 2
         else -1
@@ -818,6 +826,7 @@ module Cybertrain
 
         case name
         when "button_to" then INode::TEXT_BUTTON
+        when "form_tag" then INode::TEXT_FORM_TAG
         when "auto_discovery_link_tag" then INode::TEXT_FREE
         else INode::TEXT_LINK
         end
@@ -841,7 +850,7 @@ module Cybertrain
         i = -1
         t.ikids2.each do |value|
           i += 1
-          option_keys(value, INode::TEXT_ADDRESS) if name == "form_with" && t.ipairs[i] == "url"
+          option_keys(value, INode::TEXT_ADDRESS) if %w[form_with form_for].include?(name) && t.ipairs[i] == "url"
           next unless value.ikind == INode::K_DSPLAT
 
           rule = place < 0 ? text_rule(name, t.ikids) : link_rule(name, t.ikids, place) if rule < 0

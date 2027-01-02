@@ -1,4 +1,6 @@
 ok   a field the action's list does not have
+ok   form_for is read as form_with is, and a form whose names or address are not known is not
+ok   a number field's tag is a field of the form
 ok   a field of the first level, of a tag helper and of a search form
 ok   a field of a level, which the action reads outside it
 ok   a form sent to a route of every verb, of parts that may be missing, or behind another
@@ -27,4 +29,4 @@ ok   silent: a value that the method asks what it is
 ok   what expect answers, asked for what it has
 ok   a permitted name no form sends, when asked for
 ok   a disable comment above each
-29 tests, 160 assertions, 0 failures
+31 tests, 167 assertions, 0 failures

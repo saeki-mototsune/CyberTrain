@@ -20,7 +20,7 @@ class FirstRunTest < ActionDispatch::IntegrationTest
     get setup_link
     assert_response :ok
     assert_includes response.body, "<h1>Set up</h1>"
-    assert_includes response.body, "<form action=\"/setup\" method=\"post\">"
+    assert_includes response.body, "<form action=\"/setup\" accept-charset=\"UTF-8\" method=\"post\">"
     assert_includes response.body, "<input type=\"hidden\" name=\"token\" value=\"#{SetupController.setup_token}\">"
     assert_includes response.body, "name=\"user[password_confirmation]\""
   end

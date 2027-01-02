@@ -15,7 +15,7 @@ ok   the names of a request are read, and a method they do not have is reported
 ok   the names of a request in a mail, and in app/helpers
 ok   the methods of a request's names are those they answer
 ok   the options of the text and time helpers
-ok   a file field in a partial needs multipart: on the form that renders it
+ok   form_with, form_for and form_tag take Rails' options, and the two of a builder are reported
 ok   names whose types the views do not show are counted
 ok   a file that cannot be read is named, and the others are scanned
 ok   package.json that is no object, or begins with a byte order mark
@@ -30,10 +30,9 @@ ok   the same application gives the same findings
 ok   every rule names a file of this repository and fits a table
 ok   the helpers' numbers of arguments are those they check
 ok   the helpers' keywords are those they check
-ok   the keywords of the helpers that check none are those they read
 ok   the helpers' names are the generator's reserved ones
 ok   the form builder's methods are those it answers
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-38 tests, 774 assertions, 0 failures
+37 tests, 775 assertions, 0 failures

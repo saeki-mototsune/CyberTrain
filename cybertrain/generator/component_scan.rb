@@ -68,7 +68,7 @@ module Cybertrain
       # template, which would print the framework's answer without a word.
       # test/cruby/check_components.rb holds the list to helper_call.
       ANSWERED_FIRST = %w[
-        link_to button_to form_with select_tag options_for_select options_from_collection_for_select
+        link_to button_to form_with form_for form_tag select_tag options_for_select options_from_collection_for_select
         label_tag text_field_tag hidden_field_tag check_box_tag submit_tag render h escape raw pluralize
         truncate number_with_delimiter number_with_precision number_to_human number_to_percentage
         number_to_currency number_to_human_size time_ago_in_words distance_of_time_in_words content_for

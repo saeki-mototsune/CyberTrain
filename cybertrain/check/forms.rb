@@ -3,7 +3,7 @@ require "cybertrain/check/template_uses"
 
 module Cybertrain
   module Check
-    # The forms of the templates (`form_with ... do |f|`): the actions each
+    # The forms of the templates (`form_with ... do |f|`, `form_for`): the actions each
     # may be sent to, and the fields it sends.
     class Forms
       T = Cybertrain::Template
@@ -18,7 +18,7 @@ module Cybertrain
         def written = path.first + path.drop(1).map { |part| "[#{part}]" }.join + (list ? "[]" : "")
       end
 
-      # key: the template's. node: the form_with Call. scope: the level its
+      # key: the template's. node: the Call. scope: the level its
       # fields are sent under, "" for none, nil when not known. targets: the
       # RouteSpecs of what may answer it, [] when they are not known. partial:
       # why more fields may be in it than were read, else nil.
@@ -29,7 +29,10 @@ module Cybertrain
                   range_field color_field search_field telephone_field url_field hidden_field file_field text_area
                   rich_text_area rich_textarea check_box radio_button select collection_select collection_check_boxes
                   collection_radio_buttons date_select datetime_select time_select].freeze
-      TAGS = %w[text_field_tag hidden_field_tag check_box_tag select_tag].freeze
+      TAGS = %w[text_field_tag hidden_field_tag check_box_tag checkbox_tag select_tag password_field_tag email_field_tag
+                number_field_tag range_field_tag date_field_tag datetime_field_tag datetime_local_field_tag
+                month_field_tag week_field_tag time_field_tag color_field_tag search_field_tag telephone_field_tag
+                phone_field_tag url_field_tag file_field_tag radio_button_tag text_area_tag textarea_tag].freeze
       # Helpers whose HTML may hold a field.
       HOLDING = %w[render component tag raw].freeze
 
@@ -48,7 +51,7 @@ module Cybertrain
         @outside = app.templates.any? { |source| source.text.match?(/[\s,(]form(?:=|:\s)/) }
         @sites.keys.each do |key|
           source = @sites.template(key)
-          walk(source.nodes, key) if source.valid? && source.text.include?("form_with")
+          walk(source.nodes, key) if source.valid? && source.text.match?(/form_(?:with|for)\b/)
         end
       end
 
@@ -66,24 +69,41 @@ module Cybertrain
 
       def children(node) = node.instance_variables.map { |name| node.instance_variable_get(name) }
 
-      def form?(node) = node.is_a?(T::Call) && node.recv.nil? && node.name == "form_with"
+      def form?(node) = node.is_a?(T::Call) && node.recv.nil? && %w[form_with form_for].include?(node.name)
 
       def keyword(node, name) = TemplateUses.keyword(node, name)
       def literal(node) = TemplateUses.literal(node)
 
       def read(node, params, body, key)
-        given = keyword(node, "model")
+        given = record_of(node)
         parts = given.is_a?(T::ArrayLit) ? given.items : [given].compact
         model = parts.any? ? model_of(parts.last, key) : nil
-        named = keyword(node, "scope")
-        scope = if named then literal(named)
+        named = scope_of(node)
+        scope = if keyword(node, "index") || node.kwarg_names.include?("**") then nil
+                elsif named then literal(named)
                 elsif parts.empty? then ""
                 elsif model then key_of(model)
                 end
         form = Form.new(key, node, scope, model, targets(node, parts, key), [], @outside ? "an input outside it" : nil)
+        # `scope: "posts[]"` puts the record's id in the names.
+        form.scope = scope = nil if scope&.end_with?("[]")
         form.partial ||= "its scope is not known" if scope.nil?
         Reader.new(self, @app, form, model).read(params, body)
         form
+      end
+
+      # form_for(record, as:) and form_for(:name) say what form_with(model:,
+      # scope:) does.
+      def record_of(node)
+        return keyword(node, "model") if node.name == "form_with"
+
+        node.args.first unless literal(node.args.first)
+      end
+
+      def scope_of(node)
+        return keyword(node, "scope") if node.name == "form_with"
+
+        literal(node.args.first) ? node.args.first : keyword(node, "as")
       end
 
       # "account_import" of Account::Import, as params and routes name it.
@@ -99,7 +119,14 @@ module Cybertrain
       # --- where it is sent -----------------------------------------------------------
 
       def targets(node, parts, key)
-        method = keyword(node, "method")
+        # `html: { method: }` goes before `method:`.
+        html = keyword(node, "html")
+        return [] if node.kwarg_names.include?("**") || (html && !html.is_a?(T::HashLit))
+
+        at = html&.key_names&.index("method")
+        return [] if html&.key_names&.include?("**")
+
+        method = at ? html.value_nodes[at] : keyword(node, "method")
         verb = method && literal(method)
         return [] if method && verb.nil?
 
@@ -143,7 +170,7 @@ module Cybertrain
         @patterns[spec.pattern]
       end
 
-      # form_record_url: a new record's collection, a saved one's own path.
+      # The address of a record: a new record's collection, a saved one's own path.
       def to_record(parts, key)
         names = parts.map { |part| literal(part) || model_of(part, key)&.then { |name| key_of(name) } }
         return [] if names.empty? || names.include?(nil) || @app.routes.resolve_keys.any?
@@ -260,6 +287,9 @@ module Cybertrain
           name = TemplateUses.literal(node.args.first)
           walk(node.args.drop(1))
           return partial("fields_for of a computed name") if name.nil? || outer.nil?
+
+          numbered = name.end_with?("[]") || %w[index **].any? { |key| node.kwarg_names.include?(key) }
+          return partial("the names of fields_for") if numbered
 
           taken = model.nil? ? nil : @models.table(model).nested.any? { |each| each.name == name }
           return partial("fields_for of a record that is not known") if taken.nil? && !outer.empty?

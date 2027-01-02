@@ -165,7 +165,7 @@ test "the keywords of an application's helper and of form_with come from Symbols
   assert_equal "badge u", hashes_render("<% k = \"title\" %><%= badge(\"\#{k}\": \"u\") %>")
   assert_equal from_text("title"), hashes_error("<% o = { \"title\" => \"t\" } %><%= badge(**o) %>")
   assert_equal from_text("url"), hashes_error("<% o = { \"url\" => \"//evil.example\" } %><%= form_with(**o) do |f| %><% end %>")
-  assert_equal "<form action=\"/x\" method=\"post\" class=\"c\"></form>",
+  assert_equal "<form class=\"c\" action=\"/x\" accept-charset=\"UTF-8\" method=\"post\"></form>",
                hashes_render("<% o = { \"class\" => \"c\" } %><%= form_with(url: \"/x\", **o) do |f| %><% end %>")
 end
 

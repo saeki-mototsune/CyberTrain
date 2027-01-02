@@ -230,10 +230,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_includes response.body, "<h1>Account</h1>"
     assert_includes response.body, "<a href=\"/account/edit\">Account</a>"
-    assert_includes response.body, "<form action=\"/account\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">"
+    assert_includes response.body, "<form action=\"/account\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">"
     assert_includes response.body, "<input type=\"email\" name=\"user[email_address]\" id=\"user_email_address\" value=\"one@example.com\" autocomplete=\"username\">"
     assert_includes response.body, "<label for=\"user_current_password\">Current password</label>"
-    assert_includes response.body, "<form action=\"/account\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"delete\">"
+    assert_includes response.body, "<form action=\"/account\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"delete\">"
   end; nil; end
 
   def test_PATCH__account_past_ten_requests_is_refused_for_a_while; begin

@@ -53,8 +53,6 @@ module Cybertrain
         def scan
           @files = @source.files("app/views/**/*.erb", "app/components/**/*.erb")
           @locals = passed_locals
-          @file_partials = file_partials
-          @multipart_helper = @source.files("app/helpers/**/*.rb").any? { |p| @source.text(p).include?("multipart") }
           @mail = mail_views
           @files.each { |path| @source.guard(path) { template(path) } }
         end
@@ -176,8 +174,7 @@ module Cybertrain
           mailer = @mail.key?(@path) && @names.of_mailers.key?(name) && !local?(name)
           return found("views.mailer_method", node) if mailer
 
-          # A form of the application's own needs `multipart:` as well.
-          return (multipart(node) unless @multipart_helper) if @names.helpers.key?(name)
+          return if @names.helpers.key?(name)
           return found("views.mail_url", node) if @mail.key?(@path) && request_bound?(node, name)
 
           if bare?(node) && (local?(name) || !(T::BUILT_IN.key?(name) || bare_rails_name?(name)))
@@ -187,6 +184,7 @@ module Cybertrain
             @bare += 1
           elsif T::BUILT_IN.key?(name) then built_in(node, name)
           elsif T::MISSING.key?(name) then found(T::MISSING[name], node)
+          elsif T::AFTER_OWN.include?(name) then nil
           elsif T::FLASH.include?(name) || T::REQUEST_NAMES.include?(name) then nil
           elsif T::RUBY.include?(name) then nil
           elsif T::KERNEL.include?(name) then found("views.kernel_method", node)
@@ -226,6 +224,7 @@ module Cybertrain
           return if url_options(node, name)
           return found("views.stylesheet", node) if every_file?(node, name)
           return found("views.helper_options", node) if refused_asset?(node, name) || refused_format?(node, name)
+          return found("views.form_options", node) if refused_form?(node, name)
           return found("views.link_block", node) if %w[link_to button_to].include?(name) && Ast.block?(node)
 
           if Ast.block?(node) && !T::TAKES_BLOCK.include?(name)
@@ -233,8 +232,17 @@ module Cybertrain
           else
             arguments(node, name)
           end
-          multipart(node) if name == "form_with"
           keyword_values(node, name)
+        end
+
+        # An option that form_with and form_for refuse, or `model: nil`.
+        def refused_form?(node, name)
+          return false unless %w[form_with form_for].include?(name)
+
+          options = Ast.keywords(node)
+          given = Ast.positional(node).last
+          options = options.merge(hash_pairs(given)) if name == "form_for" && given.is_a?(Prism::HashNode)
+          (options.keys & T::FORM_REFUSED).any? || options["model"].is_a?(Prism::NilNode)
         end
 
         # `:app` and `:all` are Propshaft's names for every stylesheet. Of the
@@ -582,31 +590,6 @@ module Cybertrain
           end
         end
 
-        # --- file fields --------------------------------------------------------
-
-        # A form whose block has a file field, itself or in a partial it hands
-        # its builder to.
-        def multipart(node)
-          builder = block_names(node).first
-          return if builder.nil? || !@builders.key?(builder) || Ast.keywords(node).key?("multipart")
-
-          calls = Ast.calls(node.block)
-          file = calls.any? { |call| file_field?(call) && simple_name(call.receiver) == builder }
-          found("views.multipart", node) if file || calls.any? { |call| renders_file_partial?(call, builder) }
-        end
-
-        # Rails' direct uploads send the file on their own.
-        def file_field?(call)
-          call.name == :file_field && call.receiver && !Ast.keywords(call).key?("direct_upload")
-        end
-
-        def renders_file_partial?(call, builder)
-          return false unless call.name == :render && call.receiver.nil?
-
-          name = partial_name(call, @path)
-          !name.nil? && @file_partials.key?(name) && Ast.each(call).any? { |node| simple_name(node) == builder }
-        end
-
         # The partial a `render` names, from the directory of +path+.
         def partial_name(call, path)
           name = Ast.literal(Ast.positional(call).first || Ast.keywords(call)["partial"])
@@ -635,16 +618,6 @@ module Cybertrain
           return @names.mail_layouts.include?(File.basename(path).split(".").first) if directory == "app/views/layouts"
 
           mailers.any? { |name| directory.end_with?("/#{name}") }
-        end
-
-        # Partials with a file field on a builder they are given.
-        def file_partials
-          @files.grep(%r{/_[^/]+\z}).each_with_object({}) do |path, found|
-            tree = @source.erb(path)
-            next if tree.nil? || Ast.calls(tree).none? { |c| file_field?(c) && c.receiver.is_a?(Prism::CallNode) }
-
-            found[ViewFileScan.partial(path)] = true
-          end
         end
 
         # Every name some `render` passes as a local.

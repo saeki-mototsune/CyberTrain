@@ -1,7 +1,8 @@
 # What every template of test/fixtures/rails_views is given, in Rails
 # (script/rails-view-parity) and here (test/rails_views.rb). Plain values
-# only, the same on every run. Each call builds them anew, so a template may
-# change what it gets.
+# only, the same on every run, but for two records, of the class that each side
+# defines as RailsViewPost. Each call builds them anew, so a template may change
+# what it gets.
 module RailsViewValues
   # The instance variables, by their names without the @.
   def self.assigns
@@ -42,7 +43,9 @@ module RailsViewValues
         { name: "Bob", age: 25, tags: ["z"] },
         { name: "Cy", age: 30, tags: ["x"] }
       ],
-      "time" => Time.utc(2026, 1, 2, 3, 4, 5)
+      "time" => Time.utc(2026, 1, 2, 3, 4, 5),
+      "post" => RailsViewPost.make(7, "Tea & <b>"),
+      "draft" => RailsViewPost.make(nil, nil)
     }
   end
 end

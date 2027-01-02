@@ -40,8 +40,8 @@ module Cybertrain
           "current_page?" => [1, 1, []], "cycle" => [1, 99, %w[name]],
           "distance_of_time_in_words" => [1, 2, %w[include_seconds scope locale]],
           "distance_of_time_in_words_to_now" => [1, 1, %w[include_seconds scope locale]], "dom_id" => [1, 2, []], "escape" => [1, 1, []], "escape_javascript" => [1, 1, []],
-          "excerpt" => [2, 2, %w[radius omission separator]], "fields_for" => [1, 2, []], "flash" => [0, 0, []],
-          "form_with" => [0, 0, %w[model url scope method class data multipart local]], "h" => [1, 1, []],
+          "excerpt" => [2, 2, %w[radius omission separator]], "fields_for" => [1, 2, %w[index child_index namespace as include_id skip_id]], "flash" => [0, 0, []],
+          "form_with" => [0, 0, ANY], "form_for" => [1, 1, ANY], "form_tag" => [0, 1, ANY], "h" => [1, 1, []],
           "html_escape" => [1, 1, []], "j" => [1, 1, []],
           "hidden_field_tag" => [1, 2, ANY], "highlight" => [2, 2, %w[highlighter sanitize]],
           "image_tag" => [1, 1, ANY], "javascript_importmap_tags" => [0, 1, []],
@@ -96,22 +96,26 @@ module Cybertrain
         # RESERVED_HELPER_NAMES of cybertrain/generator/helper_scan.rb.
         RESERVED = %w[
           cache_helper cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to_path
-          record_route fields_for_helper link_to_condition sanitize_helper simple_format_helper highlight_helper
+          record_route link_to_condition sanitize_helper simple_format_helper highlight_helper
           excerpt_helper word_wrap_helper mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper constant
           current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call call_object_method
           component_pop component_push content turbo_head flash_messages form_action form_record
           helper_arity!
-          helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text kwarg_attr
+          helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields html_arg initialize int_text
           link_to_path lower_text model_key model_key__routes nested_url keyset_page_method keyset_pager_html
           outside_request!
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper
           render_given render_helper render_keywords
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper
-          string_url text_arg to_html yield loop form_record_url partial_html render_collection render_records
+          string_url text_arg to_html yield loop partial_html render_collection render_records
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
           dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint
+          form_with__forms form_for__forms blank_token__forms? form_names__forms
+          form_record! refuse_form_options__forms! record_form__forms configure_fields__forms
+          form_tag__forms form_html__forms fields_for__forms fields__forms
+          fields_html__forms
           nonce_value input_tag__forms number_tag__forms
           file_field_tag__forms check_box_tag__forms
           radio_button_tag__forms checked_tag__forms options_place__forms label_tag__forms text_area_tag__forms
@@ -134,6 +138,14 @@ module Cybertrain
           slot__text escape_javascript__text strip_tags__text pattern__text? pattern_sources__text cycle_items__text distance_helper__text
           words_between__text request_name__text
         ].freeze
+
+        # Those of Rails for which an application's own helper of the name
+        # goes first.
+        AFTER_OWN = %w[fields].freeze
+
+        # What form_with and form_for refuse
+        # (cybertrain/template/form_helpers.rb).
+        FORM_REFUSED = %w[builder skip_default_ids allow_method_names_outside_object parent_builder action].freeze
 
         # These raise in a mail.
         REQUEST_BOUND = %w[current_page? csrf_meta_tags csrf_token content_security_policy_nonce
@@ -174,7 +186,8 @@ module Cybertrain
                                 highlight pluralize sanitize time_ago_in_words time_tag truncate
                                 text_field_tag hidden_field_tag password_field_tag file_field_tag text_area_tag
                                 textarea_tag check_box_tag checkbox_tag radio_button_tag label_tag button_tag submit_tag
-                                image_submit_tag field_set_tag fieldset_tag select_tag grouped_options_for_select] +
+                                image_submit_tag field_set_tag fieldset_tag select_tag grouped_options_for_select
+                                form_for form_tag fields_for] +
                              INPUT_TAGS).freeze
 
         # simple_format's own, which come behind the attributes.
@@ -182,12 +195,12 @@ module Cybertrain
 
         # The helpers that ignore a keyword, or an argument too many, that
         # they do not know; the others raise.
-        IGNORES = %w[button_to csrf_token fields_for flash
-                     form_with link_to link_to_if link_to_unless link_to_unless_current paginate params
+        IGNORES = %w[button_to csrf_token flash
+                     link_to link_to_if link_to_unless link_to_unless_current paginate params
                      rails_blob_path rails_blob_url request_path].freeze
 
         TAKES_BLOCK = %w[button_tag cache cache_if cache_unless capture content_for content_tag field_set_tag fields_for
-                         fieldset_tag form_with javascript_tag label_tag
+                         fieldset_tag form_for form_tag form_with javascript_tag label_tag
                          picture_tag provide render tag time_tag truncate turbo_frame_tag turbo_stream].freeze
 
         # The rule for arguments a helper refuses or ignores, where there is
@@ -195,14 +208,13 @@ module Cybertrain
         ARGUMENT_RULES = {
           "link_to" => "views.link_options", "link_to_if" => "views.link_options",
           "link_to_unless" => "views.link_options", "link_to_unless_current" => "views.link_options",
-          "button_to" => "views.button_options", "form_with" => "views.form_options",
+          "button_to" => "views.button_options",
           "turbo_frame_tag" => "views.frame",
           "paginate" => "views.paginate"
         }.freeze
 
         # Rails' helpers that templates do not have => their rule.
         MISSING = {
-          "views.form_for" => %w[form_for form_tag],
           "views.turbo_tag" => %w[turbo_include_tags],
           "views.action_cable_meta" => %w[action_cable_meta_tag],
           "views.request_objects" => %w[session cookies headers],
@@ -320,13 +332,13 @@ module Cybertrain
         # Called from Ruby (app/helpers), these are the template's versions:
         # the ones that write an element, and those that work as they are.
         ELEMENTS = (%w[tag content_tag image_tag link_to link_to_if link_to_unless link_to_unless_current button_to
-                       form_with fields_for turbo_frame_tag turbo_stream_from turbo_stream turbo_stream_action_tag
+                       form_with form_for form_tag fields_for turbo_frame_tag turbo_stream_from turbo_stream turbo_stream_action_tag
                        turbo_refreshes_with stylesheet_link_tag javascript_include_tag
                        javascript_tag label_tag text_field_tag hidden_field_tag check_box_tag checkbox_tag
                        radio_button_tag button_tag text_area_tag textarea_tag file_field_tag password_field_tag
                        field_set_tag fieldset_tag image_submit_tag select_tag submit_tag mail_to time_tag render video_tag audio_tag picture_tag
                        favicon_link_tag preload_link_tag auto_discovery_link_tag] + INPUT_TAGS +
-                    MISSING.select { |_, rule| rule.match?(/form_for|turbo_tag/) }.keys).freeze
+                    MISSING.select { |_, rule| rule.match?(/turbo_tag/) }.keys).freeze
         WORKS_IN_RUBY = %w[asset_path csrf_meta_tags csrf_token csp_meta_tag content_security_policy_nonce params
                            request_path url_for polymorphic_path polymorphic_url edit_polymorphic_path
                            edit_polymorphic_url new_polymorphic_path new_polymorphic_url].freeze

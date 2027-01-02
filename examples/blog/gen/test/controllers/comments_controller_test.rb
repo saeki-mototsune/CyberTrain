@@ -19,7 +19,7 @@ class CommentsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Thanks &lt;b&gt;a lot&lt;/b&gt;"
     assert_nil response.body.index("Wrong article")
     assert_includes response.body, "<h2>Add a comment:</h2>"
-    assert_includes response.body, "<form action=\"/articles/#{article.id}/comments\" method=\"post\">"
+    assert_includes response.body, "<form action=\"/articles/#{article.id}/comments\" accept-charset=\"UTF-8\" method=\"post\">"
     assert_includes response.body, "name=\"comment[commenter]\""
     assert_includes response.body, "<textarea name=\"comment[body]\""
     assert_includes response.body, "value=\"Create Comment\""

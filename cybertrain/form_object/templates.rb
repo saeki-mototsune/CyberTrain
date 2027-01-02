@@ -47,11 +47,11 @@ module Cybertrain
     def nested_builder__form(item, scope)
       case item
       when Cybertrain::Model
-        builder = FormBuilder.new(item, scope)
+        builder = child__form(item, scope)
         builder.nested_record_id!(item.id.to_s) if item.persisted?
         builder
       when FormObject
-        builder = FormBuilder.new(item, scope)
+        builder = child__form(item, scope)
         if item.persisted?
           id = (item.to_key || [0])[0]
           case id

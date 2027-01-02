@@ -259,8 +259,9 @@ test "the token follows the address as it is written, whatever value it was" do
     assert_equal "t:1: url_for expects records in a nested route", shown
   end
   refute links_with(page, "<%= form_with(url: raw(\"//other.example/\")) do |f| %><% end %>").include?("tok")
-  # form_with writes the text of an address marked as HTML, so this is a path.
-  assert_includes links_with(page, "<%= form_with(url: raw(\"&#47;&#47;a\")) do |f| %><% end %>"), "action=\"&amp;#47;&amp;#47;a\" method=\"post\">#{LINK_TOKEN}"
+  # form_with keeps the entities of an address marked as HTML, as Rails does.
+  assert_equal "<form action=\"&#47;&#47;a\" accept-charset=\"UTF-8\" method=\"post\"></form>",
+               links_with(page, "<%= form_with(url: raw(\"&#47;&#47;a\")) do |f| %><% end %>")
   refute page.button_to_path("x", "/", { formaction: ["https://other.example/"] }).to_s.include?("tok")
   refute page.button_to_path("x", "https://other.example/", { id: "i" }).to_s.include?("tok")
   assert_includes page.button_to_path("x", "/", { formaction: ["/b"] }).to_s, LINK_TOKEN
