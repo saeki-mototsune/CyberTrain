@@ -16,6 +16,12 @@ class LinkPost < Cybertrain::Model
     mark_persisted! if id > 0
   end
 
+  # As destroy leaves it.
+  def gone!
+    @persisted = false
+    @destroyed__record = true
+  end
+
   def model_name = "Post"
   def to_s = "Post <#{id}>"
 
@@ -47,10 +53,17 @@ Cybertrain::Gen.action_route__routes("cybertrain/controller#index", "/start")
 Cybertrain::Gen.action_route__routes("posts#index", "/posts")
 Cybertrain::Gen.action_route__routes("posts#show", "/posts/:id")
 
+def gone_post
+  post = LinkPost.new(7)
+  post.gone!
+  post
+end
+
 def link_env
   env = {}
   env["post"] = LinkPost.new(7)
   env["draft"] = LinkPost.new(0)
+  env["gone"] = gone_post
   env["search"] = LinkSearch.new
   env["sent"] = { "method" => "delete", "host" => "evil.example", "class" => "c" }
   env["asked"] = Cybertrain::Params.of_hash({ "action" => "index", "controller" => "posts", "host" => "evil.example" })
@@ -99,6 +112,25 @@ test "the address of a link is a record, a list, an action or the request's page
   assert_equal "<a href=\"/posts\" data-remote=\"true\">x</a>", links("<%= link_to \"x\", { controller: :posts, remote: true } %>")
   assert_equal "<a href=\"/start\">x</a><a href=\"/start\" class=\"c\">y</a><a href=\"/start\">z</a>",
                links_with(link_page, "<%= link_to \"x\" %><%= link_to \"y\", nil, class: \"c\" %><%= link_to do %>z<% end %>")
+end
+
+test "a record without a row is its collection" do
+  assert_equal "<a href=\"/posts\">x</a><a href=\"/posts?page=2\">y</a>",
+               links("<%= link_to \"x\", draft %><%= link_to \"y\", polymorphic_path(draft, page: 2) %>")
+  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/posts\"><button type=\"submit\">x</button></form>",
+               links("<%= button_to \"x\", draft %>")
+  # Rails asks persisted?, which a destroyed record is not either.
+  assert_equal "<a href=\"/posts\">x</a><a href=\"/posts/7/posts\">y</a>",
+               links("<%= link_to \"x\", gone %><%= link_to \"y\", [post, gone] %>")
+  assert_equal "/posts", Cybertrain::Template::Helpers.new(nil).record_path__render(LinkPost.new(0))
+end
+
+test "data_confirm: is data-confirm on a link and on a button" do
+  assert_equal "<a href=\"/\" data-confirm=\"Sure?\">x</a>", links("<%= link_to \"x\", \"/\", data_confirm: \"Sure?\" %>")
+  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/\"><button data-confirm=\"Sure?\" type=\"submit\">x</button></form>",
+               links("<%= button_to \"x\", \"/\", data_confirm: \"Sure?\" %>")
+  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/\"><button type=\"submit\">x</button></form>",
+               links("<%= button_to \"x\", \"/\", data_confirm: nil %>")
 end
 
 test ":back is the page before, when the browser names a web address" do
@@ -170,6 +202,20 @@ test "the session's token is in a form of this site alone" do
   refute links_with(page, "<%= button_to \"x\", \"/\", formaction: \"https://other.example/\" %>").include?("tok")
   refute links_with(page, "<%= button_to \"x\", \"https://other.example/\", formaction: \"/\" %>").include?("tok")
   assert_includes links_with(page, "<%= button_to \"x\", \"/\", formaction: \"/b\" %>"), LINK_TOKEN
+  # The names of attributes have no case in HTML.
+  refute links_with(page, "<%= button_to \"x\", \"/\", **{ \"formAction\" => \"https://other.example/\" } %>").include?("tok")
+  refute links_with(page, "<%= button_to \"x\", \"/\", { \"FORMACTION\" => \"//other.example/\" } %>").include?("tok")
+  refute links_with(page, "<%= button_to \"x\", \"/\", formaction: \"/b\", \"formAction\" => \"//other.example/\" %>").include?("tok")
+  refute links_with(page, "<%= button_to \"x\", \"/\", \"formAction\" => \"//other.example/\", formaction: \"/b\" %>").include?("tok")
+  assert_equal links_with(page, "<%= button_to \"x\", \"/\" %>"),
+               links_with(page, "<%= button_to \"x\", \"/\", form: { \"ACTION\" => \"https://other.example/\", \"Method\" => \"get\" } %>")
+  assert_includes links_with(page, "<%= button_to \"x\", \"/\", form: { \"CLASS\" => \"c\" } %>"), "<form class=\"c\" method"
+  assert_equal "<form class=\"button_to\" method=\"post\">#{button}#{LINK_TOKEN}</form>",
+               links_with(page, "<%= button_to \"x\", false, form: { \"Action\" => \"https://other.example/\" } %>")
+  # Of this site, and still without a token: see own_token__links.
+  [" /x", "/x\\\\y", "https://www.example.test/"].each do |url|
+    refute links_with(page, "<%= button_to \"x\", \"#{url}\" %>").include?("tok"), url
+  end
   # One that the template gives goes where the template says.
   assert_includes links_with(page, "<%= button_to \"x\", \"https://other.example/\", authenticity_token: \"own\\\"\" %>"),
                   "name=\"authenticity_token\" value=\"own&quot;\">"

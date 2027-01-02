@@ -1,4 +1,6 @@
 ok   the address of a link is a record, a list, an action or the request's page
+ok   a record without a row is its collection
+ok   data_confirm: is data-confirm on a link and on a button
 ok   :back is the page before, when the browser names a web address
 ok   the conditions take what link_to takes
 ok   an argument too many, or one of another kind, is refused
@@ -7,4 +9,4 @@ ok   the session's token is in a form of this site alone
 ok   text names an attribute and no option of a link or a button
 ok   the parameters of a request are an address once they are permitted, without a host
 ok   link_to_path and button_to_path take the same options
-9 tests, 121 assertions, 0 failures
+11 tests, 138 assertions, 0 failures

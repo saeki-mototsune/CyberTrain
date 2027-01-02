@@ -219,7 +219,7 @@ end
 
 test "the generated ApplicationHelpers dispatches to the fixture's helpers" do
   Cybertrain::Views.url_resolver = Gen::Routes.url_resolver
-  assert_equal "/posts/0?page=2|/x.csv|/posts/0#c", render_inline("<%= post_path(post, page: 2) %>|<%= url_for('/x', format: :csv) %>|<%= url_for(post, anchor: 'c') %>")
+  assert_equal "/posts/0?page=2|/x.csv|/posts#c", render_inline("<%= post_path(post, page: 2) %>|<%= url_for('/x', format: :csv) %>|<%= url_for(post, anchor: 'c') %>")
   assert_equal "3.14 USD|3.1 EUR", render_inline("<%= price 3.14159 %>|<%= price 3.14159, unit: 'EUR', precision: 1 %>")
   # The block arrives as a SafeString; interpolated into a plain String it
   # is text again, and link_to_path escapes it.

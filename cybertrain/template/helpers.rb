@@ -456,14 +456,16 @@ module Cybertrain
       # are link_to's: `method:`, `remote:`, and any attribute.
       # @api public
       def link_to_path(text, path, attrs = {})
-        link_to([text, path], HelperOptions.named(attrs), nil, nil, nil)
+        # A Hash for the locals, not nil: with one nil the locals of every
+        # template are untyped in the whole interpreter.
+        link_to([text, path], HelperOptions.named(attrs), nil, nil, Cast.empty_hash)
       end
 
       # button_to for Ruby helpers: `button_to_path("Delete", article_path(a),
       # method: "delete", class: "danger")`, with button_to's options.
       # @api public
       def button_to_path(text, path, attrs = {})
-        button_to([text, path], HelperOptions.named(attrs), nil, nil, nil)
+        button_to([text, path], HelperOptions.named(attrs), nil, nil, Cast.empty_hash)
       end
 
       # The record methods a template calls with arguments: an attachment's
@@ -792,15 +794,7 @@ module Cybertrain
       # posts_path / post_path(post); nested: post_comments_path(post).
       def form_record_url(model)
         case model
-        when Cybertrain::Model
-          return url_for(model) if model.persisted?
-
-          resolved = Cybertrain::Gen.resolved_route(model_key__routes(model))
-          return named_path__routes("#{resolved}_path", [model], Cybertrain::Gen::NO_OPTIONS) unless resolved.empty?
-
-          # Bound step by step (see I18n.humanize_attribute).
-          named_path__routes("#{route_key_of(model_key__routes(model))}_path", [], Cybertrain::Gen::NO_OPTIONS)
-        when Array then url_for(model)
+        when Cybertrain::Model, Array then url_for(model)
         else
           path = path_of__form(model, Cybertrain::Gen::NO_OPTIONS)
           return path unless path.empty?
@@ -1026,7 +1020,8 @@ module Cybertrain
       end
 
       # A String is already a URL; a record maps to its member route
-      # ("post_path"), a [parent, child] pair to the nested one
+      # ("post_path"), or without a row to its collection ("posts_path"), a
+      # [parent, child] pair to the nested one
       # ("post_comment_path", or "post_comments_path" for a new child).
       # options (`format:`, `anchor:`, query keys) are appended as a path
       # helper appends them (`url_for("/x", format: :csv)` is "/x.csv").
@@ -1063,7 +1058,14 @@ module Cybertrain
           blob = target.blob_path__storage("")
           return blob unless blob.empty?
 
-          named_path__routes("#{record_route(target)}_path", [target], options)
+          return named_path__routes("#{record_route(target)}_path", [target], options) if target.persisted?
+
+          # One without a row has no page: its collection, as in Rails.
+          key = model_key__routes(target)
+          resolved = Cybertrain::Gen.resolved_route(key)
+          return named_path__routes("#{resolved}_path", [target], options) unless resolved.empty?
+
+          named_path__routes("#{route_key_of(key)}_path", [], options)
         when Array then nested_url(target, options)
         else
           path = path_of__form(target, options)
@@ -1195,7 +1197,7 @@ module Cybertrain
 
       # url_for's Array case: the route named after the records in items,
       # in order ("post_comment_path"), called with those records. A last
-      # record that is new names the collection route instead
+      # record without a row names the collection route instead
       # ("post_comments_path") and is left out of the arguments. A Symbol
       # is a namespace (`[:admin, article]`: "admin_article_path").
       # Raises ArgumentError when an item of the general case is neither.
@@ -1209,7 +1211,7 @@ module Cybertrain
             case child
             when Cybertrain::Model
               parent_key = model_key__routes(parent)
-              if child.new_record?
+              unless child.persisted?
                 child_key = route_key_of(model_key__routes(child))
                 return named_path__routes("#{parent_key}_#{child_key}_path", [parent], options)
               end
@@ -1229,7 +1231,7 @@ module Cybertrain
           case item
           when Cybertrain::Model
             last = i == items.size - 1
-            if last && item.new_record?
+            if last && !item.persisted?
               name << route_key_of(model_key__routes(item))
             else
               name << model_key__routes(item)

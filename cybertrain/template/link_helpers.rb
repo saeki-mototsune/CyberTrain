@@ -17,11 +17,6 @@ require "cybertrain/template/helpers"
 module Cybertrain
   module Template
     class Helpers
-      # The options button_to reads itself; its type is always submit. Any
-      # other is an attribute of the button.
-      BUTTON_TO_KEYS = %w[method remote params form form_class authenticity_token type].freeze
-      # What the form of button_to has of its own, whatever `form:` says.
-      BUTTON_TO_FORM_KEYS = %w[class method action data-remote].freeze
       # The methods a browser's form cannot send.
       HIDDEN_VERBS = %w[patch put delete].freeze
 
@@ -67,10 +62,23 @@ module Cybertrain
           return " href=\"#{Html.attribute_value(url)}\"#{Html.known_attribute_html("class", options["class"])}"
         end
 
-        plain = !(remote || options.key?("method") || options.key?("remote") || options.key?("href") ||
-                  options.key?("data_confirm"))
-        return " href=\"#{Html.attribute_value(url)}\"#{options.empty? ? "" : Html.tag_attributes(options)}" if plain
+        return special_link__links(url, options, true) if remote
 
+        buf = +" href=\"#{Html.attribute_value(url)}\""
+        special = false
+        options.each do |key, value|
+          name = "#{key}"
+          case name
+          when "method", "remote", "href", "data_confirm" then special = true
+          else buf << Html.attribute_html(name, value)
+          end
+        end
+        special ? special_link__links(url, options, false) : buf
+      end
+
+      # link_attributes__links with an option that is no attribute as it
+      # stands.
+      def special_link__links(url, options, remote)
         attrs = HelperOptions.named(options)
         asked = attrs.delete("remote")
         attrs["data-remote"] = "true" if remote || Helpers.truthy?(asked)
@@ -126,23 +134,25 @@ module Cybertrain
 
       # The attributes, with their names as text, whose place is `at`. A name
       # in `own` is an option of the helper, which text never names
-      # (docs/design.md D271).
+      # (docs/design.md D271). Each way out is a Hash of one type, which makes
+      # reading it cheap: NO_ROUTE_OPTIONS and nil are none.
       def link_options__links(name, args, kwargs, at, own)
-        return args.size < at ? NO_ROUTE_OPTIONS : kwargs if args.size <= at
+        return kwargs if args.size == at
 
-        given = args[at]
-        case given
-        when nil then return NO_ROUTE_OPTIONS
-        when Hash
-          HelperOptions.symbols_only!(given, own)
-          return HelperOptions.named(given)
+        given = args.size < at ? nil : args[at]
+        return Cast.empty_hash if given.nil?
+        unless given.is_a?(Hash)
+          raise ArgumentError, "#{name} takes its attributes as a Hash, got #{FormBuilder.value_text(given)}"
         end
-        raise ArgumentError, "#{name} takes its attributes as a Hash, got #{FormBuilder.value_text(given)}"
+
+        HelperOptions.symbols_only!(given, own)
+        HelperOptions.named(given)
       end
 
       def no_address__links?(target)
+        return true if target.nil?
+
         case target
-        when nil then true
         when Hash then target.empty?
         else false
         end
@@ -178,12 +188,8 @@ module Cybertrain
       # Ruby truthiness of a template value, as a Boolean.
       def self.truthy?(value) = value ? true : false
 
-      def declined__links?(value)
-        case value
-        when false then true
-        else false
-        end
-      end
+      # Whether value is false. `==` of a value of any type costs more.
+      def declined__links?(value) = !value && !value.nil?
 
       # link_to_if(condition, name, address, attributes) (wanted is true) and
       # link_to_unless (false): the link when the condition is what is wanted,
@@ -288,7 +294,8 @@ module Cybertrain
       # else post; `params:` are hidden fields; `form:` holds the attributes
       # of the form and `form_class:` its class; `authenticity_token:` is
       # false for no token, or a token. All else goes on the button. `false`
-      # as the address leaves the form without an action.
+      # as the address leaves the form without an action. `data_confirm:` is
+      # data-confirm, as on a link.
       def button_to(args, kwargs, block, interp, env)
         at = block.nil? ? 1 : 0
         link_arity__links!("button_to", args, kwargs, at)
@@ -297,7 +304,8 @@ module Cybertrain
         remote = remote_address__links?(address)
         nowhere = declined__links?(address)
         url = nowhere ? "" : address_url__links(remote ? without_remote__links(address) : address)
-        verb = button_verb__links(options["method"], address)
+        parts = ButtonParts.new(options)
+        verb = button_verb__links(parts.verb, address)
 
         name = block.nil? ? args[0] : nil
         content = ""
@@ -305,44 +313,67 @@ module Cybertrain
         elsif Helpers.truthy?(name) then content = to_html(name)
         else content = to_html(url)
         end
-        attrs = options.empty? ? "" : Html.tag_attributes_without(options, BUTTON_TO_KEYS, "")
-        attrs = "#{attrs} data-remote=\"true\"" if remote && !options.key?("data-remote")
+        attrs = remote && !parts.data_remote ? "#{parts.attributes} data-remote=\"true\"" : parts.attributes
 
-        form = button_form__links(options, verb == "get" ? "get" : "post", nowhere ? "" : " action=\"#{Html.attribute_value(url)}\"")
-        # `formaction:` is where the button posts instead: both must be this site.
-        elsewhere = options["formaction"]
-        target = Helpers.truthy?(elsewhere) && !own_token__links(url).empty? ? elsewhere : url
-        token = verb == "get" ? "" : token_field__links(options["authenticity_token"], target)
-        fields = Helpers.truthy?(options["params"]) ? Helpers.hidden_params(options["params"]) : ""
+        form = button_form__links(parts, verb == "get" ? "get" : "post", nowhere ? "" : " action=\"#{Html.attribute_value(url)}\"")
+        # A `formaction:`, in any case of its letters, is where the button posts
+        # instead: one on another site leaves the form without the token.
+        target = url
+        parts.posts_to.each { |other| target = other unless posts_here__links?(other) }
+        token = verb == "get" ? "" : token_field__links(parts.token, target)
+        fields = Helpers.truthy?(parts.params) ? Helpers.hidden_params(parts.params) : ""
         SafeString.of("<form#{form}>#{method_field__links(verb)}<button#{attrs} type=\"submit\">#{content}</button>#{token}#{fields}</form>")
       end
 
       # The attributes of button_to's form.
-      def button_form__links(options, method, action)
-        given = options["form"]
-        css = nil
+      def button_form__links(parts, method, action)
+        given = parts.form
+        remote = Helpers.truthy?(parts.remote)
+        css = parts.form_class
         rest = ""
-        case given
-        when nil, false then nil
-        when Hash
-          form = HelperOptions.named(given)
-          css = form["class"]
-          rest = Html.tag_attributes_without(form, BUTTON_TO_FORM_KEYS, "")
-          unless Helpers.truthy?(options["remote"])
-            rest = "#{rest}#{Html.known_attribute_html("data-remote", form["data-remote"])}"
+        if Helpers.truthy?(given)
+          unless given.is_a?(Hash)
+            shown = FormBuilder.value_text(given)
+            raise ArgumentError, "button_to takes the attributes of its form as a Hash, got form: #{shown}"
           end
-        else raise ArgumentError, "button_to takes the attributes of its form as a Hash, got form: #{FormBuilder.value_text(given)}"
+          named = HelperOptions.named(given)
+          named.each { |key, value| css = value if value && HeaderName.lower("#{key}") == "class" }
+          rest = form_attributes__links(named, remote)
         end
-        css = options["form_class"] unless Helpers.truthy?(css)
-        named = Helpers.truthy?(css) ? Html.known_attribute_html("class", css) : " class=\"button_to\""
-        remote = Helpers.truthy?(options["remote"]) ? " data-remote=\"true\"" : ""
-        "#{named} method=\"#{method}\"#{action}#{rest}#{remote}"
+        css_html = Helpers.truthy?(css) ? Html.known_attribute_html("class", css) : " class=\"button_to\""
+        "#{css_html} method=\"#{method}\"#{action}#{rest}#{remote ? " data-remote=\"true\"" : ""}"
+      end
+
+      # `form:` of button_to but for what the form has of its own. The names of
+      # attributes have no case: a second `ACTION` is one more address.
+      def form_attributes__links(named, remote)
+        buf = +""
+        named.each do |key, value|
+          name = "#{key}"
+          lower = "#{HeaderName.lower(name)}"
+          case lower
+          when "class", "method", "action" then nil
+          when "data-remote" then buf << Html.known_attribute_html("data-remote", value) unless remote
+          else buf << Html.attribute_html(name, value)
+          end
+        end
+        buf
       end
 
       # "delete" of `method: :delete`, else what the address is for.
       def button_verb__links(given, address)
-        text = Helpers.truthy?(given) ? lower_text(given) : ""
-        return text unless Blank.text?(text)
+        if Helpers.truthy?(given)
+          name = "#{given}"
+          case name
+          when "delete" then return "delete"
+          when "post" then return "post"
+          when "patch" then return "patch"
+          when "put" then return "put"
+          when "get" then return "get"
+          end
+          text = "#{lower_text(name)}"
+          return text unless Blank.text?(text)
+        end
 
         saved = false
         case address
@@ -375,18 +406,38 @@ module Cybertrain
       end
 
       # The session's token for a form that posts to url, "" when that is
-      # another site, which must not learn it.
-      def own_token__links(url)
-        controller = @controller
-        return "" if controller.nil? || !Helpers.own_site?(url, controller.request.host)
+      # another site, which must not learn it. Some addresses of this site get
+      # none either, as they cannot be told from another's: one that starts
+      # with a blank (" /x"), one with a backslash or a control character
+      # before its query ("/x\\y"), one marked as HTML with an entity in its
+      # path, and another subdomain of the application's.
+      # `authenticity_token:` gives such a form its token.
+      def own_token__links(url) = posts_here__links?(url) ? session_csrf_token : ""
 
-        session_csrf_token
+      def posts_here__links?(url)
+        controller = @controller
+        return false if controller.nil?
+
+        Helpers.own_path?(url) || Helpers.own_site?(url, controller.request.host)
+      end
+
+      # Whether url is a plain path, which needs no look at the request's host.
+      def self.own_path?(url)
+        case url
+        when SafeString then return false
+        when String
+          text = "#{url}"
+          return false unless text.getbyte(0) == 47 && text.getbyte(1) != 47
+
+          return text.valid_encoding? && !RedirectTarget.misread?(text)
+        end
+        false
       end
 
       # Whether a browser posts to this site: a URL with its host, or one that
       # has none. Where browsers may disagree it is not.
       def self.own_site?(url, host)
-        text = FormBuilder.value_text(url)
+        text = "#{FormBuilder.value_text(url)}"
         case url
         # Its entities stand for characters that are not seen here.
         when SafeString then return false if text.split("?")[0].to_s.include?("&")
@@ -436,6 +487,49 @@ module Cybertrain
           fields << "<input type=\"hidden\" name=\"#{Html.escape(name)}\"#{Html.known_attribute_html("value", text)}>"
         end
         nil
+      end
+    end
+
+    # The options of button_to, read in one walk over their names: what it
+    # reads itself, and the HTML of the button's attributes. Its type is
+    # always submit.
+    # @api private
+    class ButtonParts
+      NONE = [nil, ""].first(0).freeze
+
+      attr_reader :verb, :remote, :params, :form, :form_class, :token, :attributes, :data_remote
+      # @return [Array] the addresses of `formaction:`
+      attr_reader :posts_to
+
+      def initialize(options)
+        @verb = nil
+        @remote = nil
+        @params = nil
+        @form = nil
+        @form_class = nil
+        @token = nil
+        @data_remote = false
+        @posts_to = NONE
+        buf = +""
+        options.each do |key, value|
+          name = "#{key}"
+          case name
+          when "class" then buf << Html.known_attribute_html("class", value)
+          when "method" then @verb = value
+          when "data_confirm" then buf << Html.known_attribute_html("data-confirm", value)
+          when "params" then @params = value
+          when "form" then @form = value
+          when "form_class" then @form_class = value
+          when "remote" then @remote = value
+          when "authenticity_token" then @token = value
+          when "type" then nil
+          else
+            @data_remote = true if name == "data-remote"
+            @posts_to += [value] if value && name.size == 10 && HeaderName.lower(name) == "formaction"
+            buf << Html.attribute_html(name, value)
+          end
+        end
+        @attributes = buf
       end
     end
   end

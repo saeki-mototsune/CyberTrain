@@ -85,7 +85,7 @@ module Cybertrain
           address_url__links no_address__links? named_record__links? remote_address__links? without_remote__links
           declined__links? contact_options__links contact_number__links contact_value__links contact_link__links
           phone_to__links sms_to__links button_form__links button_verb__links method_field__links token_field__links
-          own_token__links open_tag__links attributes_alone__links back_url__links
+          own_token__links special_link__links posts_here__links? form_attributes__links open_tag__links attributes_alone__links back_url__links
         ].freeze
 
         # These raise in a mail.
