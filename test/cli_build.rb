@@ -214,7 +214,9 @@ end
 # its spin records each command instead of running it; `spin build gen`
 # leaves a build/bin/gen that does nothing, which the gen step then runs
 # (the scratch application has no bin/gen.rb, so gen's sources are not known
-# and each start asks spin: `flags`, then the build).
+# and each start asks spin: `flags`, then the build). CYBERTRAIN_GEN=compiled
+# keeps the calls the same whether or not the machine has a ruby to run gen
+# with (D144).
 test "server --spinel passes PORT to the compiled loop, before or after the flag" do
   fake = "#{ROOT}/spinel_fake"
   app = "#{ROOT}/spinel_app"
@@ -228,8 +230,10 @@ test "server --spinel passes PORT to the compiled loop, before or after the flag
   File.write("#{app}/spin.toml", "[package]\nname = \"blog\"\nversion = \"0.1.0\"\n")
   saved_home = ENV["CYBERTRAIN_SPINEL_HOME"].to_s
   saved_path = ENV["PATH"].to_s
+  saved_gen = ENV["CYBERTRAIN_GEN"].to_s
   saved_dir = Dir.pwd
   ENV["CYBERTRAIN_SPINEL_HOME"] = fake
+  ENV["CYBERTRAIN_GEN"] = "compiled"
   Dir.chdir(app)
   begin
     spinel_port_checks(fake)
@@ -238,6 +242,7 @@ test "server --spinel passes PORT to the compiled loop, before or after the flag
     # the original directory, with the original toolchain.
     Dir.chdir(saved_dir)
     ENV["CYBERTRAIN_SPINEL_HOME"] = saved_home
+    ENV["CYBERTRAIN_GEN"] = saved_gen
     ENV["PATH"] = saved_path
   end
   # Not the begin/ensure's value (see test/db_transaction.rb).

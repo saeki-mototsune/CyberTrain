@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 1f5b92096e8cb89c1050e0f34fe128e68dc17541ad4b81ecefcde7feb80fda9a
+source_sha256: 982b0e498d50a20fa0726fa4d83c70cb76bfc193ec60d21c105aaa41cacbd2da
 ---
 # Rails からの移行
 
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - `symbolize_keys!`、`stringify_keys!` と、それぞれの deep 版はありません。コンパイルしたハッシュは、キーのクラスを変えられないためです。`options = options.symbolize_keys` と書きます。
 - Time と Date：`to_fs(:short)` などの書式。レコードの UTC の Time は `Time.zone` の時刻で、`:db` は UTC で書きます。書式は `Time::DATE_FORMATS[:clock] = "%H:%M"` で加えられます。ラムダは使えません。
 - Time と Date：`past?`、`all_day`、`next_week` など。`1.month`、`1.year`、`Time.zone.now` もあります（[時刻とタイムゾーン](models.md#times-and-the-time-zone)）。
+- `delegate`、`class_attribute`、`mattr_accessor`、`cattr_accessor` は、`app/` のクラスと concern ではそのまま使えます。gen がファイルのコピー（`gen/lifted/`）にメソッドを書き出すので、名前はその行か、同じファイルの定数に書いてください。読めない行は gen が知らせます。委譲先が nil のときは `Cybertrain::DelegationError` が発生します。`allow_nil: true` があれば nil を返します。
+- `app/services` のように `gen/app.rb` が読み込まないファイルは、`app/` のファイルから require するとコピーのほうが読み込まれます。`config/` や `lib/` からはコピーを require してください：`require_relative "../gen/lifted/services/importer"`。
+- `lib/` の中と、`delegate_missing_to`、`thread_mattr_accessor` の代わりには、メソッドを書いてください：`def name = user.name`。
 - `with_indifferent_access`、`extract_options!` などはありません。呼び出している行は `cybertrain port --report` が一覧にします。
 
 ## コードの移植

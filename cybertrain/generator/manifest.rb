@@ -189,6 +189,7 @@ module Cybertrain
         ModelPlaces.modules_opened(places, model_names(model_files)).each { |text| out << text }
         lines.each_with_index do |l, n|
           out << opened if n == bases.size
+          l = app_line(l.delete_prefix("../"), lifted) if l.start_with?("../app/")
           out << "require_relative \"#{l}\"\n"
         end
         out
@@ -210,10 +211,9 @@ module Cybertrain
         infos = ModelScan.scan_dir(models, concerns)
         forms = FormsEmitter.read_forms(root, concerns, model_names(rb_files(root, "gen/models")))
         infos = FormsEmitter.declared(infos, forms)
-        loaded = LiftedFiles.sources(ControllerScan.scan_dir(controllers), infos)
-        LiftedFiles.add_jobs(loaded, "#{root}/app/jobs")
-        LiftedFiles.copied_paths(loaded,
-                                 ConcernScan.scan_dir(controllers) + concerns)
+        concerns = ConcernScan.scan_dir(controllers) + concerns
+        LiftedFiles.copied_paths(LiftedFiles.sources(root, ControllerScan.scan_dir(controllers), infos, concerns),
+                                 concerns)
       end
 
       # The classes of "gen/models/post".

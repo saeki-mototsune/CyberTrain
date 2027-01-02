@@ -154,9 +154,9 @@ module Cybertrain
       # built gen a second time to write it back (the 2026-11-26 note).
       #
       # A gen binary that is not fresh is not compiled again when there is
-      # a fluxpinel (Spinel's Ruby interpreter; runner.gen_interpreter):
-      # Fluxpinel runs bin/gen.rb from its sources, in seconds, where the
-      # compile takes minutes (docs/design.md D144). The binary is left as it
+      # a fluxpinel (Spinel's Ruby interpreter) or a CRuby
+      # (runner.gen_interpreter): either runs bin/gen.rb from its sources, in
+      # seconds, where the compile takes minutes (docs/design.md D144). The binary is left as it
       # is, so a later run whose sources match it again uses it.
       #
       # Routes with a lambda or a block that the server is to call are drawn
@@ -204,10 +204,11 @@ module Cybertrain
 
       # The command that runs gen with Fluxpinel, without the words:
       # `fluxpinel -IDIR... bin/gen.rb`, the directories those of `spin
-      # flags` in root; "" when there is no fluxpinel (Toolchain.fluxpinel,
-      # which installs nothing: `cybertrain setup --fluxpinel` does), when
-      # CYBERTRAIN_GEN is `compiled`, or when spin names no directory. That
-      # of CRuby instead when config/routes.rb has blocks to read.
+      # flags` in root. That of CRuby (gen_by_ruby) when there is no
+      # fluxpinel (Toolchain.fluxpinel, which installs nothing: `cybertrain
+      # setup --fluxpinel` does) or config/routes.rb has blocks to read. ""
+      # with neither, when CYBERTRAIN_GEN is `compiled`, or when spin names
+      # no directory.
       # @param root [String]
       # @return [String]
       def self.gen_interpreter(root)
@@ -217,7 +218,7 @@ module Cybertrain
         return by_ruby unless by_ruby.empty?
 
         fluxpinel = Toolchain.fluxpinel
-        return "" if fluxpinel == ""
+        return gen_by_ruby(root) if fluxpinel == ""
 
         dirs = ToolBinary.load_path(root, ToolBinary.spin_flags_in(root))
         return "" if dirs.empty?

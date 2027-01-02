@@ -526,6 +526,32 @@ test "a stale gen runs with the interpreter when there is one, and is not built"
   ENV["CYBERTRAIN_GEN"] = ""
 end
 
+# D144: without a fluxpinel the interpreter is the ruby on PATH, and with
+# neither (or a ruby that is too old, PROBE's exit 3) gen is compiled.
+test "without a fluxpinel the ruby on PATH runs a stale gen" do
+  path = ENV["PATH"].to_s
+  home = ENV["CYBERTRAIN_HOME"].to_s
+  given = ENV["CYBERTRAIN_FLUXPINEL"].to_s
+  tools = "#{ROOT}/tools"
+  write("#{tools}/spin", "#!/bin/sh\necho -I /fw\n")
+  write("#{tools}/ruby", "#!/bin/sh\nexit 0\n")
+  File.chmod(0o755, "#{tools}/spin")
+  File.chmod(0o755, "#{tools}/ruby")
+  ENV["CYBERTRAIN_HOME"] = "#{ROOT}/no-home"
+  ENV["CYBERTRAIN_FLUXPINEL"] = ""
+  ENV["PATH"] = "#{tools}:/usr/bin:/bin"
+  by_ruby = Cybertrain::CLI::Build.gen_interpreter(APP)
+  write("#{tools}/ruby", "#!/bin/sh\nexit 3\n")
+  too_old = Cybertrain::CLI::Build.gen_interpreter(APP)
+  ENV["PATH"] = path
+  ENV["CYBERTRAIN_HOME"] = home
+  ENV["CYBERTRAIN_FLUXPINEL"] = given
+  assert by_ruby.start_with?("ruby "), by_ruby
+  assert by_ruby.end_with?(" bin/gen.rb"), by_ruby
+  assert_includes by_ruby, "/fw"
+  assert_equal "", too_old
+end
+
 # D272: a compiled gen has no source of a block to read, so CRuby runs gen
 # for such routes, though the binary is fresh.
 test "routes with a block of the server's are drawn by CRuby" do
