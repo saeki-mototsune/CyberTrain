@@ -17,7 +17,7 @@ module Cybertrain
       # ArgumentError when the column or the foreign key does not exist.
       def self.table_after(table, op)
         result = Cybertrain::Schema::Table.new(table.name)
-        result.mark_without_id if table.without_id?
+        result.copy_key(table)
         found = false
         table.columns.each do |c|
           if c.name != op.name
@@ -75,7 +75,7 @@ module Cybertrain
       # Raises ArgumentError when the column is there, or the CHECK is not.
       def self.table_with(table, op)
         result = Cybertrain::Schema::Table.new(table.name)
-        result.mark_without_id if table.without_id?
+        result.copy_key(table)
         gone = op.kind == :drop_columns ? op.columns : Array.new(0) { "" }
         table.columns.each { |c| result.add_column(c) unless gone.include?(c.name) }
         table.indexes.each { |idx| add_kept_index(result, idx, gone) }
@@ -91,9 +91,7 @@ module Cybertrain
           end
           result.add_column(op.as_column)
         when :add_foreign_key
-          key = Cybertrain::Schema::ForeignKey.new(table.name, op.name, op.to_table, op.on_delete)
-          key.assign_key_name(op.new_name)
-          result.add_foreign_key(key)
+          result.add_foreign_key(op.as_foreign_key)
         when :add_check_constraint
           result.add_check(Cybertrain::Schema::CheckConstraint.new(table.name, op.name, op.where))
         when :remove_check_constraint

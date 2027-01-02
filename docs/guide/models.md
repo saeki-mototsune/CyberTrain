@@ -129,6 +129,49 @@ end
   `table_name_suffix`. It also refuses two models of one table, and an abstract
   class inside a model: give that one a module.
 
+### Keys that are not an integer `id`
+
+A key may be a UUID, another String, or an integer under another name, as in
+Rails:
+
+```ruby
+# a migration
+create_table :accounts, id: :uuid do |t|
+  t.string :name, null: false
+  t.datetime :created_at, null: false
+end
+create_table :posts, id: :uuid do |t|
+  t.references :account, type: :uuid, null: false, foreign_key: true
+end
+create_table :countries, primary_key: :code, id: :string, limit: 2 do |t|
+  t.string :name, null: false
+end
+
+# app/models/account.rb
+class Account < ApplicationRecord
+  self.implicit_order_column = "created_at"
+  has_many :posts
+end
+```
+
+- A UUID is a String of 36 characters, in SQLite and in MySQL. The application
+  makes one (version 4) before the INSERT; one that a `before_create` has set is
+  kept. `t.uuid` is a String column of that length.
+- Any other String key is yours to set: saving a new `Country` without a `code`
+  raises `ArgumentError`.
+- A key with another name is read as `country.code` and as `country.id`, and
+  `where` takes both.
+- `first` and `last` go by the key, which says nothing of a UUID's age. Name the
+  column to go by with `self.implicit_order_column =`.
+- `self.primary_key = "key"` makes a String column the key of a table with
+  `id: false`. In another table it has to name the key of `db/schema.rb`.
+- The tables of Active Storage and Action Text keep their integer ids. Give
+  their `record` the type of your keys: `t.references :record, polymorphic:
+  true, type: :uuid`. Records with an integer key fit in that column too.
+- A fixture's label stands for the same UUID as in Rails.
+- Not there: a key of several columns, and one of another type. gen also refuses
+  an integer reference to a table with a String key.
+
 ## Migrations
 
 A migration in `db/migrate/<version>_<name>.rb` is a `Cybertrain::Migration::Base`
@@ -358,8 +401,7 @@ that is not there it may only give the name. What to write is here:
 
 | Not there | Write |
 | --- | --- |
-| `t.uuid`, `type: :uuid` | `t.string` with `limit: 36` |
-| `id: :uuid`, another `primary_key:` than `id` | the integer `id`, and a column with a unique index |
+| a `primary_key:` of several columns, an `id:` that is no integer, `:uuid` or `:string` | one of those, and a unique index on the columns |
 | `array: true`, `t.hstore` | `t.json`, or a table of its own |
 | `t.inet`, `t.cidr`, `t.citext` | `t.string` |
 | `t.time` | `t.string` or `t.integer` |
@@ -410,6 +452,7 @@ Where it differs from Rails:
 | Schema DSL | SQL | Ruby attribute |
 | --- | --- | --- |
 | `t.string`, `t.text` | `VARCHAR(n)` / `VARCHAR`, `TEXT` | String |
+| `t.uuid` | `VARCHAR(36)` | String |
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, rounded to the scale when stored, exact to 15 significant digits |
@@ -2676,16 +2719,15 @@ A SQLite file that a Rails 8 application created can be read as it is:
    (`UPDATE shops SET active = 1 WHERE active = 't'`, and the same for `f`).
    A `time` column is dumped as `t.text` and reads as the String Rails
    stored, `2000-01-01 09:30:00`.
-6. Limits: a table whose primary key is not an `id` column (a join table) is
+6. Limits: a table without a primary key of one column (a join table) is
    dumped as `create_table "articles_tags", id: false` and gets no model
    (`spin run gen` prints
    `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`
    unless a `has_and_belongs_to_many` uses it);
    `has_and_belongs_to_many` reads and writes a join table without one
    ([has_and_belongs_to_many](associations.md#has_and_belongs_to_many)).
-   An `id` primary key that is not an integer (Rails' `id: :uuid` or
-   `id: :string`) is dumped the same way, its `id` kept as a plain column
-   without the PRIMARY KEY. `ar_internal_metadata` is left alone; a table
+   An integer or text key is dumped with its name and type ([Keys that are not
+   an integer `id`](#keys-that-are-not-an-integer-id)). `ar_internal_metadata` is left alone; a table
    whose `CREATE TABLE` holds what the schema does not model cannot be changed with the rebuilding helpers ([Changing a
    table](#changing-a-table)); columns Rails encrypted are re-encrypted
    ([Encrypting a column that already holds text](#encrypting-a-column-that-already-holds-text)).

@@ -5,6 +5,7 @@ require "cybertrain/ident"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/model_naming"
+require "cybertrain/generator/key_emitter"
 require "cybertrain/generator/validated_read"
 
 module Cybertrain
@@ -28,9 +29,13 @@ module Cybertrain
     # has_one with `as:` matches its children by `type_value`, this model's
     # class name, as well as by the key.
     #
-    # `primary_key` is the column the foreign key holds the value of ("id"
-    # but for `primary_key:`): this table's for a has_many or has_one, the
-    # parent's for a belongs_to.
+    # `primary_key` is the column the foreign key holds the value of ("id",
+    # the key whatever its column is called, but for `primary_key:`): this
+    # table's for a has_many or has_one, the parent's for a belongs_to. So is
+    # `foreign_key` "id" when it is the key itself of the table that has it.
+    # `own_key` and `target_key` are the names of the keys' columns in the
+    # two tables, `own_text` and `target_text` whether they are Strings
+    # (docs/design.md D277).
     class AssociationPlan
       attr_reader :kind, :name, :model, :target_table, :foreign_key, :fk_null, :fk_integer, :dependent, :optional,
                   :counter_cache, :counter_column, :declared, :notes, :type_column, :type_null, :type_value, :targets,
@@ -75,6 +80,47 @@ module Cybertrain
         @nested = false
         @own_counter = ""
         @target_counter = ""
+        @own_key = "id"
+        @own_text = false
+        @target_key = "id"
+        @target_text = false
+      end
+
+      attr_reader :own_key, :own_text, :target_key, :target_text
+
+      # The keys of the table that has the association and of its target, nil
+      # for a polymorphic one's.
+      def set_keys(own, target)
+        @own_key = own.key_name
+        @own_text = own.text_key?
+        unless target.nil?
+          @target_key = target.key_name
+          @target_text = target.text_key?
+        end
+        parent = @kind == :belongs_to ? target : own
+        @pk_integer = !parent.text_key? if @primary_key == "id" && !parent.nil?
+        nil
+      end
+
+      # Whether the keys of a polymorphic belongs_to are matched as text: its
+      # column is one of Strings.
+      def poly_text? = polymorphic? && @kind == :belongs_to && !@fk_integer
+
+      # The variable of the record's own key, and of the foreign key it has.
+      def own_ivar = KeyEmitter.ivar(@own_text)
+      def key_ivar = @foreign_key == "id" ? own_ivar : ModelNaming.ivar_name(@foreign_key)
+
+      # The names in SQL of the two columns a join compares.
+      def primary_column
+        return @primary_key unless @primary_key == "id"
+
+        @kind == :belongs_to ? @target_key : @own_key
+      end
+
+      def foreign_column
+        return @foreign_key unless @foreign_key == "id"
+
+        @kind == :belongs_to ? @own_key : @target_key
       end
 
       # Whether accepts_nested_attributes_for names it, which makes it save
@@ -160,8 +206,10 @@ module Cybertrain
       end
 
       # Whether the keys are matched as text: one of the two columns of a
-      # `primary_key:` holds no integers.
-      def text_key? = @primary_key != "id" && !(@pk_integer && @fk_integer)
+      # `primary_key:` holds no integers, or the key itself is a String. A
+      # String column with the ids of an Integer key is matched by what it
+      # casts to.
+      def text_key? = @primary_key == "id" ? !@pk_integer : !(@pk_integer && @fk_integer)
 
       # Rails' inverses (ModelValidation.link_inverses). Of a has_many or
       # has_one: the children's belongs_to that is given this record, "" for
@@ -211,6 +259,11 @@ module Cybertrain
 
       def set_fk_text(text)
         @fk_text = text
+        nil
+      end
+
+      def set_fk_integer(integer)
+        @fk_integer = integer
         nil
       end
 
@@ -283,7 +336,25 @@ module Cybertrain
         @key_types = Array.new(0) { ["", ""] }
         @from_types = Array.new(0) { ["", ""] }
         @step_scopes = Array.new(0) { ThroughScope.new("", "", "", false) }
+        @own_key = "id"
+        @before_key = "id"
       end
+
+      # Gives it the table and the one before, whose keys an "id" means.
+      def set_step_keys(own, before)
+        @own_key = own.key_name
+        @before_key = before.key_name
+        @key_integer = !own.text_key? if @step_key == "id"
+        @from_integer = !before.text_key? if @step_from == "id"
+        nil
+      end
+
+      # The name of the key's column in this table, and of the two columns
+      # that a join compares.
+      attr_reader :own_key
+
+      def key_column = @step_key == "id" ? @own_key : @step_key
+      def from_column = @step_from == "id" ? @before_key : @step_from
 
       def set_step_key(column, integer)
         @step_key = column
@@ -307,8 +378,12 @@ module Cybertrain
       end
 
       # Whether its keys are matched as text: one of the two columns of a
-      # `primary_key:` holds no integers.
-      def step_text? = (@parent ? @step_key : @step_from) != "id" && !(@key_integer && @from_integer)
+      # `primary_key:` holds no integers, or the key is a String.
+      def step_text?
+        return !(@key_integer && @from_integer) unless (@parent ? @step_key : @step_from) == "id"
+
+        @parent ? !@key_integer : !@from_integer
+      end
 
       def step_scope?(owner) = @step_scopes.any? { |scope| scope.with_owner == owner }
 
@@ -399,6 +474,20 @@ module Cybertrain
 
       # Whether a scope on the way takes the owner.
       def owner_scoped? = @steps.any? { |step| step.step_scope?(true) }
+
+      # Gives each step its table's key and that of the one before, the first
+      # the owner's.
+      def give_keys(owner, definition)
+        before = owner
+        @steps.each do |step|
+          table = definition.table(step.step_table)
+          next if table.nil?
+
+          step.set_step_keys(table, before)
+          before = table
+        end
+        nil
+      end
 
       # Gives each table a name of its own, the target's first, as Rails.
       def name_tables(name)
@@ -1010,7 +1099,7 @@ module Cybertrain
         if plan.kind == :belongs_to
           # A text key finds its parent by the id it casts to ("1x"), whose
           # has_one does not read it.
-          return nil if plan.primary_key == "id" && !plan.fk_integer
+          return nil if plan.primary_key == "id" && !plan.fk_integer && !plan.text_key?
 
           plan.inverse_ones << [model, back.name] if back.kind == :has_one
           plan.inverse_manys << [model, back.name] if back.kind == :has_many && !back.through?
@@ -1723,6 +1812,10 @@ module Cybertrain
       # is named after, come from them.
       def self.validate_table(table, definition, view_methods, scopes, infos, places)
         raise ArgumentError, "#{places.at(table.name, "")}table #{table.name} has no columns" if table.columns.empty?
+        if KeyEmitter.renamed?(table) && !table.column("id").nil?
+          raise ArgumentError, "#{places.at(table.name, "id")}table #{table.name}: `id` is the key #{table.key_name} in the " \
+                               "model, so no other column can have the name; rename the column"
+        end
 
         check_column_names(table, places)
         check_binary_defaults(table, places)
@@ -1756,6 +1849,7 @@ module Cybertrain
         attributes_api_of(model, table, infos, plans, validated)
         validated.assign_attachments(attachments_of(model, table, infos, plans, validated))
         validated.assign_rich_texts(rich_texts_of(model, table, infos, plans, validated))
+        check_framework_keys(validated, table, definition, places)
         validated.assign_secure_passwords(secure_passwords_of(model, table, infos, plans),
                                           defined_methods_of(model, infos))
         validated.assign_attr_writers(own_writers(model, table, infos, plans, validated))
@@ -1770,6 +1864,28 @@ module Cybertrain
           check_hidden_methods(info, validated, infos)
         end
         validated
+      end
+
+      # The tables of Active Storage and Action Text a model with a String
+      # key uses: their own rows are numbered, and record_id holds the key.
+      def self.check_framework_keys(validated, table, definition, places)
+        names = Array.new(0) { "" }
+        unless validated.attachments.empty?
+          names << "active_storage_attachments" << "active_storage_blobs" << "active_storage_variant_records"
+        end
+        names << "action_text_rich_texts" unless validated.rich_texts.empty?
+        names.each do |name|
+          own = definition.table(name)
+          next if own.nil?
+
+          if own.text_key?
+            raise ArgumentError, "#{places.at(table.name, "")}the key of #{name} is a String, and CyberTrain numbers the rows of " \
+                                 "that table; create it with integer ids (only its record_id takes type: :uuid)"
+          end
+          column = own.column("record_id")
+          refuse_integer_key(places.at(name, "record_id"), own, column, table) unless column.nil?
+        end
+        nil
       end
 
       # The attachment lines of `class_name`'s model file (D166): each name
@@ -1886,7 +2002,7 @@ module Cybertrain
         end
         info.attribute_aliases.each do |a|
           at = "#{info.place(a.alias_line, a.alias_name)}: alias_attribute :#{a.alias_name}, :#{a.alias_target}"
-          unless a.alias_target == "id" || attributes.include?(a.alias_target) ||
+          unless a.alias_target == "id" || a.alias_target == table.key_name || attributes.include?(a.alias_target) ||
                  table.columns.any? { |c| c.name == a.alias_target }
             raise ModelScan::Error, "#{at}: #{a.alias_target} is no attribute of #{info.class_name} (Rails refuses it too); " \
                                     "for a method write alias_method :#{a.alias_name}, :#{a.alias_target}"
@@ -2552,7 +2668,7 @@ module Cybertrain
       def self.check_scope_names(table, scopes)
         scopes.each do |scope|
           name = scope.name
-          clash = name == "id" ? "id" : ""
+          clash = name == "id" || name == table.key_name ? name : ""
           table.columns.each { |c| clash = c.name if c.name == name || ModelNaming.reader_name(c.name) == name }
           next if clash == ""
 
@@ -2598,6 +2714,7 @@ module Cybertrain
         taken = table.columns.map { |c| c.name }
         table.columns.each { |c| taken << ModelNaming.reader_name(c.name) }
         taken << "id"
+        taken << table.key_name << ModelNaming.reader_name(table.key_name) if KeyEmitter.renamed?(table)
         taken
       end
 
@@ -2655,9 +2772,9 @@ module Cybertrain
         # `author` column -> def author_as_author_id)
         table.foreign_keys.each do |fk|
           col = fk.column
-          column = table.column(col)
+          column = table.column_or_key(col)
           next unless col.end_with?("_id") && !column.nil?
-          next if declared_key?(plans, :belongs_to, table.name, col)
+          next if declared_key?(plans, :belongs_to, table.name, column.name)
 
           plain = col[0, col.size - 3]
           name = association_name(table, plain, plain + "_as_" + col, "belongs_to (from #{col})", taken,
@@ -2667,9 +2784,10 @@ module Cybertrain
           notes << association_note("belongs_to " + col, plain, name) if name != plain
           notes << ModelNaming.shadow_note("belongs_to reader", name) if Ident.shadowing_column?(name)
           plan = AssociationPlan.new(:belongs_to, name, ModelNaming.class_of_name(definition, fk.to_table), fk.to_table,
-                                     col, column.null,
+                                     column.name, column.null,
                                      column.type == :integer, :none, true, false, "", false, notes)
           plan.set_fk_text(column.type == :string || column.type == :text)
+          key_schema_plan(plan, table, definition.table(fk.to_table), fk, places)
           plans << plan
         end
 
@@ -2688,7 +2806,8 @@ module Cybertrain
 
           pointing = other.foreign_keys.select { |fk| fk.to_table == table.name }
           pointing.each do |fk|
-            next if declared_key?(plans, :has_many, other.name, fk.column)
+            child = other.column_or_key(fk.column)
+            next if declared_key?(plans, :has_many, other.name, child.nil? ? fk.column : child.name)
 
             as_stem = other.name + "_as_" + ModelNaming.column_stem(fk.column)
             # Two FKs: the plain name is already the `_as_<stem>` form, so the
@@ -2701,9 +2820,11 @@ module Cybertrain
             notes = Array.new(0) { "" }
             notes << association_note("has_many #{other.name}", plain, name) if name != plain
             notes << ModelNaming.shadow_note("has_many reader", name) if Ident.shadowing_column?(name)
-            plans << AssociationPlan.new(:has_many, name, ModelNaming.class_of(other), other.name,
-                                         fk.column, false,
-                                         true, :none, true, false, "", false, notes)
+            plan = AssociationPlan.new(:has_many, name, ModelNaming.class_of(other), other.name,
+                                       child.nil? ? fk.column : child.name, false,
+                                       true, :none, true, false, "", false, notes)
+            key_schema_plan(plan, table, other, fk, places)
+            plans << plan
           end
         end
         return plans unless resolve_through
@@ -2712,6 +2833,36 @@ module Cybertrain
         plans.each { |plan| direct << plan }
         throughs.each { |a| plans << through_plan(definition, infos, places, table, a, direct, Array.new(0) { "" }) }
         plans
+      end
+
+      # The keys of an association that a foreign key of the schema gives:
+      # the one it refers to, and each table's own.
+      def self.key_schema_plan(plan, table, target, fk, places)
+        parent = plan.kind == :belongs_to ? target : table
+        child = plan.kind == :belongs_to ? table : target
+        return nil if parent.nil? || child.nil?
+
+        column = child.column_or_key(fk.column)
+        to = parent.column_or_key(fk.to_key)
+        unless to.nil? || to.name == "id"
+          plan.set_primary_key(to.name, to.null, to.type == :integer)
+          plan.set_fk_integer(column.type == :integer) unless column.nil?
+        end
+        plan.set_keys(table, target)
+        return nil if column.nil? || to.nil? || to.name != "id"
+
+        refuse_integer_key(places.at(child.name, column.name), child, column, parent)
+        plan.set_fk_integer(false) if parent.text_key?
+        nil
+      end
+
+      # A foreign key of Integers holds no String key.
+      def self.refuse_integer_key(at, child, column, parent)
+        return nil unless parent.text_key? && column.type == :integer
+
+        raise ArgumentError, "#{at}#{child.name}.#{column.name} is an integer, and the key of #{parent.name} is a " \
+                             "String; make it a column of the same type (t.references ..., type: " \
+                             "#{parent.uuid_key? ? ":uuid" : ":string"})"
       end
 
       # A `has_many :x, through: :via, source: :y` (docs/design.md D93),
@@ -2790,6 +2941,7 @@ module Cybertrain
         end
         steps.last.step_scopes << through_scope(a, target_model, target_table, table) if a.scoped__assoc?
         path = ThroughPath.new(model, [via, source], steps)
+        path.give_keys(table, definition)
         path.name_tables(a.name)
         notes = Array.new(0) { "" }
         notes << "# has_many :#{a.name}, through: :#{via.name}, source: :#{source.name} (#{via.model}##{source.name})"
@@ -2797,6 +2949,7 @@ module Cybertrain
         plan = AssociationPlan.new(:has_many, a.name, target_model, target_table, "", false, true, a.dependent,
                                    true, false, "", true, notes)
         plan.set_through_path(path)
+        plan.set_keys(table, definition.table(target_table))
         plan.singular! if a.kind == :has_one
         plan.set_declaration(a)
         plan.set_scope_method(scope_method_of(a, table))
@@ -2854,6 +3007,7 @@ module Cybertrain
         last.set_step_from(other, other_column.null, other_column.type == :integer)
         last.step_scopes << through_scope(a, target_model, target.name, table) if a.scoped__assoc?
         path = ThroughPath.new(model, no_plans, [first, last])
+        path.give_keys(table, definition)
         path.name_tables(a.name)
         ["created_at", "updated_at"].each { |column| path.stamps << column unless join.column(column).nil? }
         notes = Array.new(0) { "" }
@@ -2863,6 +3017,7 @@ module Cybertrain
         plan = AssociationPlan.new(:has_many, a.name, target_model, target.name, "", false, true, :none, true, false,
                                    "", true, notes)
         plan.set_through_path(path)
+        plan.set_keys(table, target)
         plan.set_declaration(a)
         plan.set_scope_method(scope_method_of(a, table))
         plan
@@ -3030,7 +3185,7 @@ module Cybertrain
 
         fk = declared_key(a, table, infos, definition)
         owner = a.kind == :belongs_to ? table : target
-        column = owner.column(fk)
+        column = owner.column_or_key(fk)
         if column.nil?
           if a.inverse_use == :named && a.foreign_key == ""
             raise ModelScan::Error, at + "inverse_of: #{cls} has no association #{a.inverse_of} with a column " \
@@ -3059,7 +3214,9 @@ module Cybertrain
         end
         notes = Array.new(0) { "" }
         notes << ModelNaming.shadow_note("#{a.kind} reader", a.name) if Ident.shadowing_column?(a.name)
-        plan = AssociationPlan.new(a.kind, a.name, cls, target.name, fk, column.null,
+        parent = a.kind == :belongs_to ? target : table
+        refuse_integer_key(at, owner, column, parent) if a.primary_key == "" || a.primary_key == parent.key_name
+        plan = AssociationPlan.new(a.kind, a.name, cls, target.name, column.name, column.null,
                                    column.type == :integer, a.dependent,
                                    a.optional, a.counter_cache, counter, true, notes)
         if a.touch != "" && a.touch != "true" && target.column(a.touch).nil?
@@ -3069,7 +3226,8 @@ module Cybertrain
         plan.set_fk_text(column.type == :string || column.type == :text)
         plan.set_declaration(a)
         plan.set_scope_method(scope_method_of(a, table))
-        assign_primary_key(plan, a, at, a.kind == :belongs_to ? target : table)
+        assign_primary_key(plan, a, at, parent)
+        plan.set_keys(table, target)
         return plan if a.as_name == ""
 
         # `as: :commentable`: the children's commentable_type holds this
@@ -3090,7 +3248,7 @@ module Cybertrain
 
       # The `primary_key:` of a line, a column of `table`.
       def self.assign_primary_key(plan, a, at, table)
-        return nil if a.primary_key == "" || a.primary_key == "id"
+        return nil if a.primary_key == "" || a.primary_key == "id" || a.primary_key == table.key_name
 
         column = table.column(a.primary_key)
         raise ModelScan::Error, at + "primary_key: no column #{table.name}.#{a.primary_key}" if column.nil?
@@ -3128,7 +3286,7 @@ module Cybertrain
       def self.polymorphic_plan(table, definition, infos, a, taken, assoc_names)
         at = "#{a.file}:#{a.line}: belongs_to :#{a.name}: "
         key = declared_key(a, table, infos, definition)
-        id_column = table.column(key)
+        id_column = table.column_or_key(key)
         raise ModelScan::Error, at + "no column #{table.name}.#{key} for its key " \
                                      "(t.references :#{a.name}, polymorphic: true creates it)" if id_column.nil?
 
@@ -3169,11 +3327,16 @@ module Cybertrain
           raise ModelScan::Error, at + "no model declares has_many or has_one ..., as: :#{a.name} for #{model}; " \
                                        "the reader answers the models that do"
         end
+        target_tables.each do |name|
+          parent = definition.table(name)
+          refuse_integer_key(at, table, id_column, parent) unless parent.nil?
+        end
         notes = Array.new(0) { "" }
         notes << ModelNaming.shadow_note("belongs_to reader", a.name) if Ident.shadowing_column?(a.name)
         plan = AssociationPlan.new(:belongs_to, a.name, "", "", id_column.name, id_column.null,
                                    id_column.type == :integer, a.dependent, a.optional, false, "", true, notes)
         plan.polymorphic!(type_column.name, type_column.null, "", targets, target_tables)
+        plan.set_keys(table, nil)
         plan.set_declaration(a)
         unless a.delegated_types.empty?
           plan.delegated!
@@ -3203,7 +3366,7 @@ module Cybertrain
         list = [n + "_loaded", n + "_loaded_key", n + "_record"]
         list << n + "_loaded_type" if plan.polymorphic?
         if plan.counter_cache
-          list << ModelNaming.ivar_name(plan.foreign_key) + "_was"
+          list << plan.key_ivar + "_was"
           list << "@counter_cache_found"
         end
         list

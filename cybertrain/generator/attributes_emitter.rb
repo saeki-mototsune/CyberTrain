@@ -260,17 +260,20 @@ module Cybertrain
       # The Relation's hooks: a query's values (`where(email: " A@B ")`) and
       # update_all's are normalized as the writer does, and a query takes an
       # alias for its column.
-      def self.relation_hook(model, normalizes, aliases)
+      def self.relation_hook(model, normalizes, aliases, key = "id")
         src = +""
         unless normalizes.empty?
           src << "\n  def normalizes_values__norm? = true\n" \
                  "  def normalize_where_value__norm(name, value) = #{model}.normalize_value_for(name, value)\n"
         end
         columns = aliases
-        return src if columns.empty?
+        return src if columns.empty? && key == "id"
 
         src << "\n  def column_name__alias(name)\n    case name\n"
-        columns.each { |a| src << "    when \"#{a.alias_name}\" then \"#{a.alias_target}\"\n" }
+        src << "    when \"id\" then \"#{key}\"\n" unless key == "id"
+        columns.each do |a|
+          src << "    when \"#{a.alias_name}\" then \"#{a.alias_target == "id" ? key : a.alias_target}\"\n"
+        end
         src << "    else name\n    end\n  end\n"
         src
       end

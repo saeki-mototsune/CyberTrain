@@ -394,7 +394,7 @@ module Cybertrain
 
     # Whether column_type is the schema's: a hand-written relation's answers
     # what it was written to.
-    def knows_columns__calc? = column_type("id") != :unknown
+    def knows_columns__calc? = column_type(key_name__id) != :unknown
 
     # --- cells ----------------------------------------------------------------
 

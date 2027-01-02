@@ -198,6 +198,7 @@ module Cybertrain
           return Types.of(:record, model) if RECORD.include?(name)
           return Types.maybe(Types.of(:record, model)) if MAYBE_RECORD.include?(name)
           return Types.array(Types.of(:record, model)) if RECORDS.include?(name) || name == "each"
+          return Types.array(Types.plain(@models.columns(model)["id"])) if name == "ids"
           return Types.array(Types.plain(LISTS[name])) if LISTS.key?(name)
           return Types.plain(:page) if name == "page"
           return Types.plain(:keyset_page) if name == "keyset_page"

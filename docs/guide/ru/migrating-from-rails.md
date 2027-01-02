@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 55621132d7c436e0acd1e967dd81038c2de2b563f6d687c7e920b2fea6aa95b5
+source_sha256: 128abe1384a3f6193b4793c14f58c3317cfd36ce34d5e49ae4539debd4e8f7e3
 ---
 # Переход с Rails
 
@@ -318,7 +318,7 @@ end
 - Модели: `ApplicationRecord`, валидации, скоупы, перечисления, колбэки, атрибуты и concerns остаются такими, как написаны; для немногих форм, которых gen не принимает, он называет строку ([Файл модели](models.md#the-models-file)). Среди них `default_scope` и `attribute` с вашим собственным типом. Модели в модулях сохраняют свои имена, таблицы и фикстуры ([Модели в модулях и имена таблиц](models.md#models-in-modules-and-table-names)). Ассоциации тоже остаются, со скоупами и опциями, включая `has_and_belongs_to_many` ([Отличия от Rails](associations.md#differences-from-rails)). Свои валидаторы кладите в `app/validators`. Правило для ассоциации или метода читает их, как в Rails; на правиле для имени, на которое ничего не отвечает, gen останавливается. `where`, `order`, `merge`, методы поиска и обход пачками пишутся как прежде, кроме немногих форм ([Формы, которые вызывают ошибку](models.md#forms-that-raise)). Так же и `pluck`, `sum`, `maximum`, `group` и `having` ([Агрегаты](models.md#aggregates)), и `map`, `group_by` и другие методы списка ([Записи как список](models.md#the-records-as-a-list)). Relation не хранит записей, поэтому сохраняйте `to_a`, который читается дважды, и вызывайте последним `page`, который сужает свой relation. `has_secure_password` и `generates_token_for` остаются как есть ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
 - Исключения: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotUnique` и остальные остаются как есть ([Исключения](models.md#exceptions)). Для того, которое здесь никто не возбуждает, gen называет строку.
 - Объекты форм: класс с `include ActiveModel::Model` остаётся как есть в `app/forms` или `app/models`; класс из другого места перенесите туда ([Объекты форм](models.md#form-objects)).
-- Миграции: скопируйте `db/migrate` как есть. Шаг, которому нет соответствия, например столбец uuid или модель приложения, останавливает `cybertrain db migrate`; что написать, сказано в разделе [Миграции Rails](models.md#rails-migrations).
+- Миграции: скопируйте `db/migrate` как есть. Шаг, которому нет соответствия, например столбец-массив или модель приложения, останавливает `cybertrain db migrate`; что написать, сказано в разделе [Миграции Rails](models.md#rails-migrations).
 - Представления: ERB интерпретируется против фиксированного набора методов, поэтому представление вызывает атрибуты моделей и хелперы, а не произвольный Ruby; переносите логику в хелперы или контроллер ([Отличия от ERB в Rails](template-language.md#differences-from-rails-erb)).
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).

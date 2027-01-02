@@ -1,0 +1,20 @@
+ok   a new record gets a UUID as it is saved, and keeps one it was given
+ok   a record is found, changed, reloaded and destroyed by its UUID
+ok   a create that is rolled back takes the UUID back
+ok   implicit_order_column sorts first and last, and no other query
+ok   has_many, belongs_to and a through read by UUIDs, with includes and joins
+ok   an unsaved parent gets its UUID before its children are written
+ok   the rows between two tables are written by their UUIDs
+ok   a polymorphic belongs_to leads to records of both kinds of key
+ok   nested attributes and the hidden field of the form take a UUID
+ok   batches, pages and relations as conditions go by UUIDs
+ok   insert_all and upsert_all make the UUIDs that rows do not give
+ok   a token for a record with a UUID carries it
+ok   a String key that is no UUID is the application's to give
+ok   a key with another name reads under both, and the database numbers it
+ok   a foreign key that is the key itself links two rows with the same id
+ok   self.primary_key makes a String column of a table without a key the key
+ok   a record with such a key is a job's argument
+ok   a distinct select leaves such a key out, and batches read it once
+ok   an update that is rolled back is pending again on a record with such a key
+19 tests, 151 assertions, 0 failures

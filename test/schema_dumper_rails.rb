@@ -259,7 +259,7 @@ end
 # varchar id primary key. It is not the implicit integer id (a model would
 # read "550e8400-..." as 550 and save to no row), so it dumps as id: false
 # with the id column kept, as a join table does.
-test "a non-integer id primary key dumps as id: false with the id column kept" do
+test "a text primary key dumps as the table's key" do
   connection = Cybertrain::DB::Connection.new(":memory:")
   connection.exec_script(<<~SQL)
     CREATE TABLE "tokens" ("id" varchar NOT NULL PRIMARY KEY, "name" varchar);
@@ -267,14 +267,14 @@ test "a non-integer id primary key dumps as id: false with the id column kept" d
   SQL
   dumped = Cybertrain::DB::SchemaDumper.dump(connection)
   tokens = dumped.table("tokens")
-  assert tokens.without_id?
-  assert_equal ["id", "name"], tokens.columns.map { |c| c.name }
+  refute tokens.without_id?
+  assert_equal :string, tokens.key_type
+  assert_equal ["name"], tokens.columns.map { |c| c.name }
   refute dumped.table("big_ids").without_id?
   ruby = Cybertrain::Schema::Dumper.to_ruby(dumped)
-  assert_includes ruby, "  s.create_table \"tokens\", id: false do |t|\n    t.string \"id\", null: false\n" \
-                        "    t.string \"name\"\n  end\n"
+  assert_includes ruby, "  s.create_table \"tokens\", id: :string do |t|\n    t.string \"name\"\n  end\n"
   assert_equal "", Cybertrain::DB::SqliteDDL.rebuild_refusal("CREATE TABLE \"big_ids\" (\"id\" bigint NOT NULL PRIMARY KEY, \"note\" text)")
-  assert_equal "a non-integer primary key on id",
+  assert_equal "",
                Cybertrain::DB::SqliteDDL.rebuild_refusal("CREATE TABLE \"tokens\" (\"id\" varchar NOT NULL PRIMARY KEY, \"name\" varchar)")
   connection.close
 end

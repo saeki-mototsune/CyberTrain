@@ -5,7 +5,8 @@
 # password digest for a reset, so the link works once).
 #
 # A token reads `"<id>--<expires>--<hmac>"`: the id and the expiry (Unix
-# seconds) in decimal, then the lowercase hex of the HMAC-SHA256 of
+# seconds) in decimal (a String key as an `x` and the hex of its bytes),
+# then the lowercase hex of the HMAC-SHA256 of
 # `"<purpose>:<id>:<expires>:<bound_to>"` keyed with
 # `Crypto.derive_key(Cybertrain.config.secret_key_base, "cybertrain
 # token")` (cybertrain/crypto.rb; the session and cookie keys are
@@ -36,8 +37,11 @@ module Cybertrain
     MAX_ID = 999_999_999_999_999_999
     # Hex digits of the HMAC-SHA256.
     MAC_HEX = 64
-    # The longest well-formed token: two numbers, two separators, the MAC.
-    MAX_BYTES = MAX_DIGITS + 2 + MAX_DIGITS + 2 + MAC_HEX
+    # The most bytes of an id that is a String.
+    MAX_TEXT_ID = 255
+    # The longest well-formed token: the id (an "x" and two hex digits a
+    # byte), the expiry, two separators, the MAC.
+    MAX_BYTES = 1 + MAX_TEXT_ID * 2 + 2 + MAX_DIGITS + 2 + MAC_HEX
 
     # A token for the record `id`, for `purpose`, valid for `expires_in`
     # seconds from `now` and while `bound_to` keeps its value.
@@ -83,6 +87,35 @@ module Cybertrain
       out
     end
 
+    # {.issue} for a record whose id is a String: the token carries it in
+    # hex digits after an "x".
+    # @api private
+    def self.issue_text(purpose, id, expires_in, bound_to, now = Clock.now.to_i)
+      label = purpose.to_s
+      raise ArgumentError, "the token purpose must be non-empty and contain no \":\"" unless Token.purpose_ok?(label)
+      if id.empty? || id.bytesize > MAX_TEXT_ID
+        raise ArgumentError, "the token id must be of 1 to #{MAX_TEXT_ID} bytes (got #{id.bytesize})"
+      end
+
+      lifetime = expires_in.to_i
+      expires = now + lifetime
+      if lifetime < 1 || expires < 1 || expires > MAX_ID
+        raise ArgumentError, "expires_in must be positive, the expiry at most #{MAX_ID} (got #{expires_in})"
+      end
+      id_text = "x#{Crypto.hex(id)}"
+      expires_text = expires.to_s
+      "#{id_text}--#{expires_text}--#{Token.token_mac(label, id_text, expires_text, bound_to.to_s)}"
+    end
+
+    # {.id_from} for a record whose id is a String; "" for none.
+    # @api private
+    def self.text_id_from(token)
+      fields = Token.token_fields(token)
+      return "" if fields.empty? || !fields[0].start_with?("x")
+
+      [fields[0].byteslice(1, fields[0].bytesize - 1)].pack("H*").force_encoding("UTF-8")
+    end
+
     # The id a token carries, read without verifying it (to find the
     # record whose `bound_to` {.valid?} then checks). 0 for a token that
     # is not `"<id>--<expires>--<64 lowercase hex>"`, each number 1 to 18
@@ -94,7 +127,7 @@ module Cybertrain
     # @api public
     def self.id_from(token)
       fields = Token.token_fields(token)
-      return 0 if fields.empty?
+      return 0 if fields.empty? || fields[0].start_with?("x")
 
       Token.digits_value(fields[0])
     end
@@ -160,7 +193,7 @@ module Cybertrain
       n = s.bytesize
       return none if n > MAX_BYTES
 
-      first = Token.number_end(s, 0)
+      first = s.getbyte(0) == 120 ? Token.hex_end(s) : Token.number_end(s, 0)
       return none if first < 0 || first + 1 >= n || s.getbyte(first) != 45 || s.getbyte(first + 1) != 45
 
       second = Token.number_end(s, first + 2)
@@ -177,6 +210,20 @@ module Cybertrain
         i += 1
       end
       [s.byteslice(0, first), s.byteslice(first + 2, second - first - 2), s.byteslice(mac_at, MAC_HEX)]
+    end
+
+    # Where the hex digits after the "x" of a String id end: an even count,
+    # lower-case; -1 when there are none.
+    # @api private
+    def self.hex_end(text)
+      i = 1
+      while i < text.bytesize
+        b = text.getbyte(i)
+        break unless (b >= 48 && b <= 57) || (b >= 97 && b <= 102)
+
+        i += 1
+      end
+      i > 1 && i.odd? ? i : -1
     end
 
     # Where the decimal number starting at `from` ends: 1 to MAX_DIGITS

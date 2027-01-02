@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 89f6cba70794940c5916b8c6f0a4fe989fed6db5f06c7a3e50d993c7f0e41030
+source_sha256: b919c9d9217a732f58788b184068074b94359c74b403fa2b9bc43ac9d33b85eb
 ---
 # Mise à jour
 
@@ -682,6 +682,12 @@ Noms et tables&nbsp;:
 <!-- list: points -->
 - Les modèles peuvent se trouver dans des modules et lire une table d’un autre nom ([Modèles dans des modules et noms de tables](models.md#models-in-modules-and-table-names)).
 - **gen lit les fixtures dans les répertoires de `test/fixtures`**, qu’il ignorait, et refuse un fichier qui n’y mène à aucune table.
+- Une clé peut être un UUID ou une autre String, ou porter un autre nom ([Clés qui
+  ne sont pas un `id` entier](models.md#keys-that-are-not-an-integer-id)).
+- **Une table avec une telle clé figurait dans `db/schema.rb` avec `id: false` et
+  n’avait pas de modèle.** `cybertrain db schema` et la migration suivante
+  écrivent sa clé, et gen crée alors son modèle. Les références à une table dont
+  l’`id` n’est pas un entier demandent `type: :uuid` ou `type: :string`.
 
 ### Depuis 0.6.1&nbsp;: les arguments des jobs
 

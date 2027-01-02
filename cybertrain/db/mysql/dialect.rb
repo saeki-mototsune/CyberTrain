@@ -767,9 +767,11 @@ module Cybertrain
       # The tail of Model.insert_all: a row that collides on any unique key
       # is left as it is (not INSERT IGNORE, which would also turn a NOT
       # NULL or a range error into a warning).
+      # @param key [String] the name of the primary key
       # @return [String]
-      def self.bulk_writes_ignore_tail
-        " ON DUPLICATE KEY UPDATE `id` = `id`"
+      def self.bulk_writes_ignore_tail(key)
+        quoted = Dialect.quote_ident(key)
+        " ON DUPLICATE KEY UPDATE #{quoted} = #{quoted}"
       end
 
       # MySQL has no RETURNING (returning? is false): "".
@@ -1433,6 +1435,7 @@ module Cybertrain
       # @return [Array<Hash{String => Object}>]
       def self.schema_foreign_key_rows(conn, table)
         conn.execute("SELECT k.referenced_table_name AS `table`, k.column_name AS `from`, " \
+                     "k.referenced_column_name AS `to`, " \
                      "r.delete_rule AS on_delete, k.constraint_name AS name " \
                      "FROM information_schema.key_column_usage k JOIN information_schema.referential_constraints r " \
                      "ON r.constraint_schema = k.constraint_schema AND r.constraint_name = k.constraint_name " \

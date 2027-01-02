@@ -161,7 +161,7 @@ module Cybertrain
             @columns[table] ||= begin
               found = @app.schema.tables.find { |each| each.name == table }
               names = found&.columns.to_a.map(&:name)
-              found.nil? || found.without_id? ? names : ["id", *names]
+              found.nil? || found.without_id? ? names : [found.key_name, *names]
             end
           end
         end

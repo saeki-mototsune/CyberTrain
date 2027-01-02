@@ -571,10 +571,14 @@ module Cybertrain
                 else
                   "#{quoted} LIKE '#{prefix}%'"
                 end
-        rows = @connection.execute("SELECT id, #{quoted} AS value FROM #{quoted_table} WHERE #{which} ORDER BY id")
-        update = "UPDATE #{quoted_table} SET #{quoted} = ? WHERE id = ?"
+        found = SchemaDumper.primary_key_of(@connection, table)
+        key = Dialect.quote_ident(found.nil? ? "id" : found.key_name)
+        text_key = !found.nil? && found.text_key?
+        rows = @connection.execute("SELECT #{key} AS id, #{quoted} AS value FROM #{quoted_table} WHERE #{which} " \
+                                   "ORDER BY #{key}")
+        update = "UPDATE #{quoted_table} SET #{quoted} = ? WHERE #{key} = ?"
         rows.each do |row|
-          id = Cybertrain::Cast.int(row["id"])
+          id = row["id"].to_s
           text = Cybertrain::Cast.str(row["value"])
           # LIKE is the database's; the prefix is checked here again, as
           # the payload's own test (Encryptor#decrypt).
@@ -583,7 +587,11 @@ module Cybertrain
           value = encrypting ? Cybertrain::Crypto.encrypt(text) : column_plain_text(op, id, text)
           binds = Cybertrain::Cast.empty_binds
           binds << value
-          binds << id
+          if text_key
+            binds << id
+          else
+            binds << id.to_i
+          end
           @connection.execute(update, binds)
         end
         nil
