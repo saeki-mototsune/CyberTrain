@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 479e3057fc643fbc73cb49e4ba327ae729b5c45b9029563728361af75c0345dc
+source_sha256: 17e8ee2a791f6ad32941a8210de1d743074d12819e6f6cb96aed9bd44d9d3350
 ---
 # Tâches de fond et exploitation
 
@@ -631,9 +631,13 @@ Le helper de gabarit `cache` garde le HTML d’un bloc dans ce cache, comme la m
 
 La clé est `views/<gabarit>:<empreinte>/<clé>`&nbsp;: le nom du gabarit, une empreinte de sa source (pour qu’un gabarit modifié ne réponde pas ses anciens fragments) et la clé, le `cache_key_with_version` d’un enregistrement (`articles/3-20261215090000123456`&nbsp;: la table, l’id et `updated_at` à la microseconde&nbsp;; `articles/new` pour un nouvel enregistrement), les parties d’un Array jointes par `/` (`cache ["v2", @article]`) ou le texte d’une String. Tant que la clé tient, le HTML stocké est répondu et le bloc ne s’exécute pas&nbsp;; enregistrer l’enregistrement change `updated_at`, donc la clé. Le `belongs_to :article, touch: true` d’un commentaire touche l’article quand un commentaire change, si bien que le fragment extérieur est rendu de nouveau autour des fragments intérieurs encore valides (cache en poupées russes). Les options sont `expires_in:` (secondes) et `skip_digest: true`&nbsp;; `cache_if cond, key do` et `cache_unless` ne mettent en cache que si la condition le permet.
 
+`<%= render partial: "comments/comment", collection: @comments, cached: true %>` garde le HTML de chaque élément sous le nom et l’empreinte du partiel et la clé de l’élément, et ne rend que ceux qui manquent. Une lambda donne la clé&nbsp;: `cached: ->(comment) { [params[:locale], comment] }`. Sans `require "cybertrain/cache"` dans `bin/<app>.rb`, une exception est levée.
+
+La clé d’un gabarit qui n’est pas en HTML contient son format, `views/posts/show.text:<digest>/<key>`&nbsp;: un texte que rien n’a échappé ne répond donc jamais pour une page. Rails partage une seule clé.
+
 Comme dans Rails, chacun reçoit le fragment tel que le premier visiteur l’a vu. Un lien y garde un segment optionnel du chemin de ce visiteur&nbsp;: sous `scope "(:locale)", locale: /en|ja/`, un lien stocké à `/ja/articles` mène à `/ja/articles/3` depuis `/en/articles` aussi. Mettez dans la clé ce dont le bloc dépend&nbsp;: `<% cache [params[:locale], @article] do %>`. Le `cache [I18n.locale, @article]` de Rails s’arrête ici sur une erreur, car un gabarit ne connaît pas les constantes.
 
-`perform_caching` est inactif en développement et en test et actif ailleurs (`CYBERTRAIN_PERFORM_CACHING=1` l’active)&nbsp;; inactif, le bloc est rendu à chaque fois. Contrairement à Rails&nbsp;: l’empreinte couvre la source du gabarit lui-même, pas les partiels qu’il rend (changez la clé, `cache ["v2", @article]`, quand seul un partiel a changé)&nbsp;; il n’y a pas de mise en cache de collection (`render collection:, cached: true`)&nbsp;; les fragments vivent dans `cybertrain_cache` comme les autres valeurs (`docs/design.md` D153).
+`perform_caching` est inactif en développement et en test et actif ailleurs (`CYBERTRAIN_PERFORM_CACHING=1` l’active)&nbsp;; inactif, le bloc est rendu à chaque fois. Contrairement à Rails&nbsp;: l’empreinte couvre la source du gabarit lui-même, pas les partiels qu’il rend (changez la clé, `cache ["v2", @article]`, quand seul un partiel a changé)&nbsp;; les fragments vivent dans `cybertrain_cache` comme les autres valeurs (`docs/design.md` D153).
 
 ## La console
 

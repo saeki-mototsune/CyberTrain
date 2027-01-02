@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: baa45c290648ac03ebb3b8419735668aa9a7d1626fcc5b85f48b340336d5fe9c
+source_sha256: 1526c2e07f58b03f22bbe00af9fe816606349422f4ca9d09b12a5457cb391e52
 ---
 # 升级
 
@@ -688,6 +688,66 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - 对于空行有意义的页面，例如纯文本邮件或 `<pre>`，请比较它们的 HTML。
 - 如果你有名为 `loop` 或 `local_assigns` 的辅助方法，gen 会拒绝：这两个名称现在属于框架。
 - 对空集合调用 `render` 现在返回 `nil`，不再是空文本：`render(@posts) || "None yet"` 会输出后备文本。
+
+### 从 0.6.1：视图辅助方法
+
+内置的辅助方法接受 Rails 8.1 的参数，并写出相同的 HTML（[链接与按钮](template-language.md#links-and-buttons)）。把 HTML 当作文本比较的测试需要改成新的文本。
+
+| 模板中 | 0.6.1 | 现在（与 Rails 相同） |
+| --- | --- | --- |
+| `link_to`、`button_to`、`form_with` 的未知选项 | 被忽略 | 成为属性：请去掉 HTML 中不需要的 |
+| `truncate`、`h`、`strip_tags` 的未知选项 | 被忽略 | 指出该选项的错误：请改正或删除 |
+| `button_to "x", @post` | 发送 POST | 对已保存的记录发送 PATCH：要保留 POST，请写 `method: :post` |
+| `link_to "x", @post, method: :delete` | 错误 | 带 `data-method="delete"` 的 GET 链接，需要 JavaScript：请使用 `button_to` |
+| 未保存记录的地址 | `/posts/0` | `/posts` |
+| `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`，即 JSON：用 `JSON.parse` 读取，或写 `ids.join(" ")` |
+| `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
+| `tag.p "x", title: false` | 没有该属性 | `title="false"`：不需要时请传 nil |
+| `time_tag(t)` | `Fri, 02 Jan 2026 03:04:05 +0000` | `January 02, 2026 03:04`：要用旧文本请写 `format: :default` |
+| `truncate` | 纯文本 | 已转义的 HTML，文本模板中也是：在那里请写 `escape: false` |
+| `simple_format text, wrapper_tag: "div"` | 接受该选项 | 错误：请写 `simple_format text, {}, wrapper_tag: "div"` |
+| `pluralize(1.5, "person")` | `1.5 person` | `1.5 people` |
+| `content_for?(:x)` | 空白文本也为 true | 空白文本为 false |
+| `render partial: "x", post: @post` | `post` 被忽略 | 错误：请写 `locals: { post: @post }` 或 `render "x", post: @post` |
+| `integrity: true` | `integrity="integrity"` | 错误，与 Rails 不同：请写出哈希值 |
+
+<!-- list: points -->
+- 你自己的辅助方法若与新的内置方法同名，gen 会拒绝；请改名。新的名称有 `j`、`u`、`html_escape`、`url_encode`、`escape_javascript`、`capture`、`concat`、`provide`、`token_list`、`phone_to`、`sms_to`、`button_tag`、`form_for`、`form_tag`、`csrf_meta_tag`、`distance_of_time_in_words_to_now`、媒体标签（`video_tag`、`favicon_link_tag`）、各个 `*_field_tag` 以及 `path_to_*` / `url_to_*`。以 `__partials` 结尾的名称也会被拒绝。
+- `javascript_tag` 用 CDATA 注释包住其文本。JSON 请用 `tag.script raw(json), type: "application/json"` 来写。
+- `safe_join` 会展开列表中的列表。`strip_links` 会转义 `&`、`<` 和 `>`。`mail_to` 对地址做百分号编码。`excerpt` 不再在空的一侧写 `separator:`。`distance_of_time_in_words` 会计算闰日。
+- 以 HTML 安全文本给出的属性保留其实体，`tag.path` 会自行闭合：`<path d="M0 0" />`。
+- `csrf_meta_tags` 不接受参数。应用中与资源辅助方法同名的路由优先于该辅助方法。
+- `render` 中现在可以使用 `layout:`、`object:`、`formats:`、`cached:` 和块。`cached:` 需要 `require "cybertrain/cache"`。在集合的局部模板中，`<as>_iteration` 也在 `local_assigns` 里，分隔模板会收到 `locals:`。
+
+### 从 0.6.1：表单
+
+表单及其构建器也写出 Rails 的 HTML（[表单](template-language.md#forms)）。每个表单都带有 `accept-charset="UTF-8"`，部分属性的顺序也变了。
+
+| 模板中 | 0.6.1 | 现在（与 Rails 相同） |
+| --- | --- | --- |
+| 有错误的字段 | 字段带有类 `field_with_errors` | 字段和标签各在一个 `<div class="field_with_errors">` 中：CSS 中请写 `.field_with_errors input` |
+| 提交到其他站点的表单 | 会发送会话的 CSRF 令牌 | 不发送，与 Rails 不同：该站点所需的令牌用 `authenticity_token: "text"` 给出 |
+| 没有 `model:` 和 `url:` 的 `form_with` | 错误 | 提交到所在页面 |
+| `form_with model: nil, url: "/x"` | 没有记录的表单 | 错误：请去掉 `model:` |
+| `f.submit` | 没有 `data-disable-with` | 带有按钮文字的 `data-disable-with`：`data: { disable_with: false }` 可去掉 |
+| 有 `scope: :post` 而没有记录时的 `f.submit` | `Save changes` | `Save Post` |
+| `f.check_box :done` | `"t"` 和 `"true"` 也会勾选 | true 和勾选值 `"1"` 会勾选：其他值请传 `checked:` |
+| `f.text_field :title, data_foo: 1` | `data-foo="1"` | `data_foo="1"`：请写 `data: { foo: 1 }`；`data_confirm:` 也一样 |
+| `select_tag "a", o, prompt: true` | `Please select` | `true`：请写出文本 |
+| `options_for_select([["A", ["1", "2"]]])` | 一个 `optgroup` | 一个 option：请使用 `grouped_options_for_select` |
+| `f.fields_for :x, foo: 1` | `foo:` 被忽略 | 错误：请删除 |
+
+<!-- list: points -->
+- 如果外层 `<div>` 破坏了布局，可用 `.field_with_errors { display: contents; }` 去掉它的盒子。
+- `id:`、`name:`、`value:` 和 `for:` 会取代构建器写出的值。以前两者都会写出。
+- 文件字段会使其表单成为 multipart，没有 `multipart: true` 也不再抛出异常。
+- 只有名称的表单（如 `scope: :post`）在 `@post` 存在时显示它的值。
+- `required: true` 的 `select` 会得到一个空的 option，与 `include_blank: false` 同用则抛出异常。`include_blank: ""` 没有标签。
+- 空值的 `f.color_field` 写出 `#000000`。`f.radio_button :x, ""` 在 nil 时不选中。新记录的 id 是空值，以前是 `0`。
+- 日期选择在每个 `<select>` 之后有一个换行；带 `include_blank:` 或 `prompt:` 时，nil 不选中任何项。
+- `f.rich_text_area class: "x"` 会取代 `trix-content`：请写 `class: "trix-content x"`。其 input 的 id 以记录的 id 结尾。
+- `helpers.label` 和 `helpers.placeholder` 下的文本按字段完整的嵌套名称查找。id 中每个非 ASCII 字符对应一个 `_`。
+- `local: false` 写出 `data-remote="true"`。没有块时 `form_with` 写出开始标签。
 
 ### 从 0.6.1：邮件
 

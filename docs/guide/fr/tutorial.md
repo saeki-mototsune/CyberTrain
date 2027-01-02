@@ -1,5 +1,5 @@
 ---
-source_sha256: 98e9add180328c68cd749726878214191f20265e50ac1f962ee6ce4c4120dc9e
+source_sha256: bd9c017887d3a36d604e3ee9a9da4f2e69359a850fde35e179aa3a45756991d6
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -626,7 +626,7 @@ rendre de nouveau avec un commentaire neuf.
 > Spinel n’a pas d’`eval`, les templates sont donc interprétés&nbsp;: la
 > grammaire est celle de Ruby, et les méthodes auxquelles répond une valeur
 > sont [une liste](template-language.md#per-type-method-table). Les constantes
-> comme `Time.now` n’y sont pas. `link_to` n’a pas d’option `method:`&nbsp;;
+> comme `Time.now` n’y sont pas. Pour supprimer, `link_to` demanderait du JavaScript&nbsp;;
 > utilisez `button_to`. Comme dans Rails, un partiel voit les variables
 > d’instance et les variables locales qu’on lui passe&nbsp;: `comments/_form`
 > lit donc `@article` et reçoit `comment`.

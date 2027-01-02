@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: e8865c9d0aafdfb754d81fb31bc5180ff13e22e22d519f41b5a4d032696a3979
+source_sha256: 0297052878bbbc482a2ae3a5e13f1923560aabcbb8c6a1fa6fc295a493c6b81b
 ---
 # Rails からの移行
 
@@ -319,7 +319,7 @@ end
 - 例外：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` などはそのまま使えます（[例外](models.md#exceptions)）。ここでは決して発生しないものは、gen がその行を示します。
 - フォームオブジェクト：`include ActiveModel::Model` のあるクラスは、`app/forms` か `app/models` にあればそのまま使えます。ほかの場所にあるものは、そこへ移してください（[フォームオブジェクト](models.md#form-objects)）。
 - マイグレーション：`db/migrate` をそのままコピーします。配列のカラムやアプリケーションのモデルなど、対応するもののない操作は `cybertrain db migrate` を止めます。何と書けばよいかは [Rails のマイグレーション](models.md#rails-migrations)にあります。
-- ビュー：ブロック、ラムダ、代入、範囲、正規表現、`local_assigns`、デフォルト値付きの `locals:` コメントは、書いてあるままで使え、意味も Rails と同じです。ビューから呼べるものは一覧で決まっています：モデルの属性、ヘルパー、そして[型ごとのメソッド](template-language.md#per-type-method-table)です。定数（`Time.now`、`Post::STATES`）、ヒアドキュメント、`$1`、`begin ... rescue` は、ヘルパーかコントローラーに移します（[テンプレートに書けないもの](template-language.md#what-a-template-cannot-say)）。
+- ビュー：ブロック、ラムダ、代入、範囲、正規表現、`local_assigns`、デフォルト値付きの `locals:` コメントは、書いてあるままで使え、意味も Rails と同じです。ビューから呼べるものは一覧で決まっています：モデルの属性、ヘルパー、そして[型ごとのメソッド](template-language.md#per-type-method-table)です。定数（`Time.now`、`Post::STATES`）、ヒアドキュメント、`$1`、`begin ... rescue` は、ヘルパーかコントローラーに移します（[テンプレートに書けないもの](template-language.md#what-a-template-cannot-say)）。組み込みのヘルパーとフォームビルダーは Rails の引数を受け取り、同じ HTML を書きます。例外になるものと違うものは[リンクとボタン](template-language.md#links-and-buttons)と[フォーム](template-language.md#forms)にあります。組み込みのヘルパーと同じ名前（`j`、`u`、`capture`）の自作のヘルパーは、gen が拒みます。
 - アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。
 - 翻訳：`config/locales/*.yml` と `t(".title")` はキーがそのままです（[国際化](i18n.md)）。
 - 設定：`config/application.rb` と credentials の代わりに、`config/app.rb`、`config/environments/*.rb`（[環境](configuration.md#environments)）、環境変数を使います。
