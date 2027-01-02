@@ -6,7 +6,7 @@
 <%= form_for draft, as: "a[b]", namespace: "n" do |f| %><%= f.text_field :title %><% end %>
 <%= form_for post, namespace: "n" do |f| %><%= f.label :title %><%= f.text_field :title %><% end %>
 <%= form_for post, url: "/x", method: :put, html: { class: "c", "data-a" => 1 } do |f| %>x<% end %>
-<%= form_for post, url: "/x", id: "i", class: "c", data: { a: 1 }, html: { id: nil } do |f| %>x<% end %>
+<%= form_for post, url: "/x", data: { a: 1 }, html: { id: nil } do |f| %>x<% end %>
 <%= form_for :search, url: "/s", method: :get do |f| %><%= f.text_field :term %><% end %>
 <%= form_for "search", { url: "/s", html: { multipart: true } } do |f| %><%= f.text_field :term %><% end %>
 <%= form_for post, { url: false } do |f| %>x<% end %>

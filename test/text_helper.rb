@@ -134,6 +134,12 @@ test "highlight, excerpt and word_wrap" do
   assert_equal "a b\n\nc", T.word_wrap("a b\n\nc", 10)
 end
 
+test "word_wrap with a break of more than a new line" do
+  assert_equal "aaa bbb\n> ccc ddd", T.word_wrap("aaa bbb ccc ddd", 7, "\n> ")
+  assert_equal "a b\n> \n> c", T.word_wrap("a b\n\nc\n", 10, "\n> ")
+  assert_equal "", T.word_wrap("", 10, "\n> ")
+end
+
 test "url_encode and cycle" do
   assert_equal "a%20b%26c%3D%C3%A9", T.url_encode("a b&c=é")
   c = Cybertrain::TextCycle.new(["odd", "even"])

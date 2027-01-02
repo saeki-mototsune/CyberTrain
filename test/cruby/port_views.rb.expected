@@ -43,4 +43,4 @@ ok   the options of render partial: are those it takes
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-45 tests, 758 assertions, 0 failures
+45 tests, 759 assertions, 0 failures

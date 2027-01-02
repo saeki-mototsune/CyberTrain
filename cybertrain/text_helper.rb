@@ -267,7 +267,7 @@ module Cybertrain
         else
           found = TextHelper.phrase_at(low, i, wanted)
           if found > 0
-            out << highlighter.gsub("\\1", s.byteslice(i, found).to_s)
+            out << TextHelper.marked(highlighter, s.byteslice(i, found).to_s)
             i += found
             next
           end
@@ -275,6 +275,34 @@ module Cybertrain
         out << s.byteslice(i, 1)
         i += 1
       end
+      out
+    end
+
+    # `highlighter` with the text found in it, read as Ruby's gsub reads a
+    # replacement: `\1`, `\0` and `\&` are the text, the other digits
+    # nothing and `\\` one backslash.
+    # @api private
+    def self.marked(highlighter, found)
+      out = +""
+      n = highlighter.bytesize
+      start = 0
+      i = 0
+      while i < n
+        if highlighter.getbyte(i) != 92 || i + 1 == n
+          i += 1
+          next
+        end
+        b = highlighter.getbyte(i + 1).to_i
+        digit = b >= 48 && b <= 57
+        if digit || b == 38 || b == 92
+          out << highlighter.byteslice(start, i - start)
+          out << found if b == 49 || b == 48 || b == 38
+          out << "\\" if b == 92
+          start = i + 2
+        end
+        i += 2
+      end
+      out << highlighter.byteslice(start, n - start)
       out
     end
 
@@ -379,47 +407,64 @@ module Cybertrain
     end
 
     # Rails' word_wrap: each line longer than line_width broken at the last
-    # blank that fits (a longer word kept whole).
+    # blank that fits (a longer word kept whole), with break_sequence between
+    # the lines in place of a new line.
     # @param text [String]
     # @param line_width [Integer]
     # @param break_sequence [String]
     # @return [String]
     # @api public
     def self.word_wrap(text, line_width = 80, break_sequence = "\n")
-      lines = Array.new(0) { "" }
-      text.to_s.split("\n").each do |line|
-        lines << (line.length > line_width ? TextHelper.wrap_line(line, line_width, break_sequence) : line)
-      end
-      lines.join(break_sequence)
-    end
-
-    # `line.gsub(/(.{1,w})(\s+|$)/, "\\1#{brk}").rstrip`, by hand.
-    # @api private
-    def self.wrap_line(line, width, brk)
-      chars = line.chars
+      # gsub(/(.{1,w})(?:[^\S\n]+\n?|\n*\Z|\n)|\n/, "\\1#{break_sequence}") by
+      # hand, without the break at the end.
+      chars = text.to_s.chars
       n = chars.size
+      return "" if n == 0
+
       out = +""
       pos = 0
       while pos < n
-        len = width < n - pos ? width : n - pos
-        matched = false
-        while len >= 1
-          stop = pos + len
-          if stop == n || TextHelper.blank_char?(chars[stop])
-            out << chars[pos, len].join << brk
-            stop += 1 while stop < n && TextHelper.blank_char?(chars[stop])
-            pos = stop
-            matched = true
-            break
-          end
-          len -= 1
+        if chars[pos] == "\n"
+          out << break_sequence
+          pos += 1
+          next
         end
-        unless matched
+        len = 0
+        len += 1 while len < line_width && pos + len < n && chars[pos + len] != "\n"
+        stop = -1
+        while len >= 1 && stop < 0
+          stop = TextHelper.line_end(chars, pos + len)
+          len -= 1 if stop < 0
+        end
+        if stop < 0
           out << chars[pos]
           pos += 1
+        else
+          out << chars[pos, len].join << break_sequence
+          pos = stop
         end
       end
-      out.rstrip
+      out.delete_suffix(break_sequence)
+    end
+
+    # Where the next line begins when one may end before `at`: behind the
+    # blanks there and one new line, behind the new lines that end the text,
+    # or behind one new line. -1 in a word.
+    # @api private
+    def self.line_end(chars, at)
+      n = chars.size
+      return n if at == n
+
+      stop = at
+      stop += 1 while stop < n && TextHelper.blank_char?(chars[stop])
+      if stop > at
+        stop += 1 if stop < n && chars[stop] == "\n"
+        return stop
+      end
+      return -1 unless chars[at] == "\n"
+
+      stop += 1 while stop < n && chars[stop] == "\n"
+      stop == n ? n : at + 1
     end
 
     # @api private

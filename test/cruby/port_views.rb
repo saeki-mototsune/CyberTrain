@@ -580,7 +580,8 @@ test "form_with, form_for and form_tag take Rails' options, and the two of a bui
   known.each { |call| assert_equal [call, []], [call, scan("app/views/a/b.html.erb" => "<%= #{call} %>").first.map(&:text)] }
   refused = ["form_with(model: @a, builder: B) { |f| }", "form_with(model: nil) { |f| }", "form_with(action: :index) { |f| }",
              "form_for(@a, { builder: B }) { |f| }", "form_with(url: \"/\", as: :a) { |f| }", "form_with(url: \"/\", remote: true) { |f| }",
-             "form_for(@a, scope: :b) { |f| }", "form_for(:b, model: @a) { |f| }", "form_for(@a, local: false) { |f| }"]
+             "form_for(@a, scope: :b) { |f| }", "form_for(:b, model: @a) { |f| }", "form_for(@a, local: false) { |f| }",
+             "form_for(@a, class: \"c\") { |f| }", "form_for(@a, { id: \"i\" }) { |f| }"]
   refused.each do |call|
     found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
     assert_equal [call, ["views.form_options"]], [call, found.map { |finding| finding.rule.id }.grep(/form/)]

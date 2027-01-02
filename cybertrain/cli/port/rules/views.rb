@@ -30,7 +30,8 @@ module Cybertrain
         # --- built-in helpers ------------------------------------------------
 
         define "views.form_options", :rewrite, :M, doc: helpers,
-          found: "`builder:` on `form_with` or `form_for`, or an option that only the other one has",
+          found: "`builder:` on `form_with` or `form_for`, `class:` or `id:` of `form_for` outside `html:`, or an option " \
+                 "that only the other one has",
           write: "helpers of the application for a builder; the option's own name, which the error says"
         define "views.stylesheet", :rewrite, :S, doc: assets,
           found: "`:app` or `:all` in `stylesheet_link_tag`, or in `javascript_include_tag` with no such file",
@@ -47,8 +48,7 @@ module Cybertrain
           silent: "the option does nothing (`rails_blob_path @a, only_path:`)"
         define "views.dropped_block", :rewrite, :S, doc: helpers,
           found: "a block given to `t`",
-          write: "the text in a variable before the markup around it: `label = t(\"x\")`",
-          silent: "the block is dropped and the translation is shown as it is"
+          write: "the markup around `t(\"x\")` in the template; `t` raises for a block"
         define "views.request_objects", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "`session`, `cookies` or `headers` in a view, or a method of `request` and `controller` that it has not",
           write: "a `helper_method` of the controller"

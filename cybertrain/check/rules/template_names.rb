@@ -1,4 +1,5 @@
 require "cybertrain/template/ast"
+require "cybertrain/template/form_parts"
 
 module Cybertrain
   module Check
@@ -12,6 +13,13 @@ module Cybertrain
           Rule.new("template-ignored-argument", "warning", "an option that a template's helper does not read")
         ].freeze
         T = Cybertrain::Template
+        # What a form reads. Any other name is an attribute of its tag.
+        FORM = (T::FormParts::OWN - %w[as remote] +
+                %w[method multipart authenticity_token enforce_utf8 class id data]).freeze
+        FORMS = {
+          "form_with" => FORM,
+          "form_for" => (FORM - %w[model scope local class id] + %w[as remote]).freeze
+        }.freeze
         ADDRESS = %w[host protocol port only_path].freeze
 
         def self.run(app, findings)
@@ -36,6 +44,8 @@ module Cybertrain
 
             address(findings, source, call)
             next rendered(findings, source, call) if call.name == "render"
+            next form(findings, source, call, FORMS[call.name]) if FORMS.key?(call.name)
+
             taken = HelperOptions.taken_by(call.name)
             next refused(findings, source, call, taken) if taken
 
@@ -58,6 +68,19 @@ module Cybertrain
             next if taken.include?(name.downcase)
 
             unread(findings, source, call, name, call.kwarg_ats[at], taken, "does not take", remedy)
+          end
+        end
+
+        # `form_with modle: @post` writes an attribute, as in Rails: only a
+        # name that is a slip of an option is reported.
+        def self.form(findings, source, call, known)
+          call.kwarg_names.each_with_index do |name, at|
+            value = call.kwarg_values[at]
+            next if known.include?(name) || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
+            next if Check.nearest(name, known).nil?
+
+            unread(findings, source, call, name, call.kwarg_ats[at], known, "writes", "write an attribute in html: { ... }",
+                   as: " as an attribute")
           end
         end
 
@@ -90,20 +113,21 @@ module Cybertrain
           end
         end
 
-        def self.unread(findings, source, call, name, at, known, verb, remedy = "drop it, or write the tag itself")
+        def self.unread(findings, source, call, name, at, known, verb, remedy = "drop it, or write the tag itself", as: "")
           span = source.name_span(at, name) || source.span(at)
           near = Check.similar(name, known)
+          near = [Check.nearest(name, known)].compact if near.empty?
           close = Check.nearest(name, near)
           fixes = []
           replaces = close && span.from != span.to && !call.kwarg_names.include?(close)
           fixes << Fix.replace("use #{close}:", span, close) if replaces
           fixes << Fix.hint(known.empty? ? "drop it" : remedy)
           takes = known.empty? ? "it takes none" : "it takes #{known.sort.map { |each| "#{each}:" }.join(", ")}"
-          findings.add("template-ignored-argument", span, "#{call.name} #{verb} #{name}: (#{takes})",
+          findings.add("template-ignored-argument", span, "#{call.name} #{verb} #{name}:#{as} (#{takes})",
                        did_you_mean: near, fixes: fixes)
         end
 
-        private_class_method :options, :address, :unread, :refused, :rendered
+        private_class_method :options, :address, :unread, :refused, :rendered, :form
 
         # template-unassigned-ivar, in one template.
         class Unassigned

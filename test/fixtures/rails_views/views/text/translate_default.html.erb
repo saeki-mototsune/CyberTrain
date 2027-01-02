@@ -1,0 +1,7 @@
+<%= t("no.x", default: [:"no.y", "Fall<back>"]) %>|<%= t("no.x", default: [:"no.y", :"date.formats.long", "F"]) %>|<%= t("no.x", default: :"number.format.delimiter") %>
+<%= t("no.x", default: { one: "one <x>", other: "%{count} xs" }, count: 2) %>|<%= t("no.x", default: { one: "one <x>", other: "%{count} xs" }, count: 1) %>|<%= t("no.x", default: { zero: "none", one: "1", other: "%{count}" }, count: 0) %>|<%= t("no.x", default: { one: "1", other: "%{count} o" }, count: 0) %>
+<%= t("no.x", default: [:"no.y", { one: "1 x", other: "%{count} xs" }], count: 3) %>|<%= t("no.x", default: [nil, "after nil"]) %>|<%= t("no.x", default: ["%{a} and %{b}", "no"], a: "<", b: 2) %>
+[<%= t("no.x", default: nil) %>][<%= t("date.formats.long", default: nil) %>][<%= t("no.x", default: "") %>][<%= t("no.x", default: [nil, ""]) %>]
+<%= t("no.x") %>|<%= t("no.x", default: []) %>|<%= t("no.x", default: [:"no.y", :"no.z"]) %>|<%= t("no.x", default: :"no.y") %>|<%= t(".title", default: [:".other", :"no.z"]) %>|<%= t(".title", default: [:".other", "t"]) %>
+<%= t("no.x", default: raw("<b>x</b>")) %>|<%= t("no.x", default: [:"no.y", raw("<b>x</b>")]) %>|<%= t("no.x_html", default: "<b>") %>|<%= t("no.x_html", default: ["<b>%{w}</b>"], w: "<") %>|<%= t("no.x_html", default: raw("<b>x</b>")) %>
+<%= t(:x, scope: "no", default: [:y, :"z.a", "deep"]) %>|<%= t(:x, scope: "support.array", default: [:y, :words_connector]) %>

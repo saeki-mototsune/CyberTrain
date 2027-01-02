@@ -148,7 +148,7 @@ module Cybertrain
           auto_discovery_link_tag__assets whole_url__assets csp_meta_tag__assets
           own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text
           slot__text escape_javascript__text strip_tags__text pattern__text? pattern_sources__text cycle_items__text distance_helper__text
-          words_between__text request_name__text
+          words_between__text request_name__text full_key__i18n translated__i18n translate_or__i18n missing_text__i18n
         ].freeze
 
         # Those of Rails for which an application's own helper of the name
@@ -158,8 +158,8 @@ module Cybertrain
         # What form_with and form_for refuse
         # (cybertrain/template/form_helpers.rb).
         FORM_REFUSED = %w[builder skip_default_ids allow_method_names_outside_object parent_builder action].freeze
-        # What each of them has by another name.
-        FORM_MISNAMED = { "form_with" => %w[as remote], "form_for" => %w[scope model local] }.freeze
+        # What each of them has by another name, or in html:.
+        FORM_MISNAMED = { "form_with" => %w[as remote], "form_for" => %w[scope model local class id] }.freeze
 
         # These raise in a mail.
         REQUEST_BOUND = %w[current_page? csrf_meta_tags csrf_token content_security_policy_nonce
@@ -220,9 +220,8 @@ module Cybertrain
         # they do not know; the others raise.
         IGNORES = %w[csrf_token flash paginate params rails_blob_path rails_blob_url request_path].freeze
 
-        # What Rails gives the block of these, they do not: `t` leaves the
-        # block out, and highlight raises. A block that Rails ignores, as
-        # `submit_tag ... do`, is ignored here too.
+        # Rails gives these a block. Here they raise for one. A block that
+        # Rails ignores, as `submit_tag ... do`, is ignored here too.
         BLOCK_RULES = { "t" => "views.dropped_block", "translate" => "views.dropped_block",
                         "highlight" => "views.helper_options" }.freeze
 

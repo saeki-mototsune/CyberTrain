@@ -213,6 +213,20 @@ test "an option the helper refuses" do
   end
 end
 
+test "an option of a form that is written as an attribute by a slip" do
+  { "form_with(modle: @article, url: \"/a\")" => "model", "form_with(url: \"/a\", metod: :patch)" => "method",
+    "form_for(:search, ulr: \"/a\")" => "url" }.each do |call, near|
+    app = show("<%= #{call} do |f| %><% end %>")
+    assert_equal [call, [[near]]], [call, app.report.findings.map(&:did_you_mean)]
+  end
+  app = show("<%= form_with(url: \"/a\", metod: :patch) do |f| %><% end %>")
+  assert_includes app.report.findings.first.message, "form_with writes metod: as an attribute (it takes "
+  assert_silent app.repair
+  assert_silent show("<%= form_with(url: \"/a\", method: :patch, multipart: true, name: \"n\", target: \"_top\", rel: \"x\", role: \"search\", " \
+                     "title: \"t\", style: \"s\", lang: \"en\", autocomplete: \"off\", novalidate: true, onsubmit: \"x()\", " \
+                     "class: \"c\", id: \"i\", data: { a: 1 }, aria: { label: \"l\" }) do |f| %><% end %>")
+end
+
 test "an option render does not take, beside partial:" do
   note = { "app/views/articles/_note.html.erb" => "n\n" }
   app = show("<%= render partial: \"articles/note\", colection: [], locals: { size: 1 } %>", note)

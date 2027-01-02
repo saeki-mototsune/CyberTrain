@@ -57,6 +57,9 @@ ab<mark>12</mark> <i class="12">cd</i> <mark>34</mark> a<mark>b</mark>c ABC a<ma
 a[bc] ABC [x.] xy <mark></mark>a<mark></mark>a<mark></mark>a abc <mark>é1</mark>2é
 ...e two t... true abc ...two three four
 ...X... ...x1é... a,b... ...b,c,d
+=== text/highlight_signs
+a <mark>\0</mark> b a <mark>\1</mark> <mark>\</mark> b a <i>bbb</i>
+a <i>\1  \x</i> a <mark>\0</mark> b a <i>$1 bb</i>
 === text/html_escape
 Tea &amp; &lt;b&gt;cake&lt;/b&gt; <b> | 5 true
 === text/pluralize
@@ -157,6 +160,14 @@ Fish &amp; chips Tea &amp; cake true
 <time datetime="2026-01-02T03:04:05Z" class="a" data-x="1" aria-label="b" hidden="hidden">January 02, 2026 03:04</time> <time datetime="2026-01-02T03:04:05Z" class="c">now</time> <time datetime="2026-01-02T03:04:05Z">2026</time>
 <time datetime="2026-01-02T03:04:05Z"><i>x</i></time> <time datetime="2026-01-02T03:04:05Z" class="d"><i>x</i></time> <time datetime="2026" itemprop="on">January 02, 2026 03:04</time>
 <time datetime="2026-01-02T03:04:05Z">January 02, 2026 03:04</time> <time datetime="2026-01-02T03:04:05Z">02 Jan 03:04</time> <time datetime="2026-01-02T03:04:05Z">03:04 &lt;b&gt;</time> <time datetime="2026-01-02T03:04:05Z" pubdate="true">January 02, 2026 03:04</time>
+=== text/translate_default
+Fall&lt;back&gt;|%B %d, %Y|,
+2 xs|one &lt;x&gt;|none|0 o
+3 xs|after nil|&lt; and 2
+[][%B %d, %Y][][]
+<span class="translation_missing" title="translation missing: en.no.x">X</span>|<span class="translation_missing" title="translation missing: en.no.x">X</span>|<span class="translation_missing" title="translation missing: en.no.x">X</span>|<span class="translation_missing" title="translation missing: en.no.x">X</span>|<span class="translation_missing" title="translation missing: en.text.translate_default.title">Title</span>|t
+<b>x</b>|<b>x</b>|&lt;b&gt;|&lt;b&gt;&lt;&lt;/b&gt;|<b>x</b>
+deep|,␠
 === text/translate_scope
  and |, |, and |,␠
 <span class="translation_missing" title="translation missing: en.x.y.nowhere">Nowhere</span>|, |&lt;D&gt;|&lt;b&gt;&lt;&lt;/b&gt;
@@ -171,3 +182,405 @@ Tea &amp;... <a href="/a">Tea &amp;...</a> Tea &amp; &lt;b&gt;cake&lt;/b&gt; the
 === text/url_encode
 a%20b%26c%2Fd%3Fe%3Df %E6%97%A5%E6%9C%AC-._~%2A%27 5 [] sym
 <a href="/x?q=Tea%20%26%20%3Cb%3Ecake%3C%2Fb%3E">x</a>
+=== text/word_wrap
+[aaa bbb
+ccc ddd]
+[aaa bbb
+ccc
+
+ddd eee
+fff ␠
+g]
+[aaaaaaaaaaaa
+bbb ccc
+
+ddd eee]
+[aaaaaaaaaaaa
+bbb ccc
+
+ddd eee]
+[  aaa ␠
+bbb ccc]
+[a]
+[
+
+a]
+[日本語 日本語
+日本]
+[a ␠
+
+  b]
+[a	b c
+␠
+d]
+[]
+[]
+[ ]
+[aaa bbb
+&gt; ccc ddd]
+[aaa bbb
+&gt; ccc
+&gt;␠
+&gt; ddd eee
+&gt; fff ␠
+&gt; g]
+[aaaaaaaaaaaa
+&gt; bbb ccc
+&gt;␠
+&gt; ddd eee]
+[aaaaaaaaaaaa
+&gt; bbb ccc
+&gt;␠
+&gt; ddd eee]
+[  aaa ␠
+&gt; bbb ccc]
+[a]
+[
+&gt;␠
+&gt; a]
+[日本語 日本語
+&gt; 日本]
+[a ␠
+&gt;␠
+&gt;   b]
+[a	b c
+&gt; ␠
+&gt; d]
+[]
+[]
+[ ]
+[aaa bbb--ccc ddd]
+[aaa bbb--ccc----ddd eee--fff  --g]
+[aaaaaaaaaaaa--bbb ccc----ddd eee]
+[aaaaaaaaaaaa--bbb ccc----ddd eee]
+[  aaa  --bbb ccc]
+[a]
+[----a]
+[日本語 日本語--日本]
+[a  ----  b]
+[a	b c-- --d]
+[]
+[]
+[ ]
+[aaa bbb&lt;br&gt;ccc ddd]
+[aaa bbb&lt;br&gt;ccc&lt;br&gt;&lt;br&gt;ddd eee&lt;br&gt;fff  &lt;br&gt;g]
+[aaaaaaaaaaaa&lt;br&gt;bbb ccc&lt;br&gt;&lt;br&gt;ddd eee]
+[aaaaaaaaaaaa&lt;br&gt;bbb ccc&lt;br&gt;&lt;br&gt;ddd eee]
+[  aaa  &lt;br&gt;bbb ccc]
+[a]
+[&lt;br&gt;&lt;br&gt;a]
+[日本語 日本語&lt;br&gt;日本]
+[a  &lt;br&gt;&lt;br&gt;  b]
+[a	b c&lt;br&gt; &lt;br&gt;d]
+[]
+[]
+[ ]
+[aaa
+bbb
+ccc
+ddd]
+[aaa
+bbb
+ccc
+
+ddd
+eee
+fff ␠
+g]
+[aaaaaaaaaaaa
+bbb
+ccc
+
+ddd
+eee]
+[aaaaaaaaaaaa
+bbb
+ccc
+
+ddd
+eee]
+[  aaa
+bbb
+ccc]
+[a]
+[
+
+a]
+[日本語
+日本語
+日本]
+[a ␠
+
+  b]
+[a	b c
+␠
+d]
+[]
+[]
+[ ]
+[aaa
+&gt; bbb
+&gt; ccc
+&gt; ddd]
+[aaa
+&gt; bbb
+&gt; ccc
+&gt;␠
+&gt; ddd
+&gt; eee
+&gt; fff ␠
+&gt; g]
+[aaaaaaaaaaaa
+&gt; bbb
+&gt; ccc
+&gt;␠
+&gt; ddd
+&gt; eee]
+[aaaaaaaaaaaa
+&gt; bbb
+&gt; ccc
+&gt;␠
+&gt; ddd
+&gt; eee]
+[  aaa
+&gt; bbb
+&gt; ccc]
+[a]
+[
+&gt;␠
+&gt; a]
+[日本語
+&gt; 日本語
+&gt; 日本]
+[a ␠
+&gt;␠
+&gt;   b]
+[a	b c
+&gt; ␠
+&gt; d]
+[]
+[]
+[ ]
+[aaa--bbb--ccc--ddd]
+[aaa--bbb--ccc----ddd--eee--fff  --g]
+[aaaaaaaaaaaa--bbb--ccc----ddd--eee]
+[aaaaaaaaaaaa--bbb--ccc----ddd--eee]
+[  aaa--bbb--ccc]
+[a]
+[----a]
+[日本語--日本語--日本]
+[a  ----  b]
+[a	b c-- --d]
+[]
+[]
+[ ]
+[aaa&lt;br&gt;bbb&lt;br&gt;ccc&lt;br&gt;ddd]
+[aaa&lt;br&gt;bbb&lt;br&gt;ccc&lt;br&gt;&lt;br&gt;ddd&lt;br&gt;eee&lt;br&gt;fff  &lt;br&gt;g]
+[aaaaaaaaaaaa&lt;br&gt;bbb&lt;br&gt;ccc&lt;br&gt;&lt;br&gt;ddd&lt;br&gt;eee]
+[aaaaaaaaaaaa&lt;br&gt;bbb&lt;br&gt;ccc&lt;br&gt;&lt;br&gt;ddd&lt;br&gt;eee]
+[  aaa&lt;br&gt;bbb&lt;br&gt;ccc]
+[a]
+[&lt;br&gt;&lt;br&gt;a]
+[日本語&lt;br&gt;日本語&lt;br&gt;日本]
+[a  &lt;br&gt;&lt;br&gt;  b]
+[a	b c&lt;br&gt; &lt;br&gt;d]
+[]
+[]
+[ ]
+[aaa
+bbb
+ccc
+ddd]
+[aaa
+bbb
+ccc
+
+ddd
+eee
+fff
+g]
+[aaaaaaaaaaaa
+bbb
+ccc
+
+ddd
+eee]
+[aaaaaaaaaaaa
+bbb
+ccc
+
+ddd
+eee]
+[␠
+aaa
+bbb
+ccc]
+[a]
+[
+
+a]
+[日本語
+日本語
+日本]
+[a ␠
+
+  b]
+[a	b
+c
+␠
+d]
+[]
+[]
+[ ]
+[aaa
+&gt; bbb
+&gt; ccc
+&gt; ddd]
+[aaa
+&gt; bbb
+&gt; ccc
+&gt;␠
+&gt; ddd
+&gt; eee
+&gt; fff
+&gt; g]
+[aaaaaaaaaaaa
+&gt; bbb
+&gt; ccc
+&gt;␠
+&gt; ddd
+&gt; eee]
+[aaaaaaaaaaaa
+&gt; bbb
+&gt; ccc
+&gt;␠
+&gt; ddd
+&gt; eee]
+[␠
+&gt; aaa
+&gt; bbb
+&gt; ccc]
+[a]
+[
+&gt;␠
+&gt; a]
+[日本語
+&gt; 日本語
+&gt; 日本]
+[a ␠
+&gt;␠
+&gt;   b]
+[a	b
+&gt; c
+&gt; ␠
+&gt; d]
+[]
+[]
+[ ]
+[aaa--bbb--ccc--ddd]
+[aaa--bbb--ccc----ddd--eee--fff--g]
+[aaaaaaaaaaaa--bbb--ccc----ddd--eee]
+[aaaaaaaaaaaa--bbb--ccc----ddd--eee]
+[ --aaa--bbb--ccc]
+[a]
+[----a]
+[日本語--日本語--日本]
+[a  ----  b]
+[a	b--c-- --d]
+[]
+[]
+[ ]
+[aaa&lt;br&gt;bbb&lt;br&gt;ccc&lt;br&gt;ddd]
+[aaa&lt;br&gt;bbb&lt;br&gt;ccc&lt;br&gt;&lt;br&gt;ddd&lt;br&gt;eee&lt;br&gt;fff&lt;br&gt;g]
+[aaaaaaaaaaaa&lt;br&gt;bbb&lt;br&gt;ccc&lt;br&gt;&lt;br&gt;ddd&lt;br&gt;eee]
+[aaaaaaaaaaaa&lt;br&gt;bbb&lt;br&gt;ccc&lt;br&gt;&lt;br&gt;ddd&lt;br&gt;eee]
+[ &lt;br&gt;aaa&lt;br&gt;bbb&lt;br&gt;ccc]
+[a]
+[&lt;br&gt;&lt;br&gt;a]
+[日本語&lt;br&gt;日本語&lt;br&gt;日本]
+[a  &lt;br&gt;&lt;br&gt;  b]
+[a	b&lt;br&gt;c&lt;br&gt; &lt;br&gt;d]
+[]
+[]
+[ ]
+[aaa bbb ccc ddd]
+[aaa bbb ccc
+
+ddd eee fff ␠
+g]
+[aaaaaaaaaaaa bbb ccc
+
+ddd eee]
+[aaaaaaaaaaaa bbb ccc
+
+ddd eee]
+[  aaa   bbb ccc]
+[a]
+[
+
+a]
+[日本語 日本語 日本]
+[a ␠
+
+  b]
+[a	b c
+␠
+d]
+[]
+[]
+[ ]
+[aaa bbb ccc ddd]
+[aaa bbb ccc
+&gt;␠
+&gt; ddd eee fff ␠
+&gt; g]
+[aaaaaaaaaaaa bbb ccc
+&gt;␠
+&gt; ddd eee]
+[aaaaaaaaaaaa bbb ccc
+&gt;␠
+&gt; ddd eee]
+[  aaa   bbb ccc]
+[a]
+[
+&gt;␠
+&gt; a]
+[日本語 日本語 日本]
+[a ␠
+&gt;␠
+&gt;   b]
+[a	b c
+&gt; ␠
+&gt; d]
+[]
+[]
+[ ]
+[aaa bbb ccc ddd]
+[aaa bbb ccc----ddd eee fff  --g]
+[aaaaaaaaaaaa bbb ccc----ddd eee]
+[aaaaaaaaaaaa bbb ccc----ddd eee]
+[  aaa   bbb ccc]
+[a]
+[----a]
+[日本語 日本語 日本]
+[a  ----  b]
+[a	b c-- --d]
+[]
+[]
+[ ]
+[aaa bbb ccc ddd]
+[aaa bbb ccc&lt;br&gt;&lt;br&gt;ddd eee fff  &lt;br&gt;g]
+[aaaaaaaaaaaa bbb ccc&lt;br&gt;&lt;br&gt;ddd eee]
+[aaaaaaaaaaaa bbb ccc&lt;br&gt;&lt;br&gt;ddd eee]
+[  aaa   bbb ccc]
+[a]
+[&lt;br&gt;&lt;br&gt;a]
+[日本語 日本語 日本]
+[a  &lt;br&gt;&lt;br&gt;  b]
+[a	b c&lt;br&gt; &lt;br&gt;d]
+[]
+[]
+[ ]
+Once
+upon a
+time

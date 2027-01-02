@@ -160,10 +160,12 @@ test "text names an attribute and no option of a form" do
   ["form_with(url: \"/go\", **sent)", "form_with(url: \"/go\", html: sent)", "form_for(post, sent) { |f| }",
    "form_for(post, **sent) { |f| }", "form_for(post, html: sent) { |f| }", "form_tag(\"/go\", sent)", "form_tag(\"/go\", **sent)"].each do |call|
     assert_equal form_from_text("method"), forms_error("<%= #{call} %>")
-    html = forms("<%= #{call.gsub("sent", "shown")} %>")
-    # form_for has its own class unless html: says otherwise, as in Rails.
-    own = call.start_with?("form_for") && !call.include?("html:")
-    assert_includes html, own ? "<form class=\"edit_post\"" : "<form class=\"c\""
+    shown = "<%= #{call.gsub("sent", "shown")} %>"
+    # The class of form_for is that of html:.
+    if call.start_with?("form_for") && !call.include?("html:")
+      assert_equal "t:1: form_for takes the class of the form as html: { class: ... }, not class:", forms_error(shown)
+    else assert_includes forms(shown), "<form class=\"c\""
+    end
   end
 end
 
@@ -211,6 +213,10 @@ test "what these helpers refuse" do
    ["form_for(post, scope: :a) { |f| }", "form_for takes the name of the fields as as:, not scope:"],
    ["form_for(:a, model: post) { |f| }", "form_for takes the record as its first argument, not model:"],
    ["form_for(post, local: false) { |f| }", "form_for takes remote: true, not local: false"],
+   ["form_for(post, class: \"q\", id: \"z\") { |f| }", "form_for takes the class of the form as html: { class: ... }, not class:"],
+   ["form_for(:a, id: \"z\") { |f| }", "form_for takes the id of the form as html: { id: ... }, not id:"],
+   ["t(\"a\") { |text, key| text }", "t takes no block: write what goes around the text in the template"],
+   ["translate(\"a\") { }", "translate takes no block: write what goes around the text in the template"],
    ["grouped_options_for_select([], 1, selected: 2)", "grouped_options_for_select takes the chosen options once"],
    ["form_with(model: nil)", "form_with got nil for model:, expected a record or false"],
    ["form_with(model: \"post\")", "form_with takes a record or a form object, got post"],

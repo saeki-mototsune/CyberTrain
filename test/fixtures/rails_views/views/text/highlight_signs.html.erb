@@ -1,0 +1,2 @@
+<%= highlight('a \0 b', '\0') %> <%= highlight('a \1 \\ b', ['\1', '\\']) %> <%= highlight("a b", "b", highlighter: '<i>\1\0\&</i>') %>
+<%= highlight("a b", "b", highlighter: '<i>\\\\1 \2 \x</i>') %> <%= highlight('a \0 b', /\\0/) %> <%= highlight("a b", "b", highlighter: "<i>$1 \\1\\1</i>") %>

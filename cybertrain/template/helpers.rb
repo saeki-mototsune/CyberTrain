@@ -335,7 +335,7 @@ module Cybertrain
           dom_id(args)
         when "turbo_frame_tag" then turbo_frame_tag(args, kwargs, block, interp, env)
         when "time_tag" then time_tag(args, kwargs, block, interp, env)
-        when "t", "translate" then translate_helper(args, kwargs, interp)
+        when "t", "translate" then translate_helper(name, args, kwargs, block, interp)
         when "l", "localize" then localize_helper(args, kwargs)
         when "current_page?" then current_page?(args, kwargs)
         when "sanitize" then sanitize_helper(args, kwargs)
@@ -1417,38 +1417,90 @@ module Cybertrain
       # starting with "." looked up under the rendering template's name
       # (lazy lookup: "posts/_form.html.erb" ->
       # "posts.form.title"). A key ending in `_html` or `.html` answers
-      # its text as HTML, every interpolated value and a `default:`
-      # text escaped (a SafeString as it is); any other text is escaped. A
+      # its text as HTML, every interpolated value escaped (a SafeString as
+      # it is); any other text is escaped. The Symbols that `default:` begins
+      # with are keys as well, each by its own ending, and its text is escaped
+      # unless it is a SafeString; `default: nil` answers nil. A
       # missing key answers
       # `<span class="translation_missing" title="translation missing:
       # en.posts.index.subtitle">Subtitle</span>` (development and test),
       # or the humanised last segment (production), or raises
-      # (I18n.raise_on_missing).
-      # @return [SafeString]
-      def translate_helper(args, kwargs, interp)
-        helper_arity!("t", args, 1, 1)
-        key = text_arg(args, 0, "t")
-        if key.start_with?(".")
-          scope = Helpers.remembered_scope(@lazy_scopes, interp.current_template_name)
-          if scope.empty?
-            msg = "t: the lazy key #{key.inspect} needs a template name"
-            raise ArgumentError, msg
-          end
-          key = "#{scope}#{key}"
+      # (I18n.raise_on_missing). Rails gives a block the text and its key;
+      # here it raises.
+      # @return [SafeString, nil]
+      def translate_helper(name, args, kwargs, block, interp)
+        unless block.nil?
+          raise ArgumentError, "#{name} takes no block: write what goes around the text in the template"
         end
-        options = kwargs.empty? ? @no_t_options : Helpers.symbol_options(kwargs)
-        html = I18n.html_key?(key)
-        if html
-          options = Helpers.escaped_interpolations(options)
-          options[:default] = Helpers.escaped_default(options[:default]) if options.key?(:default)
-        end
-        found = I18n.find_translation(key, options)
-        unless found.nil?
-          return SafeString.of(found) if html
 
-          return SafeString.of(Html.escape(found))
+        helper_arity!("t", args, 1, 1)
+        key = full_key__i18n(text_arg(args, 0, "t"), interp)
+        options = kwargs.empty? ? @no_t_options : Helpers.symbol_options(kwargs)
+        return translate_or__i18n(key, options, interp) if options.key?(:default)
+
+        found = translated__i18n(key, options)
+        found.nil? ? missing_text__i18n(key, options) : found
+      end
+
+      # A key as it is, one that starts with "." below the template's name.
+      def full_key__i18n(key, interp)
+        return key unless key.start_with?(".")
+
+        scope = Helpers.remembered_scope(@lazy_scopes, interp.current_template_name)
+        raise ArgumentError, "t: the lazy key #{key.inspect} needs a template name" if scope.empty?
+
+        "#{scope}#{key}"
+      end
+
+      # The text of a key as HTML, nil when no dictionary holds it.
+      def translated__i18n(key, options)
+        html = I18n.html_key?(key)
+        found = I18n.find_translation(key, html ? Helpers.escaped_interpolations(options) : options)
+        return nil if found.nil?
+
+        SafeString.of(html ? found : Html.escape(found))
+      end
+
+      # {#translate_helper} with a `default:`.
+      def translate_or__i18n(key, given, interp)
+        options = Helpers.empty_options
+        given.each { |name, value| options[name] = value unless name == :default }
+        defaults = Helpers.default_list(given[:default])
+        asked = key
+        i = 0
+        while true
+          found = translated__i18n(asked, options)
+          return found unless found.nil?
+          break if i == defaults.size
+
+          item = defaults[i]
+          case item
+          when Symbol then asked = full_key__i18n("#{item.name}", interp)
+          when nil then return nil
+          when SafeString
+            vars = I18n.interpolation_vars(Helpers.escaped_interpolations(options))
+            return SafeString.of(I18n.interpolate_vars(item.to_s, vars))
+          else
+            options[:default] = defaults.drop(i)
+            return SafeString.of(Html.escape(I18n.default_translation(options)))
+          end
+          i += 1
         end
-        key = I18n.scoped_key(key, options[:scope])
+        missing_text__i18n(key, options)
+      end
+
+      # A `default:` as a list: nil alone stays, those of a list go.
+      def self.default_list(given)
+        list = []
+        case given
+        when Array then given.each { |item| list << item unless item.nil? }
+        else list << given
+        end
+        list
+      end
+
+      def missing_text__i18n(asked, options)
+        key = I18n.scoped_key(asked, options[:scope])
         text = I18n.missing_answer(I18n.option_locale(options), key)
         return SafeString.of(Html.escape(text)) unless I18n.mark_missing?
 
@@ -1507,16 +1559,6 @@ module Cybertrain
           end
         end
         out
-      end
-
-      # The `default:` of an `_html` key, as Rails' view helper prints it:
-      # escaped, unless it is marked safe or names another key. An
-      # application may give it a value of its data.
-      def self.escaped_default(value)
-        case value
-        when nil, Symbol then value
-        else Html.out(value)
-        end
       end
 
       # Helpers.lazy_scope of name, remembered in memo (a Helpers' own, for

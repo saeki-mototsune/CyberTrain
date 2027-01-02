@@ -113,6 +113,9 @@ module Cybertrain
         end
         raise ArgumentError, "form_for takes the name of the fields as as:, not scope:" if kwargs.key?("scope")
         raise ArgumentError, "form_for takes the record as its first argument, not model:" if kwargs.key?("model")
+        # Rails drops these two.
+        raise ArgumentError, "form_for takes the class of the form as html: { class: ... }, not class:" if kwargs.key?("class")
+        raise ArgumentError, "form_for takes the id of the form as html: { id: ... }, not id:" if kwargs.key?("id")
         return nil unless kwargs.key?("local")
 
         on = Helpers.truthy?(kwargs["local"])

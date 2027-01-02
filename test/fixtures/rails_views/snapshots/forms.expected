@@ -18,7 +18,7 @@
 <form class="new_a[b]" id="n_new_a[b]" action="/posts" accept-charset="UTF-8" method="post"><input type="text" name="a[b][title]" id="n_a_b_title" /></form>
 <form class="edit_post" id="n_edit_post_7" action="/posts/7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><label for="n_post_title">Title</label><input type="text" value="Tea &amp; &lt;b&gt;" name="post[title]" id="n_post_title" /></form>
 <form class="c" id="edit_post_7" data-a="1" action="/x" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="put" />x</form>
-<form class="edit_post" data-a="1" action="/x" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form>
+<form data-a="1" class="edit_post" action="/x" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form>
 <form action="/s" accept-charset="UTF-8" method="get"><input type="text" name="search[term]" id="search_term" /></form>
 <form enctype="multipart/form-data" action="/s" accept-charset="UTF-8" method="post"><input type="text" name="search[term]" id="search_term" /></form>
 <form class="edit_post" id="edit_post_7" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />x</form>

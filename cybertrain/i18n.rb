@@ -235,8 +235,10 @@ module I18n
   # The text at key (`"posts.index.title"`): the current locale's,
   # application dictionary first, then the default locale's.
   #
-  # Options: `default:` (a String, or a Symbol naming another key) answers
-  # when no dictionary holds the key; `count:` (an Integer) picks the
+  # Options: `default:` answers when no dictionary holds the key: a String, a
+  # Symbol naming another key, the plural forms (`{ one:, other: }`, with
+  # `count:`), or an Array of these, of which the first that has a text
+  # counts; `count:` (an Integer) picks the
   # plural form under the key (`zero` for 0 when present, then the
   # locale's category, then `other`; see {I18n.plural_category}) and fills
   # `%{count}`; `count_text:` (a String) fills `%{count}` without picking
@@ -298,17 +300,71 @@ module I18n
     counted = count.is_a?(Integer)
     n = counted ? count.to_i : 0
     found = I18n.find_in_locales(loc, k, counted, n)
-    if found.nil?
-      fallback = options[:default]
-      if fallback.is_a?(Symbol)
-        found = I18n.find_in_locales(loc, I18n.scoped_key(fallback, options[:scope]), counted, n)
-      elsif !fallback.nil?
-        found = Cybertrain::Key.string_of(fallback)
-      end
-    end
+    found = I18n.first_default(loc, options[:default], options[:scope], counted, n) if found.nil?
     return nil if found.nil?
 
     I18n.interpolate_vars(found, vars)
+  end
+
+  # The text that `default:` of options has, its `%{name}` filled, "" for none.
+  # @param options [Hash{Symbol => Object}] as for {I18n.t}
+  # @return [String]
+  # @api private
+  def self.default_translation(options)
+    count = options[:count]
+    counted = count.is_a?(Integer)
+    vars = I18n.interpolation_vars(options)
+    found = I18n.first_default(I18n.option_locale(options), options[:default], options[:scope], counted,
+                               counted ? count.to_i : 0)
+    found.nil? ? "" : I18n.interpolate_vars(found, vars)
+  end
+
+  # The first text of a `default:`, nil for none.
+  # @api private
+  def self.first_default(loc, given, scope, counted, n)
+    return I18n.default_text(loc, given, scope, counted, n) unless given.is_a?(Array)
+
+    given.each do |item|
+      found = I18n.default_text(loc, item, scope, counted, n)
+      return found unless found.nil?
+    end
+    nil
+  end
+
+  # The text of one `default:`, nil for none.
+  # @api private
+  def self.default_text(loc, given, scope, counted, n)
+    case given
+    when nil then return nil
+    when Symbol then return I18n.find_in_locales(loc, I18n.scoped_key(given, scope), counted, n)
+    when Hash
+      raise ArgumentError, "default: with plural forms needs count:" unless counted
+
+      return I18n.default_form(loc, given, n)
+    end
+    Cybertrain::Key.string_of(given)
+  end
+
+  # The plural form for n of `default: { one:, other: }`, by the rule of the
+  # locale.
+  # @api private
+  def self.default_form(loc, forms, n)
+    wanted = Cybertrain::Key.string_of(I18n.plural_category(loc, n))
+    zero = nil
+    found = nil
+    other = nil
+    forms.each do |key, text|
+      name = Cybertrain::Key.string_of(key)
+      shown = text.nil? ? nil : Cybertrain::Key.string_of(text)
+      zero = shown if name == "zero"
+      found = shown if name == wanted
+      other = shown if name == "other"
+    end
+    return zero if n == 0 && !zero.nil?
+    return found unless found.nil?
+    return other unless other.nil?
+
+    raise ArgumentError, "default: has no form other: for count: #{n}"
   end
 
   # The `%{name}` values of options, keyed by name: `count:` (an Integer,

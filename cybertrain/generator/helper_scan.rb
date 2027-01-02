@@ -160,7 +160,7 @@ module Cybertrain
         html_escape j escape_javascript u url_encode capture concat provide distance_of_time_in_words_to_now
         own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text slot__text
         escape_javascript__text strip_tags__text pattern__text? pattern_sources__text cycle_items__text distance_helper__text words_between__text
-        request_name__text
+        request_name__text full_key__i18n translated__i18n translate_or__i18n missing_text__i18n
       ]
 
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:;|\z|#)/
