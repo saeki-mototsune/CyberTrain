@@ -297,7 +297,9 @@ module Cybertrain
       when "order" then add_orders__order([value])
       when "limit" then set_limit(Relation.window_part__rewrite(name, value))
       when "offset" then set_offset(Relation.window_part__rewrite(name, value))
-      when "select" then set_select(Relation.listed_part__rewrite(value))
+      when "select"
+        RequestList.refuse_as_sql!(value, "merge(select: :title)")
+        set_select(Relation.listed_part__rewrite(value))
       when "joins" then add_join_specs(Relation.listed_joins__rewrite(name, value), " INNER JOIN ")
       when "left_outer_joins"
         add_join_specs(Relation.listed_joins__rewrite(name, value), " LEFT OUTER JOIN ")

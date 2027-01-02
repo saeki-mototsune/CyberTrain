@@ -686,7 +686,7 @@ test "a list of the request is no SQL condition, however it is read and whicheve
   assert_equal "Safe", post.reload.title
 end
 
-test "a list of the request is no JOIN clause of a merge" do
+test "a list of the request is no JOIN clause and no SELECT of a merge" do
   post = Post.create!(title: "Safe")
   post.comments.create!(body: "c")
   sent_lists.merge("a JOIN" => sent("j[]=JOIN%20comments%20ON%201%3D1")[:j]).each do |how, list|
@@ -697,6 +697,7 @@ test "a list of the request is no JOIN clause of a merge" do
     assert_raises("ArgumentError") { Post.where(id: post.id).merge(left_outer_joins: list) }
     assert_raises("ArgumentError") { post.comments.merge(joins: list) }
     assert_raises("ArgumentError") { post.comments.merge(left_outer_joins: list) }
+    assert_raises("ArgumentError") { Post.merge(select: list) }
   end
   # The application's own list, of names and of clauses.
   assert_equal 1, Post.where(id: post.id).merge(joins: [:comments]).count
@@ -706,7 +707,6 @@ test "a list of the request is no JOIN clause of a merge" do
   assert_raises("ArgumentError") { Post.joins(sql) }
   assert_raises("ArgumentError") { Post.left_outer_joins(sql) }
   assert_raises("ArgumentError") { Post.merge(joins: [sql]) }
-  assert_raises("ArgumentError") { Post.merge(select: sql) }
   assert_raises("ArgumentError") { Post.merge(order: sql) }
   assert_raises("ArgumentError") { Post.merge(includes: sql) }
   assert_raises("ArgumentError") { Post.merge(lock: sql) }
