@@ -46,7 +46,7 @@ module Cybertrain
       SELF_CLOSING = %w[animate animateMotion animateTransform circle ellipse line path polygon polyline rect set stop
                         use view].freeze
       # The options of a url_for that has none, typed empty.
-      NO_ROUTE_OPTIONS = Cast.empty_hash
+      NO_ROUTE_OPTIONS = Cast.empty_hash.freeze
 
       def initialize(controller)
         @controller = controller

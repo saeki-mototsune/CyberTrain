@@ -18,6 +18,7 @@ module Cybertrain
       MIXED_HASH = { "" => [nil, 0, 0.0, "", true, :a][0], 1 => [nil, 0, 0.0, "", true, :a][0],
                      nil => [nil, 0, 0.0, "", true, :a][0], a: [nil, 0, 0.0, "", true, :a][0] }
       MIXED_HASH.clear
+      MIXED_HASH.freeze
 
       # A Hash that takes keys and values of any kind.
       def self.empty_hash = MIXED_HASH.dup

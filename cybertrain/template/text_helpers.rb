@@ -48,7 +48,7 @@ module Cybertrain
         if args.empty? then html = interp.capture(block, env)
         elsif args.size == 1 || (block.ib.ikind != INode::K_PARAMS && block.inames.size < 2)
           html = interp.capture(block, env, args[0])
-        else html = interp.capture(block, env, args)
+        else html = interp.capture(block, env, nil, args)
         end
         html.empty? ? nil : SafeString.of(html)
       end

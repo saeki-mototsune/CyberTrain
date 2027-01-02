@@ -1,0 +1,6 @@
+<%= link_to_unless(true, "a", "/x") do |name, url, options| %><% options[:leak] = 1 %><%= options.size %><% end %>
+<%= link_to_if(false, "a") do |name, url, options| %><% options[:leak] = 1 %><%= options.size %><% end %>
+<%= link_to_unless(true, "a", "/x") do |name, url, options| %><%= options.size %><% end %>
+<%= link_to "a", "/plain" %>
+<%= link_to_unless(true, "a", "/x") do |*all| %><% all << 1 %><%= all.size %><% end %>
+<%= capture(1, 2) do |*all| %><% all << 1 %><%= all.size %><% end %>

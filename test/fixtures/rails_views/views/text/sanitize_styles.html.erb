@@ -1,0 +1,18 @@
+<% [
+  "color:red; position:fixed", "COLOR : Red", "color:red !important", "color:red ! IMPORTANT ;", "margin:1px!important",
+  "background:url(https://x.test/a)", "background: url('https://x.test/a') red", "background:url(a;b) ; color:red",
+  "background:url(a b) ; color:red", "background:red url(x) blue", "width:expression(a)", "width: 10px expression(a)",
+  "border:1px solid #ccc", "border: 1px solid foo", "border:1px foo solid", "border-color:rgb(1, 2, 3)", "margin:0 auto",
+  "margin:-1px 2em 3% .5em", "padding:calc(100% - 10px)", "background:linear-gradient(red, blue)", "width:10px;;height:20%;",
+  "font-family:'A B', Arial, sans-serif", "font:12px/1.5 'Arial'", "display:none", "z-index:5", "transform:rotate(1deg)",
+  "-moz-binding:url(x)", "behavior:url(x)", "--x:red", "color:var(--x)", "fill:red;stroke-width:2", "color:RGB(1,2,3)",
+  "123:red;color:blue", ":red;color:blue", "color;width:1px", "color:;width:1px", "font-family:メイリオ, '日本'",
+  "border:1px  solid   red", "border-radius:5px/10px", "margin:+1px -2", "width:calc(1px + (2px * 3))",
+  "background:none transparent Red", "border:#zzz 1px", "color:&#114;ed", "color&#58;red", "background:&#117;rl(x)",
+  "color:red&semi;position:fixed", "color:'red", "font-family:'A&amp;B'", "", " ; "
+].each do |style| %>
+<%= sanitize("<p style=\"#{style}\">x</p>", attributes: ["style"]) %>
+<% end %>
+<%= sanitize("<p style>a</p><p class='c' style='color:red'>b</p>") %>
+<%= sanitize("<p class='c' style='color:red;top:0'>b</p>", tags: ["p"], attributes: ["class", "style"]) %>
+<%= simple_format("<b style='color:red;top:0'>b</b>", {}, sanitize_options: { attributes: ["style"] }) %>

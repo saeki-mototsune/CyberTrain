@@ -32,6 +32,13 @@
 <form class="button_to" method="post" action="/a?b&amp;c"><button type="submit">/a?b&amp;c</button></form>
 <form class="button_to" method="post"><button type="submit">x</button></form>
 <form class="button_to" method="post" action="https://other.example/a"><button type="submit">x</button></form>
+=== links/condition_with_a_block_that_writes
+1
+1
+0
+<a href="/plain">a</a>
+2
+3
 === links/content_tags
 <p><b></p>
 <p class="a&amp;b"><b></p>

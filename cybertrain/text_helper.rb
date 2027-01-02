@@ -1,4 +1,5 @@
 require "cybertrain/blank"
+require "cybertrain/style_scrubber"
 
 module Cybertrain
   # The text helpers of Rails' ActionView::Helpers::TextHelper and
@@ -13,7 +14,8 @@ module Cybertrain
   # {DROP_CONTENT} are left out with their content, comments and
   # declarations are left out, and a URL attribute is kept only when its
   # scheme (read after character references are decoded and blanks and
-  # control characters dropped) is one of {URL_SCHEMES} or it has none.
+  # control characters dropped) is one of {URL_SCHEMES} or it has none. Of a
+  # `style`, where it is allowed, the safe declarations stay (StyleScrubber).
   # @api public
   module TextHelper
     # Rails::HTML5::SafeListSanitizer.allowed_tags.
@@ -136,7 +138,7 @@ module Cybertrain
       return stop if name == "a"
 
       if !closing && TEXT_ELEMENTS.include?(name)
-        ended = TextHelper.byte_find(TextHelper.ascii_down(s), "</#{name}", stop)
+        ended = TextHelper.find_end_tag(s, name, stop)
         ended = n if ended < 0
         out << s.byteslice(i, ended - i)
         return ended
@@ -556,12 +558,13 @@ module Cybertrain
     def self.scan(s, tags, attributes, drop)
       out = +""
       open = Array.new(0) { "" }
+      counts = { "" => 0 }
       n = s.bytesize
       i = 0
       while i < n
         b = s.getbyte(i)
         if b == 60
-          i = TextHelper.markup(s, i, out, open, tags, attributes, drop)
+          i = TextHelper.markup(s, i, out, open, counts, tags, attributes, drop)
         elsif b == 62
           out << "&gt;"
           i += 1
@@ -583,7 +586,7 @@ module Cybertrain
 
     # Handles the `<` at i; answers where scanning goes on.
     # @api private
-    def self.markup(s, i, out, open, tags, attributes, drop)
+    def self.markup(s, i, out, open, counts, tags, attributes, drop)
       n = s.bytesize
       nb = s.getbyte(i + 1)
       if nb == 33
@@ -599,7 +602,7 @@ module Cybertrain
         if !c.nil? && TextHelper.letter?(c)
           name, at = TextHelper.read_name(s, i + 2)
           stop = TextHelper.tag_end(s, at)
-          TextHelper.close_tag(name, out, open) if tags.include?(name)
+          TextHelper.close_tag(name, out, open, counts) if tags.include?(name)
           return stop
         end
         out << "&lt;"
@@ -646,8 +649,9 @@ module Cybertrain
           end
           if allowed && attributes.include?(attr) && !seen.include?(attr)
             seen << attr
-            ok = !URL_ATTRIBUTES.include?(attr) || TextHelper.safe_url?(value)
-            if ok
+            if attr == "style"
+              tag << " style=\"" << TextHelper.safe_style(value) << "\""
+            elsif !URL_ATTRIBUTES.include?(attr) || TextHelper.safe_url?(value)
               tag << " " << attr
               tag << "=\"" << TextHelper.attr_escape(value) << "\"" if has_value
             end
@@ -657,7 +661,10 @@ module Cybertrain
       if allowed
         tag << ">"
         out << tag
-        open << name unless self_closing || VOID_TAGS.include?(name)
+        unless self_closing || VOID_TAGS.include?(name)
+          open << name
+          counts[name] = counts[name].to_i + 1
+        end
       end
       at
     end
@@ -693,13 +700,15 @@ module Cybertrain
     end
 
     # Pops open elements down to the last `name`, closing each; nothing
-    # when name is not open.
+    # when name is not open. counts: how many of each name are open, so that
+    # an end tag without a start costs no walk over them.
     # @api private
-    def self.close_tag(name, out, open)
-      return nil unless open.include?(name)
+    def self.close_tag(name, out, open, counts)
+      return nil if counts[name].to_i == 0
 
       while !open.empty?
-        top = open.pop
+        top = "#{open.pop}"
+        counts[top] = counts[top].to_i - 1
         out << "</" << top << ">"
         break if top == name
       end
@@ -711,10 +720,36 @@ module Cybertrain
     # @api private
     def self.skip_element(s, name, at)
       start_end = TextHelper.tag_end(s, at)
-      stop = TextHelper.byte_find(TextHelper.ascii_down(s), "</#{name}", start_end)
+      stop = TextHelper.find_end_tag(s, name, start_end)
       return s.bytesize if stop < 0
 
       TextHelper.tag_end(s, stop + 2)
+    end
+
+    # The byte offset of the first `</name` in s at or after byte `from`, in any
+    # case of its letters; -1 for none. Nothing is copied: a text may have as
+    # many elements as it has room for.
+    # @param name [String] in lower case
+    # @api private
+    def self.find_end_tag(s, name, from)
+      size = name.bytesize
+      last = s.bytesize - size - 2
+      i = from
+      while i <= last
+        if s.getbyte(i) == 60 && s.getbyte(i + 1) == 47
+          k = 0
+          while k < size
+            b = s.getbyte(i + 2 + k).to_i
+            b += 32 if b >= 65 && b <= 90
+            break if b != name.getbyte(k)
+
+            k += 1
+          end
+          return i if k == size
+        end
+        i += 1
+      end
+      -1
     end
 
     # The byte offset of the first `needle` in s at or after byte `from`;
@@ -781,6 +816,47 @@ module Cybertrain
       out.force_encoding(value.encoding)
     end
 
+    # What stays of a `style`, as the value of the attribute.
+    # @api private
+    def self.safe_style(value)
+      css = TextHelper.without_references(value)
+      TextHelper.attr_escape(StyleScrubber.scrub(css).gsub("&", "&amp;"))
+    end
+
+    # The value with the references decoded that {.reference_code} knows; the
+    # others are text.
+    # @api private
+    def self.without_references(value)
+      return value unless value.include?("&")
+
+      out = +""
+      n = value.bytesize
+      i = 0
+      start = 0
+      while i < n
+        if value.getbyte(i) == 38
+          code, stop = TextHelper.reference_code(value, i)
+          if stop > i
+            out << value.byteslice(start, i - start)
+            out << TextHelper.character(code)
+            i = stop
+            start = i
+            next
+          end
+        end
+        i += 1
+      end
+      out << value.byteslice(start, n - start)
+      out.force_encoding(value.encoding)
+    end
+
+    # The character of a code point, U+FFFD for what is none.
+    # @api private
+    def self.character(code)
+      code = 0xFFFD if code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)
+      [code].pack("U")
+    end
+
     # Whether a URL attribute's value is relative or names an allowed
     # scheme, read after decoding character references and dropping
     # blanks and control characters (`java&#x09;script:`, ` javascript:`).
@@ -825,7 +901,7 @@ module Cybertrain
     # Named references a URL check must see through.
     NAMED = { "colon" => 58, "tab" => 9, "newline" => 10, "amp" => 38, "lt" => 60, "gt" => 62,
               "quot" => 34, "apos" => 39, "sol" => 47, "num" => 35, "quest" => 63, "lpar" => 40,
-              "rpar" => 41, "period" => 46 }.freeze
+              "rpar" => 41, "period" => 46, "semi" => 59 }.freeze
 
     # [code point, byte after] of the reference at i (the `;` optional, as
     # browsers read one); [0, i] when there is none.

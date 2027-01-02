@@ -25,6 +25,41 @@ test "sanitize drops URL attributes with other schemes" do
   assert_equal "<a href=\"mailto:a@x.test\">m</a>", T.sanitize("<a href=\"mailto:a@x.test\">m</a>")
 end
 
+def styled(style) = T.sanitize("<p style='#{style}'>x</p>", ["p"], ["style"]).delete_prefix("<p style=\"").delete_suffix("\">x</p>")
+
+# What Rails writes is in test/fixtures/rails_views, text/sanitize_styles. Of
+# these it keeps more, or writes it in another way.
+test "sanitize leaves out of a style what it cannot be sure of" do
+  assert_equal "", styled("color:r\\65 d")
+  assert_equal "width:1px;", styled("width:1px;color:\\72 ed;height:2px")
+  assert_equal "", styled("background:\\75 rl(x)")
+  assert_equal "", styled("width:1px /* x */ 2px")
+  assert_equal "color:red;", styled("color:red;}position:fixed;height:1px")
+  assert_equal "color:red;", styled("color:red;@import url(x);width:1px")
+  assert_equal "", styled("background:linear-gradient(url(x), blue)")
+  assert_equal "", styled("width:calc(expression(a))")
+  assert_equal "", styled("width:a=b")
+  assert_equal "height:1px;", styled("color:&lt;b&gt;;height:1px")
+  assert_equal "", styled("color:red\u0000")
+  assert_equal "", styled("color:\"a\nb\";width:1px")
+  assert_equal "", styled("width:calc(1px")
+  assert_equal "", styled("background:url(x")
+  assert_equal "", styled("margin:1px,url\"x\"(y)")
+end
+
+# A step of the size of the text for each element would take minutes.
+test "many elements and many tags that do not end take no longer each" do
+  n = 20_000
+  titles = "<title></title>" * n
+  assert_equal "", T.sanitize(titles)
+  assert_equal titles, T.strip_links(titles)
+  assert_equal "", T.strip_tags("<script></script>" * n)
+  assert_equal "<b>" * n + "</b>" * n, T.sanitize("<b>" * n + "</i>" * n)
+  assert_equal "", T.sanitize("<title>" * n)
+  assert_equal "x<TITLE>a</TiTlE>y", T.strip_links("x<TITLE>a</TiTlE>y")
+  assert_equal "xy", T.sanitize("x<SCRIPT>a</ScRiPt>y")
+end
+
 test "sanitize escapes stray markup and closes what is left open" do
   assert_equal "<img src=\"x\"><p>unclosed <i>it</i></p> &amp; 1 &lt; 2 &gt; 0 &amp;",
                T.sanitize("<img src=x onerror=alert(1)><p>unclosed <i>it</p> & 1 < 2 > 0 &amp;")

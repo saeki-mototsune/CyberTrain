@@ -64,6 +64,61 @@ Tea &amp; &lt;b&gt;cake&lt;/b&gt; <b> | 5 true
 2 users|2 users|1 person|2 people|2 b
 1 person|1.00 person|2 people|1,234 people|-1 people|&lt;2&gt; people
 2 people|2 person|2 Leute|false
+=== text/sanitize_styles
+<p style="color:red;">x</p>
+<p style="color:Red;">x</p>
+<p style="color:red !important;">x</p>
+<p style="color:red !important;">x</p>
+<p style="margin:1px !important;">x</p>
+<p style="">x</p>
+<p style="background:red;">x</p>
+<p style="color:red;">x</p>
+<p style="color:red;">x</p>
+<p style="">x</p>
+<p style="">x</p>
+<p style="width:10px;">x</p>
+<p style="border:1px solid #ccc;">x</p>
+<p style="border:1px solid;">x</p>
+<p style="border:1px  solid;">x</p>
+<p style="border-color:rgb(1, 2, 3);">x</p>
+<p style="margin:0 auto;">x</p>
+<p style="margin:-1px 2em 3% .5em;">x</p>
+<p style="padding:calc(100% - 10px);">x</p>
+<p style="background:linear-gradient(red, blue);">x</p>
+<p style="width:10px;height:20%;">x</p>
+<p style="font-family:'A B', Arial, sans-serif;">x</p>
+<p style="font:12px/1.5 'Arial';">x</p>
+<p style="display:none;">x</p>
+<p style="">x</p>
+<p style="">x</p>
+<p style="">x</p>
+<p style="">x</p>
+<p style="">x</p>
+<p style="">x</p>
+<p style="fill:red;stroke-width:2;">x</p>
+<p style="color:RGB(1,2,3);">x</p>
+<p style="color:blue;">x</p>
+<p style="color:blue;">x</p>
+<p style="width:1px;">x</p>
+<p style="width:1px;">x</p>
+<p style="font-family:メイリオ, '日本';">x</p>
+<p style="border:1px solid red;">x</p>
+<p style="border-radius:5px/10px;">x</p>
+<p style="margin:+1px -2;">x</p>
+<p style="width:calc(1px + (2px * 3));">x</p>
+<p style="background:none transparent;">x</p>
+<p style="border:#zzz 1px;">x</p>
+<p style="color:red;">x</p>
+<p style="color:red;">x</p>
+<p style="">x</p>
+<p style="color:red;">x</p>
+<p style="">x</p>
+<p style="font-family:'A&amp;B';">x</p>
+<p style="">x</p>
+<p style="">x</p>
+<p>a</p><p class="c">b</p>
+<p class="c" style="color:red;">b</p>
+<p><b style="color:red;">b</b></p>
 === text/simple_format
 <p>a
 <br />b</p>

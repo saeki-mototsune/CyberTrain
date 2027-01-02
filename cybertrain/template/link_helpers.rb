@@ -206,9 +206,9 @@ module Cybertrain
         several = block.ib.ikind == INode::K_PARAMS ? block.ib.iint == 1 : block.inames.size > 1
         return SafeString.of(interp.capture(block, env, args[1])) unless several
 
-        keywords = Cybertrain::Gen.keywords__routes(kwargs)
-        rest << keywords if rest.size < 3
-        rest << Cybertrain::Gen::NO_OPTIONS if rest.size < 3
+        # Hashes of its own: the block may write to them.
+        rest << Cybertrain::Gen.keywords__routes(kwargs).dup if rest.size < 3
+        rest << Cybertrain::Gen::NO_OPTIONS.dup if rest.size < 3
         SafeString.of(interp.capture(block, env, rest))
       end
 

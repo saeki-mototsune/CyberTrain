@@ -154,6 +154,8 @@ module Cybertrain
         @no_kwargs = {}
         @no_kwargs[""] = @no_args
         @no_kwargs.clear
+        @no_args.freeze
+        @no_kwargs.freeze
       end
 
       # Renders template into a fresh String. Re-entrant: a helper rendering
