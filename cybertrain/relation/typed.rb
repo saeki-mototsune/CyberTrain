@@ -172,9 +172,6 @@ module Cybertrain
 
         return to_a.select(&blk)
       end
-      # Never taken: from it Spinel knows that a relation is among the answers,
-      # without which `select(:a).find(1)` is Enumerable's (NOTES rule 137).
-      return same_relation if names.nil?
 
       rel = chained__copy
       rel.set_select(names)

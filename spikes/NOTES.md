@@ -2568,18 +2568,20 @@ decision, and 77 explicitly retires a workaround.
      and `in [first, *]` does not match where the type is known to be the
      subclass (found 2026-12-27;
      rechecks/2026.12.26.20500/bn_array_subclass_append.rb,
-     bn_array_subclass_pattern.rb). Such a class defines `<<` by `push`
-     and `deconstruct` by `to_a` itself, as `RequestList` does
-     (cybertrain/request_list.rb; test/params_rails.rb).
-     Kept until docs/spinel-feedback.md BN is closed.
+     bn_array_subclass_pattern.rb). On @@TAG@@ both are
+     an Array's (matz/spinel#21764 and #21763), and `RequestList` is a
+     plain subclass (cybertrain/request_list.rb; test/params_rails.rb).
+     Closed (docs/spinel-feedback.md BN): kept for its number.
 
 134. Do not open `class Array` in the framework, not even for a class
      method: on 2026.12.26.20500 the objects of an Array that a module's
      instance variable holds (`@items = Array.new(0) { Item.new }`, the
      shape of every registry) then answer NoMethodError to their own
      methods (found 2026-12-27;
-     rechecks/2026.12.26.20500/bo_array_opened.rb).
-     Kept until docs/spinel-feedback.md BO is closed.
+     rechecks/2026.12.26.20500/bo_array_opened.rb). On @@TAG@@ they
+     keep their class. The framework still puts its methods on `Enumerable`,
+     which reaches an Array all the same (docs/design.md D285).
+     Closed (docs/spinel-feedback.md BO): kept for its number.
 
 135. A class that is opened twice names its superclass by the same constant
      each time, or leaves it out the second time: on 2026.12.26.20500
@@ -2588,8 +2590,9 @@ decision, and 77 explicitly retires a workaround.
      rechecks/2026.12.26.20500/bp_superclass_by_alias.rb). A model is
      opened in gen/models and in app/models, so ApplicationRecord and
      `ActiveRecord::Base` are classes and not aliases (docs/design.md
-     D267).
-     Kept until docs/spinel-feedback.md BP is closed.
+     D267), and stay so. On @@TAG@@ an alias is the class it names
+     (matz/spinel#19805).
+     Closed (docs/spinel-feedback.md BP): kept for its number.
 
 136. A method that hands its own block on (`def map(&blk) = to_a.map(&blk)`)
      is typed at each call: the block's parameter is the item, the answer
@@ -2603,17 +2606,19 @@ decision, and 77 explicitly retires a workaround.
      calls the method. Such a method is best a base class's when its
      answer does not depend on the subclass: a module's is compiled once
      for each class that includes it (rule 5).
-     Kept until docs/spinel-feedback.md BQ is closed.
+     On @@TAG@@ the enumerator of `lazy` crosses a method.
+     Closed (docs/spinel-feedback.md BQ): kept for its number.
 
 137. `find(id)` of a value that may be an Array or an object with a `find`
      of its own can be compiled as Enumerable's, which answers an
      Enumerator: when the method that gives the value takes the object from
      a local variable whose type is found late (`rel = chained__copy; ...;
      rel`). One `return` of a plain `X.new` in that method, never taken,
-     is enough for the class to be known: TypedRelation#select has it
+     is enough for the class to be known: TypedRelation#select had it
      (found 2026-12-28;
-     rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb).
-     Kept until docs/spinel-feedback.md BR is closed.
+     rechecks/2026.12.26.20500/br_find_of_a_late_receiver.rb). On
+     @@TAG@@ the class is found without it, and the `return` is gone.
+     Closed (docs/spinel-feedback.md BR): kept for its number.
 
 138. A `to_json` that json is to call for an object inside a Hash or an
      Array takes `(state = nil)`, `(*)` or `(options = nil, **given)`. With
@@ -2623,8 +2628,11 @@ decision, and 77 explicitly retires a workaround.
      there is a JSON::State, on both, without the options the caller gave
      the Hash; Model#to_json raises for one (docs/design.md D137), and has
      `**given` so that it is called and does (found 2026-12-28;
-     rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb).
-     Kept until docs/spinel-feedback.md BS is closed.
+     rechecks/2026.12.26.20500/bs_to_json_with_keywords.rb). On
+     @@TAG@@ json calls one with named keywords too (matz/spinel#21761).
+     Model#to_json keeps `**given`, which it hands to the model's own
+     `as_json`.
+     Closed (docs/spinel-feedback.md BS): kept for its number.
 
 139. A method that only a module has is not called on a value the compiler
      takes for an object of a class without the module, such as the base
@@ -2633,11 +2641,12 @@ decision, and 77 explicitly retires a workaround.
      NoMethodError if the line runs at all. It depends on the program, not
      on the line: Relation's `Relation.of_table__where(table).where(...)
      .to_a` compiled wherever gen's models fill MODEL_TABLES, and not where
-     hand-written ones leave it empty. So Relation calls a method that it
-     has itself, one that does nothing, and TypedRelation's takes its place
-     (add_records__calc, cybertrain/relation/grouped.rb; found 2026-12-28;
-     rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb).
-     Kept until docs/spinel-feedback.md BT is closed.
+     hand-written ones leave it empty. Found 2026-12-28;
+     rechecks/2026.12.26.20500/bt_method_of_a_module_not_included.rb. On
+     @@TAG@@ the call compiles (matz/spinel#21765), and Relation no longer
+     has a method that does nothing in the place of TypedRelation's
+     (add_records__calc, cybertrain/relation/grouped.rb).
+     Closed (docs/spinel-feedback.md BT): kept for its number.
 
 141. No `next` in the block of `String#each_line`, `each_char` or
      `each_byte` where that loop stands directly in a block that is kept and
@@ -2646,8 +2655,9 @@ decision, and 77 explicitly retires a workaround.
      Write `text.lines.each`, or an `if` in place of the `next`. In a method,
      inside an `each` and in a block that is called at once, `next` is right
      (found 2026-12-28; rechecks/2026.12.26.20500/
-     bv_next_in_each_line_of_a_kept_block.rb).
-     Kept until docs/spinel-feedback.md BV is closed.
+     bv_next_in_each_line_of_a_kept_block.rb). On @@TAG@@ it ends the
+     inner block alone.
+     Closed (docs/spinel-feedback.md BV): kept for its number.
 
 142. The `[]` of a framework class must not answer the bare result of a call
      whose name another class may define (found 2026-12-28 on
@@ -2686,27 +2696,32 @@ decision, and 77 explicitly retires a workaround.
 145. `raise SomeError, object` does not tell Spinel what
      `SomeError#initialize` takes. A parameter has the types that the
      program's `SomeError.new(...)` calls give it, and a `raise` with a class
-     and an argument counts as none of them. Where the application raises
-     with an object, the framework has one `SomeError.new(object)` of that
-     type, in a method that nothing need call
-     (`FormObject#record_invalid__form`, for
-     `raise ActiveRecord::RecordInvalid, form`; found 2026-12-29 on
+     and an argument counts as none of them (found 2026-12-29 on
      2026.12.26.20500; rechecks/2026.12.26.20500/bw_raise_with_an_object.rb).
-     Kept until docs/spinel-feedback.md BW is closed.
+     On @@TAG@@ it counts as the `new` it makes (matz/spinel#21762), and
+     `raise ActiveRecord::RecordInvalid, form` needs no method beside it
+     (test/form_objects.rb).
+     Closed (docs/spinel-feedback.md BW): kept for its number.
 
 146. `attr_accessor(*KEYS)` is refused where `KEYS = %i[a b].freeze`. gen
      writes the names of such a constant into its copy of a form object
      (cybertrain/generator/form_scan.rb, `with_names`); the framework names its
      attributes one by one (found 2026-12-29 on 2026.12.26.20500;
-     rechecks/2026.12.26.20500/bx_attr_accessor_of_a_constant.rb).
-     Kept until docs/spinel-feedback.md BX is closed.
+     rechecks/2026.12.26.20500/bx_attr_accessor_of_a_constant.rb). On
+     @@TAG@@ Spinel reads the line; gen writes the names out all the same,
+     since it reads them itself, those of `validates(*KEYS)` too.
+     Closed (docs/spinel-feedback.md BX): kept for its number.
 
 147. A superclass is a constant: `class A < Base[7.1]`, where a method answers
      the class, is refused. gen/migrate has a copy of each migration of Rails
      with `< ActiveRecord::Migration` and the version as a method
      (cybertrain/generator/rails_migration.rb; found 2026-12-29 on
      2026.12.26.20500; rechecks/2026.12.26.20500/by_superclass_by_a_call.rb).
-     Kept until docs/spinel-feedback.md BY is closed.
+     On @@TAG@@ a call whose method answers `self` is taken
+     (matz/spinel#21766). The copy stays: it holds the version, and turns
+     `disable_ddl_transaction!`, `def self.up` and
+     `ActiveRecord::Base.connection` into what the framework reads.
+     Closed (docs/spinel-feedback.md BY): kept for its number.
 
 ## Historical measurements (not performance budgets)
 

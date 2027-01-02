@@ -238,12 +238,6 @@ module Cybertrain
       else false
       end
     end
-
-    # What `raise ActiveRecord::RecordInvalid, form` makes. Spinel gives a
-    # parameter of an exception the types that `new` calls have, and counts
-    # none of `raise`; without this one it takes no form.
-    # @api private
-    def record_invalid__form = RecordInvalid.new(self)
   end
 
   # Rails' casts of an `attribute` line, which are not a column's: a

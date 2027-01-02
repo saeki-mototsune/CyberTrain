@@ -20,8 +20,8 @@ end
 class CoreExtPlain
 end
 
-# The bug that keeps `class Array` closed (spikes/NOTES.md rule 134): an
-# Array's objects a module holds keep their class.
+# An Array's objects that a module holds keep their class (spikes/NOTES.md
+# rule 134).
 module CoreExtRegistry
   @boxes = Array.new(1) { CoreExtBox.new(["a"]) }
 
