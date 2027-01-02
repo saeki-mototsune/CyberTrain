@@ -29,106 +29,35 @@ module Cybertrain
 
         # --- built-in helpers ------------------------------------------------
 
-        define "views.link_block", :rewrite, :S, doc: helpers,
-          found: "`link_to` / `button_to` with a block",
-          write: "`tag.a href: ..., class: ... do`; `form_with url: ..., method: ... do |f|` around a `<button>`"
-        define "views.link_options", :rewrite, :S, doc: helpers,
-          found: "`target:`, `rel:`, `style:` and others on `link_to`",
-          write: "`tag.a \"text\", href: ..., target: ...`",
-          silent: "the attribute is dropped; only `class:`, `id:`, `title:`, `data:` and `data_confirm:` are written"
-        define "views.link_method", :rewrite, :S, doc: template,
-          found: "`link_to ..., method:`",
-          write: "`button_to \"text\", path, method: :delete`"
-        define "views.button_options", :rewrite, :S, doc: helpers,
-          found: "`params:`, `form:`, `aria:` and others on `button_to`",
-          write: "`form_with url: ..., method: ... do |f|` with `hidden_field_tag` and a `<button>`",
-          silent: "the option is dropped, `params:` too; only `method:`, `class:` and `data:` are read"
         define "views.form_options", :rewrite, :M, doc: helpers,
-          found: "`id:`, `html:`, `hidden:` and others on `form_with`",
-          write: "the id on an element around the form, or `<form>` by hand with " \
-                 "`hidden_field_tag :authenticity_token, csrf_token`",
-          silent: "the attribute is dropped"
-        define "views.multipart", :rewrite, :S, doc: template,
-          found: "a file form without `multipart: true`",
-          write: "add it to `form_with`",
-          silent: "the file is not sent"
-        define "views.form_for", :rewrite, :M, doc: template,
-          found: "`form_for` / `form_tag`",
-          write: "`form_with model:` / `form_with url:`"
-        define "views.url_options", :rewrite, :S, doc: helpers,
-          found: "`:back`, or `controller:` and `action:` without braces, in `link_to`, `button_to` or `current_page?`",
-          write: "the route's helper, `articles_path(page: 2)`, or `link_to \"All\", { action: :index }`; " \
-                 "for `:back`, an `@back = request.referer` of the action"
-        define "views.image_options", :rewrite, :S, doc: assets,
-          found: "`image_tag` with `aria:` and other attributes",
-          write: "one `icon` helper, or `tag.img src: asset_path(\"x.svg\"), aria: { ... }`"
+          found: "`builder:` on `form_with` or `form_for`, `class:` or `id:` of `form_for` outside `html:`, or an option " \
+                 "that only the other one has",
+          write: "helpers of the application for a builder; the option's own name, which the error says"
         define "views.stylesheet", :rewrite, :S, doc: assets,
-          found: "`stylesheet_link_tag` with `:app` or several names",
-          write: "`stylesheet_link_tag \"application\"`, one per file"
-        define "views.script_options", :rewrite, :S, doc: assets,
-          found: "`javascript_include_tag` with several names",
-          write: "one tag per file"
+          found: "`:app` or `:all` in `stylesheet_link_tag`, or in `javascript_include_tag` with no such file",
+          write: "`stylesheet_link_tag \"application\", \"print\"`, each by its name"
         define "views.frame", :rewrite, :S, doc: template,
-          found: "`turbo_frame_tag` with a suffix or other attributes",
-          write: "`turbo_frame_tag dom_id(record, :suffix)`; `<turbo-frame id=...>` by hand for other attributes"
-        define "views.duration", :rewrite, :S, doc: template,
-          found: "`distance_of_time_in_words` of one duration, or with options",
-          write: "two Times, or the text from the controller"
+          found: "`turbo_frame_tag` with no id, with `id:`, or with its attributes in braces",
+          write: "`turbo_frame_tag record, :prefix, class: \"x\"` or `turbo_frame_tag \"name\"`"
         define "views.helper_options", :rewrite, :S, doc: template,
           found: "arguments that the built-in helper refuses",
           write: "the signature in the helper table of the template guide; `tag.x` takes any attribute"
         define "views.dropped_options", :rewrite, :S, doc: helpers,
           found: "options that the built-in helper ignores",
           write: "the signature in the helper table of the template guide",
-          silent: "the option does nothing (`truncate ..., separator:`, `pluralize ..., plural:`)"
+          silent: "the option does nothing (`rails_blob_path @a, only_path:`)"
         define "views.dropped_block", :rewrite, :S, doc: helpers,
-          found: "a block given to a helper that takes none (`label_tag`, `mail_to`, `link_to_if`)",
-          write: "`tag.label for: ... do`, `tag.a href: \"mailto:...\" do`, or an `if`",
-          silent: "the block is dropped and the default text is shown"
-        define "views.translate_scope", :rewrite, :S, doc: "docs/guide/i18n.md",
-          found: "`t(\"x\", scope: ...)`",
-          write: "the whole key: `t(\"scope.x\")`",
-          silent: "`scope:` is ignored, so the key is not found"
-        define "views.tag_call", :rewrite, :S, doc: template,
-          found: "`tag(:meta, ...)`",
-          write: "`tag.meta ...`",
-          silent: "it prints nothing"
-        define "views.tag_attributes", :rewrite, :S, doc: template,
-          found: "`tag.attributes`",
-          write: "the attributes in the element's own tag",
-          silent: "it prints an `<attributes>` element"
-        define "views.data_array", :rewrite, :S, doc: template,
-          found: "an Array or a Hash as a `data:` value",
-          write: "its JSON text from a helper",
-          silent: "an Array is joined with spaces, not written as JSON; a Hash raises"
-        define "views.content_for_read", :rewrite, :S, doc: template,
-          found: "`content_for(:title)` read",
-          write: "`yield(:title)`; with a default, `content_for?(:title)` in an `if` around it"
-        define "views.provide", :rewrite, :S, doc: template,
-          found: "`provide`",
-          write: "`content_for`"
-        define "views.capture", :rewrite, :M, doc: template,
-          found: "`capture` or `concat` in a view",
-          write: "a partial, or a component whose `content` is the block's output"
+          found: "a block given to `t`",
+          write: "the markup around `t(\"x\")` in the template; `t` raises for a block"
         define "views.request_objects", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request`, `session`, `cookies`, `controller_name` in a view",
-          write: "a `helper_method` of the controller; `request_path` for `request.path`"
-        define "views.field_tag", :rewrite, :S, doc: template,
-          found: "`button_tag`, `radio_button_tag`, `email_field_tag` and the like",
-          write: "`tag.button type: \"submit\" do`, `tag.input type: \"radio\", name: ...`"
-        define "views.asset_url", :rewrite, :S, doc: assets,
-          found: "`image_path`, `image_url`, `asset_url`",
-          write: "`asset_path \"x.svg\"`, with the configured base URL before it where a full URL is needed"
-        define "views.media_tag", :rewrite, :S, doc: assets,
-          found: "`video_tag`, `audio_tag`, `favicon_link_tag` and the like",
-          write: "`tag.video src: asset_path(\"x.mp4\")`, `tag.link rel: \"icon\", href: asset_path(\"x.png\")`"
+          found: "`session`, `cookies` or `headers` in a view, or a method of `request` and `controller` that it has not",
+          write: "a `helper_method` of the controller"
         define "views.turbo_tag", :rewrite, :S, doc: helpers,
           found: "`turbo_include_tags`",
           write: "drop it: `import \"@hotwired/turbo\"` in app/javascript/application.js"
         define "views.missing_helper", :rewrite, :M, doc: template,
           found: "a Rails helper that templates do not have",
-          write: "an application helper of that kind in app/helpers; `time_ago_in_words` for " \
-                 "`distance_of_time_in_words_to_now`"
+          write: "an application helper of that kind in app/helpers"
         define "views.unknown_helper", :check, :M, doc: template,
           found: "a helper that neither app/helpers nor a `helper_method` defines",
           write: "a gem's helper is written again as an application helper"
@@ -151,17 +80,12 @@ module Cybertrain
 
         # --- render ----------------------------------------------------------
 
-        define "views.render_layout", :rewrite, :M, doc: template,
-          found: "`render layout: \"x\" do`",
-          write: "a component: `render component: \"x\" do`, with `<%= content %>` in its template"
-        define "views.render_block", :rewrite, :M, doc: helpers,
-          found: "`render \"x\" do`, or `render partial:` with `layout:`",
-          write: "a component: `render component: \"x\" do`, with `<%= content %>` in its template",
-          silent: "the block or the layout is dropped"
+        define "views.render_block", :rewrite, :S, doc: helpers,
+          found: "`render partial: \"x\" do`, or a block for a collection",
+          write: "`render layout: \"x\" do` or `render \"x\" do`; `render partial:, layout:` for each item"
         define "views.render_options", :rewrite, :S, doc: helpers,
-          found: "`cached:`, `formats:`, `variants:` or `object:` on `render`",
-          write: "`<% cache x do %>` inside the partial; `locals: { x: y }` for `object:`",
-          silent: "the option is dropped"
+          found: "`variants:`, `handlers:` or an unknown option on `render`, or `object:` beside `collection:`",
+          write: "the partial's own file name for a variant; `locals: { x: y }` for what the partial is to have"
         define "views.render_other", :rewrite, :S, doc: helpers,
           found: "`render template:`, `file:`, `inline:`, `plain:`, `html:` in a view",
           write: "a partial: `render \"dir/name\"`"
@@ -171,44 +95,22 @@ module Cybertrain
 
         # --- the form builder ------------------------------------------------
 
-        define "views.form_textarea", :rewrite, :S, doc: builder,
-          found: "`form.textarea`",
-          write: "`form.text_area`"
-        define "views.form_checkbox", :rewrite, :S, doc: builder,
-          found: "`form.checkbox`",
-          write: "`form.check_box`"
-        define "views.form_button", :rewrite, :S, doc: builder,
-          found: "`form.button`",
-          write: "`tag.button type: \"submit\", name: \"button\", class: ... do`: Rails writes the name too"
-        define "views.form_method", :rewrite, :S, doc: template,
-          found: "a form builder method that is not there (`phone_field`, `month_field`, `object`)",
-          write: "`telephone_field`, `datetime_local_field`; `tag.input type: ...` for the others"
+        define "views.form_method", :rewrite, :S, doc: builder,
+          found: "a form builder method that is not there (`weekday_select`, `time_zone_select`, a builder's own)",
+          write: "`form.select` with the choices, or a helper that takes the builder"
         define "views.form_block", :rewrite, :S, doc: builder,
-          found: "`form.label :x do` and other fields with a block",
-          write: "`tag.label for: ... do`"
-        define "views.form_attribute", :rewrite, :S, doc: builder,
-          found: "`id:`, `name:` or `value:` on a form field",
-          write: "`tag.input type: ..., id: ..., name: ..., value: ...`",
-          silent: "the attribute is written twice and the browser keeps the first, the field's own"
-        define "views.form_positional", :rewrite, :S, doc: builder,
-          found: "a field's attributes in a Hash of their own (`form.text_field :x, { class: \"y\" }`)",
-          write: "keywords: `form.text_field :x, class: \"y\"`",
-          silent: "the Hash is dropped"
-        define "views.check_box_values", :rewrite, :S, doc: builder,
-          found: "`check_box :role, {}, \"administrator\", \"member\"`",
-          write: "a hidden field and `tag.input type: \"checkbox\", value: ...`",
-          silent: "it posts 1 or 0"
-        define "views.select_options", :rewrite, :S, doc: builder,
-          found: "`form.select` and the like with separate option Hashes",
-          write: "keywords: `form.select :x, choices, include_blank: true, class: \"y\"`"
+          found: "a block on a field that takes none (`form.text_field :x do`)",
+          write: "the field without the block, which Rails ignores"
+        define "views.form_arguments", :rewrite, :S, doc: builder,
+          found: "a form builder's field with too few or too many arguments",
+          write: "the arguments Rails documents: `form.select :x, choices, { prompt: true }, { class: \"y\" }`"
+        define "views.field_options", :rewrite, :S, doc: builder,
+          found: "`object:`, `skip_default_ids:` on a field, `year_format:`, `prefix:` and the like on a date select",
+          write: "`value:`, `id:` and `name:` on the field; a `form.select` for each part of the date"
         define "views.rich_text_editor", :unsupported, :L, doc: attachments,
           found: "a rich text editor that takes a block (Lexxy prompts and the like)",
-          write: "Trix (`form.rich_text_area`, which writes only `class:`) or a plain text area",
+          write: "Trix (`form.rich_text_area`) or a plain text area",
           decide: "Trix, a plain text area, or keep the page in Rails"
-        define "views.rich_text_options", :rewrite, :S, doc: builder,
-          found: "`form.rich_text_area` with `data:`, `placeholder:` and others",
-          write: "put them on an element around the editor",
-          silent: "only `class:` is written"
 
         # --- values and records ----------------------------------------------
 
@@ -328,7 +230,7 @@ module Cybertrain
         define "helpers.template_helper", :rewrite, :S, doc: template,
           found: "`dom_id`, `safe_join`, `t`, `pluralize` and others called in helpers",
           write: "the Ruby form: `Cybertrain::Html.dom_id`, `Cybertrain::Html.safe_join`, `I18n.t`, " \
-                 "`Cybertrain::NumberHelper.number_to_currency`"
+                 "`Cybertrain::NumberHelper`, `Cybertrain::TextHelper`, `asset_path(\"logo.svg\")`"
         define "helpers.parameters", :rewrite, :M, doc: template,
           found: "a helper with `*`, `**`, `&` without a name, or more than three optional parameters",
           write: "name every parameter (`&block`); the attributes it needs become keywords"

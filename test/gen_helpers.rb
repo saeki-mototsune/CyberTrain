@@ -256,6 +256,14 @@ test "the helpers of a page know the request's segments where a route may take o
   refute Cybertrain::Gen::HelpersEmitter.emit(scan(PRICES)).include?(line)
 end
 
+test "a route named like an asset's address is told to the helpers, and no other" do
+  names = Cybertrain::Gen::HelpersEmitter.asset_route_names(%w[posts video image images path_to_font])
+  assert_equal %w[image_path image_url video_path video_url], names
+  line = "  def asset_route__routes?(name) = [\"image_path\", \"image_url\", \"video_path\", \"video_url\"].include?(name)\n"
+  assert Cybertrain::Gen::HelpersEmitter.emit(scan(PRICES), false, names).include?(line)
+  refute Cybertrain::Gen::HelpersEmitter.emit(scan(PRICES)).include?("asset_route__routes?")
+end
+
 test "the output ends with the helpers_builder line" do
   assert Cybertrain::Gen::HelpersEmitter.emit(scan(PRICES)).end_with?("Cybertrain::Views.helpers_builder = ->(controller) { ApplicationHelpers.new(controller) }\n")
 end

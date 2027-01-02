@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 92aac9525f943cc3473bb3262ed10e16db073034f79db198c5ffb2f92a9f3ed0
+source_sha256: 51dc11f1170cdd9b6bd77aef5b1ac0c1f72b789eef865a8f99537ac144da3c33
 ---
 # Переход с Rails
 
@@ -319,7 +319,7 @@ end
 - Исключения: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotUnique` и остальные остаются как есть ([Исключения](models.md#exceptions)). Для того, которое здесь никто не возбуждает, gen называет строку.
 - Объекты форм: класс с `include ActiveModel::Model` остаётся как есть в `app/forms` или `app/models`; класс из другого места перенесите туда ([Объекты форм](models.md#form-objects)).
 - Миграции: скопируйте `db/migrate` как есть. Шаг, которому нет соответствия, например столбец-массив или модель приложения, останавливает `cybertrain db migrate`; что написать, сказано в разделе [Миграции Rails](models.md#rails-migrations).
-- Представления: блоки, лямбды, присваивания, диапазоны, регулярные выражения, `local_assigns` и комментарий `locals:` со значениями по умолчанию остаются как написаны и значат то же, что в Rails. То, что представление может вызвать, — это список: атрибуты моделей, хелперы и [методы каждого типа](template-language.md#per-type-method-table). Константы (`Time.now`, `Post::STATES`), heredoc, `$1` и `begin ... rescue` переносите в хелпер или контроллер ([Чего нельзя написать в шаблоне](template-language.md#what-a-template-cannot-say)).
+- Представления: блоки, лямбды, присваивания, диапазоны, регулярные выражения, `local_assigns` и комментарий `locals:` со значениями по умолчанию остаются как написаны и значат то же, что в Rails. То, что представление может вызвать, — это список: атрибуты моделей, хелперы и [методы каждого типа](template-language.md#per-type-method-table). Константы (`Time.now`, `Post::STATES`), heredoc, `$1` и `begin ... rescue` переносите в хелпер или контроллер ([Чего нельзя написать в шаблоне](template-language.md#what-a-template-cannot-say)). Встроенные хелперы и построители форм принимают аргументы Rails и пишут его HTML; что вызывает ошибку или отличается — в разделах [Ссылки и кнопки](template-language.md#links-and-buttons) и [Формы](template-language.md#forms). Ваш хелпер с именем встроенного (`j`, `u`, `capture`) gen не принимает.
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).
 - Конфигурация: `config/app.rb`, `config/environments/*.rb` ([Окружения](configuration.md#environments)) и переменные окружения вместо `config/application.rb` и credentials.

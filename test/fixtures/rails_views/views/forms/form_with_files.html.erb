@@ -1,0 +1,6 @@
+<%= form_with url: "/s" do |f| %><%= f.file_field :cover %><% end %>
+<%= form_with model: post, method: :get do |f| %><%= f.file_field :cover %><% end %>
+<%= form_with url: "/s", multipart: false do |f| %><%= f.file_field :cover %><% end %>
+<%= form_with url: "/s", html: { multipart: false } do |f| %><%= f.file_field :cover %><% end %>
+<%= form_with url: "/s", scope: :p do |f| %><%= f.fields_for :a do |g| %><%= g.fields_for :b do |h| %><%= h.file_field :cover %><% end %><% end %><% end %>
+<%= form_with url: "/s" do |f| %><%= fields_for :a do |g| %><%= g.file_field :cover %><% end %><%= file_field_tag :b %><% end %>

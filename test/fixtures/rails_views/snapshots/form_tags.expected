@@ -1,0 +1,175 @@
+=== form_tags/boxes
+<input type="checkbox" name="a" id="a" value="1" /><input type="checkbox" name="a" id="a" value="1" /><input type="checkbox" name="a[b]" id="a_b" value="yes" class="c" checked="checked" />
+<input type="checkbox" name="a" id="a" value="1" checked="checked" /><input type="checkbox" name="a" id="a" value="1" class="c" /><input type="checkbox" name="a" id="i" value="x" />
+<input type="checkbox" name="a" id="a" /><input type="checkbox" name="a" id="a" value="1" disabled="disabled" checked="checked" />
+<input type="radio" name="size" id="size_L" value="L" /><input type="radio" name="post[size]" id="post_size_extra_large" value="extra large" checked="checked" />
+<input type="radio" name="size" id="size_1.5" value="1.5" class="r" /><input type="radio" name="size" id="size_" /><input type="radio" name="size" id="x" value="é" />
+<input type="radio" name="size" id="size_true" value="true" checked="checked" data-a="1" /><input type="radio" name="size" id="size_L" value="L" checked="checked" />
+<input type="radio" name="a[]" id="a__x_amp_y" value="x&amp;y]" />
+=== form_tags/buttons
+<button name="button" type="submit">Button</button><button name="button" type="submit">Go &amp; &lt;b&gt;</button><button name="button" type="submit" class="b"><b>Go</b></button><button name="button" type="button">Button</button>
+<button type="reset" value="1" disabled="disabled" data-confirm="Sure?">Go</button>
+<button name="button" type="button" class="b"><b>In</b></button>
+<button name="x" type="submit">In</button>
+<button name="button" type="submit" class="b">In</button>
+<button name="button" type="submit">In</button>
+<input type="submit" name="commit" value="Save changes" data-disable-with="Save changes" /><input type="submit" name="commit" value="Go &lt;&amp;&quot;&gt;" data-disable-with="Go &lt;&amp;&quot;&gt;" /><input type="submit" name="commit" value="a&amp;b" data-disable-with="a&amp;b" /><input type="submit" name="commit" data-disable-with="" /><input type="submit" value="3" data-disable-with="3" />
+<input type="submit" name="commit" value="Go" data-disable-with="Wait" data-x="1" class="b" /><input type="submit" name="commit" value="Go" data-disable-with="Wait" />
+<input type="submit" name="commit" value="Go" /><input type="submit" name="commit" value="Go" data-x="1" />
+<input type="submit" name="commit" value="Go" data-disable-with="One" /><input type="submit" name="commit" value="Go" />
+<input type="submit" name="commit" value="Go" data-disable-with="Go" /><input type="button" name="commit" value="V" data-disable-with="true" />
+<input type="submit" name="commit" value="Go" data-disable-with="{&quot;a&quot;:1}" /><input type="submit" name="commit" value="Go" data-disable-with="Wait" />
+<input type="image" src="/go.png" /><input type="x" src="/images/logo.png" class="b" alt="Go" />
+=== form_tags/field_sets
+<fieldset>In</fieldset>
+<fieldset><legend>Your &amp; &lt;b&gt;</legend><i>In</i></fieldset>
+<fieldset class="f" disabled="disabled">In</fieldset>
+<fieldset id="f"><legend><b>L</b></legend>In</fieldset>
+<fieldset><legend>L</legend></fieldset><fieldset></fieldset><fieldset class="f"></fieldset>
+=== form_tags/grouped_options
+<optgroup label="G &amp; &lt;g&gt;"><option value="a">a</option>
+<option selected="selected" value="b">B</option></optgroup><optgroup label="H"><option value="c">C</option></optgroup>
+<optgroup label="G"><option selected="selected" value="a">a</option>
+<option value="b">b</option></optgroup><optgroup label="H"><option selected="selected" value="c">C</option></optgroup>
+<option value="">Choose &lt;it&gt;</option><optgroup label="G"><option value="a">a</option></optgroup><option value="">Please select</option><optgroup label="G"><option selected="selected" value="a">a</option></optgroup>
+<optgroup label="----"><option value="a">a</option>
+<option selected="selected" value="b">b</option></optgroup><optgroup label="----"><option value="c">C</option></optgroup>
+<optgroup label="G" class="g" data-n="1"><option selected="selected" value="a">a</option>
+<option disabled="disabled" value="b">b</option></optgroup>
+<optgroup label="<b>"><option value="a">a</option></optgroup>
+=== form_tags/inputs
+<input type="text" name="term" id="term" />
+<input type="text" name="q[term]" id="q_term" value="a &quot;b&quot; &amp; &lt;c&gt;" placeholder="Find" class="a b" data-ids="[1,2]" />
+<input type="text" name="é ü[x]" id="____x" value="&amp;&quot;" />
+<input type="tel" name="b" disabled="disabled" />
+<input type="text" name="a" id="a" value="0" /><input type="text" name="a" id="a" value="false" /><input type="text" name="a" id="a" value="" /><input type="text" name="a" id="a" value="2026-01-02 03:04:05 UTC" />
+<input type="text" name="a" id="a" value="1  x" /><input type="text" name="a" id="a" value="12.5" /><input type="text" id="" />
+<input type="hidden" name="token" id="token" value="x" /><input type="hidden" name="tags[]" value="1" autocomplete="on" />
+<input type="file" name="cover" id="cover" /><input type="file" name="files[]" id="files_" value="x" multiple="multiple" accept="image/png" /><input type="file" name="cover" id="cover" />
+<input type="password" name="password" id="password" /><input type="password" name="pass" id="pass" value="s" class="p" />
+<input type="password" name="pass" id="pass" />
+<input type="color" name="a" id="a" value="#ff0000" /><input type="search" name="a" id="a" value="x" /><input type="tel" name="a" id="a" /><input type="tel" name="a" id="a" />
+<input type="date" name="a" id="a" value="2026-01-02" /><input type="date" name="a" id="a" value="2026-01-02 03:04:05 UTC" /><input type="time" name="a" id="a" />
+<input type="datetime-local" name="a" id="a" /><input type="datetime-local" name="a" id="a" value="2026-01-02 03:04:05 UTC" /><input type="month" name="a" id="a" /><input type="week" name="a" id="a" />
+<input type="url" name="a" id="a" value="https://x.test/?a=1&amp;b=2" /><input type="email" name="user[email]" id="user_email" value="a@b.test" required="required" />
+=== form_tags/labels
+<label></label><label for="first_name">First name</label><label for="user_first_name">User[first name]</label><label for="author_id">Author</label>
+<label for="a">T &amp; &lt;b&gt;</label><label class="l" for="x"><b>T</b></label><label>A</label>
+<label>T</label><label class="l">T</label><label for="a">A</label><label for="a"></label>
+<label for="a">In <b>it</b></label>
+<label class="l" for="a">In</label>
+<label class="l" for="z">In</label>
+<label class="l" for="a">In</label>
+<label>In</label>
+<label class="l">In</label>
+=== form_tags/names_and_ids
+post_title|post_a_b_title|n_post_2_title_x|title|title_a_3
+post[title]|post[1][title][x][]|tags[]|post[a][title?]|title
+post|edit_post|x_post
+post_7|post_7_comments|a b_new_post_x
+=== form_tags/numbers
+<input type="number" name="n" id="n" /><input type="number" name="n" id="n" value="5" min="1" max="9" step="2" />
+<input type="number" name="n" id="n" min="1" max="9" /><input type="number" name="n" id="n" min="1" max="8" /><input type="number" name="n" id="n" min="0.5" max="1.5" />
+<input type="text" name="n" id="n" min="1" max="3" /><input type="number" name="n" id="n" min="2" max="3" /><input type="number" name="n" id="n" />
+<input type="range" name="r" id="r" value="3" min="1" max="5" /><input type="range" name="r" id="r" /><input type="number" name="n" id="n" />
+=== form_tags/option_collections
+<option value="a">A</option>
+<option selected="selected" value="b">B</option>
+<option value="1">A</option>
+<option selected="selected" value="2">BB</option>
+<option selected="selected" value="a">A</option>
+<option disabled="disabled" value="bb">BB</option>
+<option value="c">C</option>
+<option class="x" value="A">A</option>
+<option selected="selected" value="a">APPLE</option>
+<option value="&lt;">&lt;FIG&gt;</option>
+<option value="c">CHERRY</option>
+<option value="A">A</option>
+<option selected="selected" value="BB">BB</option>
+<option selected="selected" value="A">A</option>
+<option disabled="disabled" value="BB">BB</option>
+<optgroup label="x"><option value="1">1</option>
+<option value="2">2</option></optgroup><optgroup label="y"><option selected="selected" value="3">3</option>
+<option value="4">4</option></optgroup>
+<optgroup label="&lt;x&gt;"><option disabled="disabled" value="1">n1</option>
+<option disabled="disabled" value="2">n2</option></optgroup><optgroup label="&lt;y&gt;"><option value="3">n3</option>
+<option value="4">n4</option></optgroup>
+=== form_tags/options_for_select
+<option value="a">a</option>
+<option value="&lt;b&gt;">&lt;b&gt;</option>
+<option value="3">3</option>
+<option value="sym">sym</option>
+<option value=""></option>
+<option value="1.5">1.5</option>
+<option value="true">true</option>
+<option value="a">A</option>
+<option selected="selected" value="2">B</option>
+<option value="C">C</option>
+<option value="">D</option>
+<option selected="selected" value="a">A</option>
+<option selected="selected" value="2">B</option><option selected="selected" value="1">a</option>
+<option selected="selected" value="a">a</option>
+<option value="b">b</option>|<option value="a">a</option>
+<option selected="selected" value=""></option>|<option value="a">a</option>
+<option value=""></option>|<option selected="selected" value="false">false</option>
+<option value="0">0</option>|<option selected="selected" value="0">0</option>
+<option selected="selected" value="a">a</option>
+<option disabled="disabled" value="b">b</option>
+<option disabled="disabled" value="c">c</option>
+<option selected="selected" disabled="disabled" value="a">a</option>
+<option value="b">b</option>
+<option value="c">c</option>
+<option value="a">a</option>
+<option disabled="disabled" value="b">b</option><option selected="selected" value="a">a</option>
+<option disabled="disabled" value="b">b</option>
+<option value="1">1</option>
+<option selected="selected" value="2">2</option><option value="1">1</option>
+<option selected="selected" value="2">2</option>
+<option value="3">3</option><option value="a">a</option>
+<option value="b">b</option>
+<option class="x" data-n="1" selected="selected" value="a">A</option>
+<option disabled="disabled" value="b">B</option>
+<option selected="selected" value="C">C</option>
+<option selected="selected" value="a">A</option>
+<option disabled="disabled" title="&lt;" value="b">B</option>
+<option selected="selected" value="&amp;&quot;"><b>A</b></option>&lt;option&gt;<option>x</option>
+=== form_tags/options_in_a_hash
+<option value="1">A</option>
+<option value="2">B</option>|<option value="x">A &lt;b&gt;</option>|<option value="1">A</option>
+<option selected="selected" value="2">B</option>
+<optgroup label="G"><option value="1">a</option></optgroup><optgroup label="H"><option value="b">b</option></optgroup>
+=== form_tags/options_of_lists
+<option value="[&quot;a&quot;, &quot;b&quot;]">G</option>|<option value="[&quot;a&quot;, &quot;b&quot;]">G</option>
+<option selected="selected" value="h">H</option>|<option value="[&quot;a&quot;, &quot;b&quot;]">G</option>
+<option class="x" value="[&quot;a&quot;, &quot;b&quot;]">G</option>|<optgroup label="G"><option value="[&quot;a&quot;, &quot;b&quot;]">A</option></optgroup>
+<option value=""></option>
+<option value="7">Tea &amp; &lt;b&gt;</option>|<option value=""></option>
+<optgroup label="G"><option selected="selected" value="a">a</option>
+<option disabled="disabled" value="b">b</option></optgroup>
+<optgroup label="G"><option disabled="disabled" value="a">a</option>
+<option disabled="disabled" value="b">b</option></optgroup><optgroup label="G"><option value="a">a</option>
+<option selected="selected" value="b">b</option></optgroup>
+<option value="">P</option><optgroup label="D"><option value="G">G</option>
+<option value="b">a</option></optgroup>
+=== form_tags/selects
+<select name="a" id="a"></select><select name="a[b][]" id="a_b" class="s" multiple="multiple"><option>x</option></select><select name="a[]" id="a_" multiple="multiple"></select>
+<select name="a" id="a">&lt;option&gt;x&lt;/option&gt;</select><select name="n" id="i" multiple="multiple"></select>
+<select name="a" id="a"><option value="" label=" "></option><option value="x">x</option>
+<option selected="selected" value="y">y</option></select>
+<select name="a" id="a"><option value="">Choose &lt;it&gt;</option><option value="">None &amp; &lt;b&gt;</option><option value="x">x</option></select>
+<select name="a" id="a"><option value="x">x</option></select><select name="a" id="a"><option value=""></option><option value=""></option></select>
+<select name="a" id="a"><option value="">true</option></select><select name="a" id="a" disabled="disabled"></select><select name="a" id="a"><option value=""><b>P</b></option></select>
+=== form_tags/text_areas
+<textarea name="body" id="body">
+</textarea><textarea name="post[body]" id="post_body" class="x" cols="25" rows="10">
+a &lt;b&gt; &amp; &quot;c&quot;</textarea>
+<textarea name="body" id="body" cols="40">
+&lt;b&gt; <i></textarea><textarea name="body" id="body">
+<b></textarea>
+<textarea name="body" id="body" cols="3">
+
+x</textarea><textarea name="n" id="i">
+12</textarea>
+<textarea name="body" id="body" cols="1" rows="2">
+</textarea><textarea name="body" id="body" disabled="disabled">
+a</textarea>

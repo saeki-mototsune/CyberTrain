@@ -1,0 +1,3 @@
+<%= escape_once("1 < 2 &amp; 3 & 4") %>|<%= escape_once(raw("<b>&lt;</b>")) %>|<%= escape_once(nil) %>|<%= escape_once(5) %>
+<%= escape_once("&#39; &#x2F; &#X2f; &#xg; &#; &; &a1; &nbsp &nbsp; \"'") %>
+<%= escape_once("&& &amp;amp; é & é") %>

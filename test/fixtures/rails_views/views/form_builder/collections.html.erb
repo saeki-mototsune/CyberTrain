@@ -1,0 +1,30 @@
+<%= form_with(model: entry, namespace: "n", index: 3) do |f| %><%= f.select :status, ["draft"], {}, { index: 5 } %><%= f.collection_select :rating, authors, :id, :title, { include_blank: true }, { id: "x" } %><%= f.collection_check_boxes :tag_ids, authors, :id, :title %><%= f.collection_radio_buttons :rating, authors, :id, :title %><% end %>
+<%= form_with(model: entry) do |f| %><%= f.collection_select :rating, authors, :id, ->(a) { a.title.upcase }, { selected: ->(a) { a.id == 1 }, disabled: 2 } %><%= f.collection_select :rating, pairs, :last, :first, { prompt: true } %><%= f.grouped_collection_select :rating, nested, :last, :first, :itself, :to_s, { include_blank: true }, { class: "g" } %><% end %>
+<%= form_with(model: entry) do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { checked: [1], disabled: 2, readonly: ->(a) { a.id == 1 } }, { class: "k" } %><%= f.collection_radio_buttons :rating, authors, :id, :title, { include_hidden: false, checked: 1 }, { id: "same", name: "nm", form: "g" } %><%= f.collection_check_boxes :tag_ids, pairs, :last, :first %><% end %>
+<%= form_with(model: entry) do |f| %><%= f.collection_check_boxes(:tag_ids, authors, :id, :title) do |b| %><%= b.label(class: "l") { b.check_box(class: "c") + b.text } %><%= b.value %><%= b.object.title %>;<% end %><%= f.collection_radio_buttons(:rating, authors, :id, :title, {}, { data: { a: 1 } }) do |b| %><p><%= b.radio_button %><%= b.label %><%= b.label(for: "w", class: "q") %></p><% end %><% end %>
+<%= form_with(model: entry) do |f| %><%= f.collection_check_boxes :tag_ids, pairs, :last, :first %><%= f.collection_radio_buttons :live, [[true, "Yes"], [false, "No"]], :first, :last %><% end %>
+<%= form_with model: entry, namespace: "n" do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, {}, { id: "x" } %><% end %>
+<%= form_with model: entry, namespace: "n" do |f| %><%= f.collection_radio_buttons :rating, authors, :id, :title, {}, { id: "x", class: "c" } %><% end %>
+<%= form_with model: entry, namespace: "n" do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title do |b| %><%= b.check_box id: "q" %><%= b.label for: "q" %><% end %><% end %>
+<%= form_with model: entry, namespace: "n" do |f| %><%= f.collection_check_boxes(:tag_ids, authors, :id, :title, {}, { id: "x", namespace: "m" }) { |b| b.label(class: "z") { b.check_box } } %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, {}, { id: "x", index: 2, namespace: "m" } %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, {}, { id: nil } %><% end %>
+<%= form_with model: entry, namespace: "n" do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, {}, { id: nil } %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, {}, { object: entry, skip_default_ids: true } %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_radio_buttons :rating, authors, :id, :title, {}, { object: entry, skip_default_ids: false } %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { object: entry, skip_default_ids: true }, { class: "k" } %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_check_boxes(:tag_ids, authors, :id, :title) { |b| b.label({ class: "x" }) + b.check_box({ class: "y" }) } %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { index: 2 } %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, index: 2 %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_radio_buttons :rating, authors, :id, :title, { index: 2 }, { index: 3, class: "x" } %><% end %>
+<%= form_with model: entry, index: 2 do |f| %><%= f.collection_radio_buttons :rating, authors, :id, :title %><% end %>
+<%= form_with model: entry do |f| %><%= f.collection_check_boxes(:tag_ids, authors, :id, :title) { |b| b.label(object: 1, class: "q") + b.check_box(object: 1, skip_default_ids: true) } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { index: nil } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { index: false } %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { index: "" } %><%= f.collection_radio_buttons :rating, authors, :id, :title, { index: nil } %><% end %>
+<%= fields(model: entry, index: 4) do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { index: nil } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.collection_check_boxes(:tag_ids, authors, :id, :title) { |b| b.check_box(index: 7, namespace: "q") + b.label(index: 7, namespace: "q") } %><% end %>
+<%= fields(model: entry, index: 4, namespace: "n") do |f| %><%= f.collection_check_boxes(:tag_ids, authors, :id, :title) { |b| b.check_box(index: 7, namespace: "q") + b.label(index: 7, namespace: "q") } %><% end %>
+<%= fields(model: entry, index: 4, namespace: "n") do |f| %><%= f.collection_radio_buttons(:rating, authors, :id, :title) { |b| b.radio_button(index: 7, namespace: "q", id: "z") } %><% end %>
+<%= fields(model: entry, index: "") do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { "index" => nil } %><% end %>
+<%= fields(model: entry, index: 2) do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { "index" => 7 } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.collection_check_boxes :tag_ids, authors, :id, :title, { "index" => 7 } %><% end %>

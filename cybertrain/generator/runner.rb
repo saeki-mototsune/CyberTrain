@@ -217,8 +217,11 @@ module Cybertrain
         outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, declared, model_concerns,
                                                             CurrentScan.scan_dir("#{root}/app/models"))]
         outputs << ["gen/views.rb", views]
-        recalls = RoutesEmitter.named_routes(Cybertrain::Routes.specs).any? { |spec| spec.recalls? }
-        outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules, recalls)]
+        named = RoutesEmitter.named_routes(Cybertrain::Routes.specs)
+        recalls = named.any? { |spec| spec.recalls? }
+        names = named.map { |spec| spec.helper_name } + Cybertrain::Routes.direct_names
+        asset_routes = HelpersEmitter.asset_route_names(names)
+        outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules, recalls, asset_routes)]
         outputs << ["gen/components.rb", ComponentsEmitter.emit(ComponentScan.scan_dir("#{root}/app/components"))]
         jobs = JobScan.scan_dir("#{root}/app/jobs")
         records = job_records(infos)

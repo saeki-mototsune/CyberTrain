@@ -74,23 +74,31 @@ module Cybertrain
       # forbids the same name with another return type), every built-in
       # name helper_call answers before app_helper_call, and the interpreter's
       # `yield`. script/check-reserved-names keeps it complete against
-      # cybertrain/template/helpers.rb and interpreter.rb.
+      # cybertrain/template/helpers.rb, render_helpers.rb, link_helpers.rb, asset_helpers.rb,
+      # text_helpers.rb, form_tags.rb, form_helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         blob_path rails_blob_path rails_blob_url cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
         record_name__render record_path__render records_html__render polymorphic_path__render action_path__routes request_base__routes polymorphic_path polymorphic_url
         edit_polymorphic_path edit_polymorphic_url new_polymorphic_path new_polymorphic_url named_path__routes
         dom_id_of__form path_of__form record_of__form request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render polymorphic_action_path__routes
-        record_route current_cycle cycle excerpt fields_for fields_for_helper highlight link_to_condition link_to_if
+        record_route current_cycle cycle excerpt fields_for highlight link_to_condition link_to_if
         link_to_unless link_to_unless_current mail_to reset_cycle sanitize sanitize_helper simple_format
         strip_links strip_tags word_wrap simple_format_helper highlight_helper excerpt_helper word_wrap_helper
         mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper
         constant current_query_string model_call? model_variant no_kwargs stream_ws_base tag_builder_call
-        asset_attrs call_object_method class_names component_pop component_push content
+        nonce_value input_tag__forms number_tag__forms
+        file_field_tag__forms check_box_tag__forms
+        radio_button_tag__forms checked_tag__forms options_place__forms label_tag__forms text_area_tag__forms
+        field_set_tag__forms button_tag__forms submit_tag__forms disabled_with__forms disabling_text__forms
+        image_submit_tag__forms select_tag__forms chosen_options__forms options_for_select__forms options_from_collection__forms
+        collection_options__forms items__forms chosen_items__forms item_value__forms option_groups__forms
+        grouped_options__forms
+        call_object_method class_names component_pop component_push content
         content_for content_for? content_tag csrf_meta_tags csrf_token
-        data_attrs distance_of_time_in_words dom_id escape flash
+        distance_of_time_in_words dom_id escape flash
         flash_messages form_action form_record form_with h helper_arity!
         helper_call helper_defined? helper_keywords! helper_no_keywords! hidden_fields
-        html_arg initialize int_text kwarg_attr link_to link_to_path
+        html_arg initialize int_text link_to link_to_path
         lower_text model_key model_key__routes nested_url number_to_currency number_to_human
         number_to_human_size number_to_percentage number_with_delimiter
         number_with_precision
@@ -99,21 +107,62 @@ module Cybertrain
         partial_file pluralize raw render
         render_component_helper render_given render_helper render_keywords request_bound! request_path
         request_query_string route route_key_of safe_join session_csrf_token
-        signed_stream_name stream_source_path streams_helper string_keys_of string_url tag text_arg
-        time_ago_in_words time_arg to_html truncate turbo_stream_from
+        signed_stream_name stream_source_path streams_helper string_url tag text_arg
+        time_ago_in_words to_html truncate turbo_stream_from
         url_for yield loop local_assigns
         select_tag options_for_select options_from_collection_for_select label_tag
         text_field_tag hidden_field_tag check_box_tag submit_tag
-        csp_meta_tag javascript_tag content_security_policy_nonce form_record_url
+        email_field_tag password_field_tag search_field_tag url_field_tag telephone_field_tag phone_field_tag
+        date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag month_field_tag week_field_tag
+        color_field_tag checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
+        number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag grouped_options_for_select
+        option_groups_from_collection_for_select
+        csp_meta_tag javascript_tag content_security_policy_nonce form_for form_tag
+        form_with__forms form_for__forms misnamed_form_options__forms! form_names__forms
+        form_id__forms assigned_record__forms nested_fields__forms child_index__forms
+        form_record! refuse_form_options__forms! record_form__forms configure_fields__forms
+        form_tag__forms form_html__forms fields_for__forms fields__forms
+        fields_html__forms builder_call__forms choice_parts__forms choice_hash__forms chosen_choice__forms
+        builder_select__forms builder_collection_select__forms builder_grouped_select__forms picked__forms
+        builder_collection__forms text_index__forms? item_attributes__forms item_named__forms?
+        choice_call__forms label_call__forms
+        builder_submit__forms builder_button__forms groups_html__forms
+        builder_fields__forms choice_options__forms
         turbo_frame_tag turbo_stream time_tag current_page?
         turbo_stream_action_tag turbo_stream_refresh_tag turbo_refreshes_with turbo_refresh_method_tag
         turbo_refresh_scroll_tag turbo_exempts_page_from_cache turbo_exempts_page_from_cache_tag
         turbo_exempts_page_from_preview turbo_exempts_page_from_preview_tag turbo_page_requires_reload
         turbo_page_requires_reload_tag turbo_head
-        partial_html render_collection render_records record_expected! record_partial
-        record_partial_local render_items render_item partial_env render_partial_scope route_or_hint
-        asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags asset_source nonce_attr
+        partial_html record_expected! record_partial
+        render_options__partials render_value__partials known_options__partials! one_block__partials!
+        as_name__partials spacer_name__partials with_object__partials formats__partials
+        chosen_format__partials found_partial__partials render_named__partials render_locals__partials
+        render_list__partials record_partial_local__partials item_in__partials kept_item__partials
+        lasting_item__partials keep_partials__cache? partial_key__cache read_partial__cache
+        write_partial__cache frame_id__partials frame_words__partials enter_block__partials
+        leave_block__partials
+        record_partial_local render_item partial_env render_partial_scope route_or_hint
+        asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags nonce_attr
         t translate l localize translate_helper localize_helper
+        phone_to sms_to token_list link_attributes__links nofollow__links link_arity__links! link_address__links
+        link_options__links address_url__links no_address__links? named_record__links? remote_address__links?
+        without_remote__links declined__links? contact_options__links contact_number__links contact_value__links
+        contact_link__links phone_to__links sms_to__links button_form__links button_verb__links method_field__links
+        token_field__links own_token__links special_link__links posts_here__links? form_attributes__links open_tag__links attributes_alone__links back_url__links
+        csrf_meta_tag video_tag audio_tag picture_tag favicon_link_tag preload_link_tag auto_discovery_link_tag
+        path_to_asset path_to_image path_to_javascript path_to_stylesheet path_to_font path_to_audio
+        path_to_video url_to_asset url_to_image url_to_javascript url_to_stylesheet url_to_font url_to_audio
+        url_to_video asset_or_route__assets asset_route__routes? refuse_integrity__assets! asset_address__assets asset_options__assets asset_url__assets
+        host_start__assets named_asset__assets source_address__assets image_html__assets srcset__assets
+        media_tag__assets picture_tag__assets picture_content__assets source_tags__assets
+        every_stylesheet__assets! favicon_link_tag__assets preload_link_tag__assets directive_nonce__assets
+        auto_discovery_link_tag__assets whole_url__assets csp_meta_tag__assets
+        html_escape j escape_javascript u url_encode capture concat provide distance_of_time_in_words_to_now
+        own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text slot__text
+        escape_javascript__text strip_tags__text pattern__text? pattern_sources__text cycle_items__text distance_helper__text words_between__text
+        request_name__text full_key__i18n translated__i18n translate_or__i18n missing_text__i18n
+        connector__text dom_class__forms dom_target__forms field_id__forms field_name__forms list_sentence__text
+        sentence_of__text to_sentence__text
       ]
 
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:;|\z|#)/

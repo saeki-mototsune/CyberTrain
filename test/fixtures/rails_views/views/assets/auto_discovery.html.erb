@@ -1,0 +1,6 @@
+<%= auto_discovery_link_tag :rss, "/feed" %>
+<%= auto_discovery_link_tag :atom, "https://x.test/feed?a=1&b=2", title: "News & more" %>
+<%= auto_discovery_link_tag :json, "/feed.json", { rel: "self" } %>
+<%= auto_discovery_link_tag :xml, "/feed.xml", type: "application/xml" %>
+<%= auto_discovery_link_tag "rss", "/feed", type: "text/x" %>
+<%= auto_discovery_link_tag :rss, "/feed", title: nil, rel: no, type: "x/y" %>

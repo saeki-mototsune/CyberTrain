@@ -1,0 +1,20 @@
+<%= link_to title, "/a?b=1&c=\"2\"" %>
+<%= link_to raw("<b>x</b>"), "/a", class: "btn", id: "all", title: "<i>" %>
+<%= link_to "x", "/a", target: "_blank", rel: :noopener, style: "a: b", role: "button", tabindex: -1, hidden: yes, download: yes, lang: nil, draggable: no %>
+<%= link_to "x", "/a", class: ["a", { "b" => yes, c: no }], data: { turbo_frame: "_top", ids: [1, 2], on: no }, aria: { label: "<", current: nil } %>
+<%= link_to "x", "/a", { class: "a", "data-id": 1 } %>
+<% attributes = { "class" => "a", "onclick" => "go(\"<\")" } %><%= link_to "x", "/a", attributes %>
+<%= link_to "x", "/a", **attributes, id: "b" %>
+<%= link_to "x", "/a", nil %>
+<%= link_to nil, "/a?b=1&c=2" %>
+<%= link_to nothing, "/a", class: "b" %>
+<%= link_to blank, "/a" %>
+<%= link_to 3, "/a" %>
+<%= link_to :draft, "/a" %>
+<%= link_to "x", "/a", href: "/b?c&d" %>
+<%= link_to "x", "/a", { "href" => "/b" } %>
+<%= link_to "x", "/a", href: nil %>
+<%= link_to "x", "/a", class: raw("a&amp;b\"") %>
+<%= link_to "x", "/a", data: "x", name: "<", value: 1.5 %>
+<%= link_to "x", raw("/a?b=1&amp;c=2") %>
+<%= link_to "x", :back, class: "a" %>

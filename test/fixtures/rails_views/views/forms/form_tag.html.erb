@@ -1,0 +1,7 @@
+<%= form_tag "/s" %>x</form>
+<%= form_tag "/s" do %><%= text_field_tag :a %><% end %>
+<%= form_tag "/s", method: :get, class: "c", id: "i", data: { a: 1 } do %>x<% end %>
+<%= form_tag "/s", { method: "delete", multipart: true } do %>x<% end %>
+<%= form_tag false do %>x<% end %><%= form_tag "/s", action: false do %>x<% end %><%= form_tag "/s", action: "/evil", "accept-charset" => "x" do %>x<% end %>
+<%= form_tag post, method: :patch do %>x<% end %><%= form_tag [:admin, post], remote: true, enforce_utf8: true do %>x<% end %>
+<%= form_tag "/s", method: nil, multipart: false, remote: false, authenticity_token: false, enforce_utf8: false do %>x<% end %>

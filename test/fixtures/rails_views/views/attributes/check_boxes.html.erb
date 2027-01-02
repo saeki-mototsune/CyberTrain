@@ -1,0 +1,7 @@
+<%= check_box_tag "q", "1", { class: "a" } %>
+<%= check_box_tag "q", { class: "a" } %>
+<%= check_box_tag "q", "1", yes, { class: "a" } %>
+<%= check_box_tag "q", "1", no, checked: yes %>
+<%= check_box_tag "q", "1", yes, checked: no, id: nil %>
+<%= check_box_tag "q", "1", yes, nil %>
+<%= check_box_tag "q[]", "1", type: "radio", name: "n", value: "v", id: "i" %>

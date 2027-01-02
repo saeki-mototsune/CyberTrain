@@ -29,17 +29,58 @@ test "an element with no content, a void element" do
   assert Html.tag("p").html_safe?
 end
 
-test "attributes: nil and false drop, true is bare, Arrays join, data and aria nest" do
+test "attributes: nil drops, a boolean one has its name as its value, Arrays join, data and aria nest" do
   attrs = { href: "/x?a=1&b=2", class: ["btn", nil, "big"], disabled: true, hidden: false, title: nil,
             data: { turbo_frame: "f", id: 3, turbo: true, off: false, gone: nil }, aria: { label: "x" } }
-  expected = "<a href=\"/x?a=1&amp;b=2\" class=\"btn big\" disabled data-turbo-frame=\"f\" data-id=\"3\" data-turbo=\"true\" data-off=\"false\" aria-label=\"x\">Go</a>"
+  expected = "<a href=\"/x?a=1&amp;b=2\" class=\"btn big\" disabled=\"disabled\" data-turbo-frame=\"f\" data-id=\"3\" data-turbo=\"true\" data-off=\"false\" aria-label=\"x\">Go</a>"
   assert_equal expected, Html.tag("a", attrs, "Go").to_s
   assert_equal " id=\"a\" data-x-y=\"1\"", Html.tag_attributes({ id: "a", data: { x_y: 1 } })
   assert_equal "", Html.tag_attributes({})
 end
 
-test "attribute values are always escaped, SafeStrings too" do
-  assert_equal "<i title=\"&lt;b&gt; &amp; &quot;q&quot;\"></i>", Html.tag("i", { title: SafeString.of("<b> & \"q\"") }).to_s
+test "what Rails writes for every kind of value" do
+  assert_equal " hidden=\"hidden\" multiple=\"multiple\"", Html.tag_attributes({ hidden: "until-found", "multiple" => 0, checked: false, open: nil })
+  assert_equal " title=\"true\" draggable=\"false\" tabindex=\"0\" size=\"1.5\" id=\"s\" lang=\"\"",
+               Html.tag_attributes({ title: true, draggable: false, tabindex: 0, size: 1.5, id: :s, lang: "" })
+  assert_equal " rel=\"a  &lt; b 1\" dir=\"\"", Html.tag_attributes({ rel: ["a", nil, "<", ["b", 1]], dir: [] })
+  assert_equal " pattern=\"a&quot;\\d\"", Html.tag_attributes({ pattern: /a"\d/ })
+  assert_equal " class=\"\"", Html.tag_attributes({ class: [] })
+  assert_equal " class=\"a a b  c d\"", Html.tag_attributes({ class: ["a", "a", " ", false, "b  c", { d: 1, e: nil }] })
+  assert_equal " data=\"x\" aria=\"y\"", Html.tag_attributes({ data: "x", aria: "y" })
+  assert_equal "", Html.tag_attributes({ data: nil, aria: {}, class: nil })
+  assert_equal " @click=\"go\" x-on:click.prevent=\"a\" a_b=\"1\"", Html.tag_attributes({ "@click" => "go", "x-on:click.prevent" => "a", a_b: 1 })
+end
+
+test "data: writes JSON for lists and Hashes, aria: words" do
+  assert_equal " data-ids=\"[1,2]\" data-map=\"{&quot;a_b&quot;:[null]}\" data-none=\"[]\"",
+               Html.tag_attributes({ data: { ids: [1, 2], map: { a_b: [nil] }, none: [] } })
+  assert_equal " data-x=\"[&quot;\\u003c/script\\u003e\\u0026&#39;\\&quot;&quot;]\"", Html.tag_attributes({ data: { x: ["</script>&'\""] } })
+  assert_equal " data-s=\"[1]\" data-f=\"1.5\" data-nan=\"null\"", Html.tag_attributes({ data: { s: "[1]", f: 1.5, nan: 0.0 / 0.0 } })
+  assert_equal " aria-owns=\"a b c\" aria-live=\"false\"",
+               Html.tag_attributes({ aria: { owns: ["a", nil, { b: true, d: false }, "c"], flowto: [], details: { x: nil }, live: false } })
+end
+
+test "the attributes a helper reads itself are left out, and its class is added" do
+  attrs = { "class" => ["a", "b"], "size" => 1, "id" => "i" }
+  assert_equal " class=\"a b\" id=\"i\"", Html.tag_attributes_without(attrs, ["size"], "")
+  assert_equal " class=\"a b e\" id=\"i\"", Html.tag_attributes_without(attrs, ["size"], "e")
+  assert_equal " id=\"i\" class=\"e\"", Html.tag_attributes_without({ "id" => "i" }, ["size"], "e")
+  assert_equal " class=\"e\"", Html.tag_attributes_without({ "class" => nil }, ["size"], "e")
+end
+
+test "a helper's own attributes with the caller's over them" do
+  own = { "type" => "text", "id" => "a", "value" => nil }
+  assert_equal " type=\"text\" id=\"a\"", Html.tag_attributes_over(own, {}, [])
+  assert_equal " type=\"email\" value=\"v\" class=\"c\"",
+               Html.tag_attributes_over(own, { "id" => nil, "class" => "c", "value" => "v", "type" => "email" }, [])
+  assert_equal " type=\"text\" id=\"a\"", Html.tag_attributes_over(own, { "type" => "email", "x" => 1 }, %w[type x])
+end
+
+test "attribute values are escaped once: a SafeString keeps its entities and cannot close its quotes" do
+  safe = SafeString.of("&amp; \"q\"")
+  assert_equal "<i title=\"&amp; &quot;q&quot;\"></i>", Html.tag("i", { title: safe }).to_s
+  assert_equal " rel=\"&amp; &quot;q&quot; &amp;amp;\" class=\"&amp; &quot;q&quot; &lt;\"", Html.tag_attributes({ rel: [safe, "&amp;"], class: [safe, "<"] })
+  assert_equal " data-a=\"&amp; &quot;q&quot;\" aria-b=\"&amp; &quot;q&quot;\"", Html.tag_attributes({ data: { a: safe }, aria: { b: [safe] } })
   assert_equal "<i title=\"&#39;\"></i>", Html.tag("i", { "title" => "'" }).to_s
 end
 
@@ -54,7 +95,9 @@ test "content is escaped; a SafeString content and a block's SafeString are not"
 end
 
 test "element and attribute names are checked" do
-  assert_equal "invalid element name 'Div'", assert_raises("ArgumentError") { Html.tag("Div") }
+  assert_equal "invalid element name '1a'", assert_raises("ArgumentError") { Html.tag("1a") }
+  assert_equal "invalid element name 'a>'", assert_raises("ArgumentError") { Html.tag("a>") }
+  assert_equal "<linearGradient></linearGradient>", Html.tag("linearGradient").to_s
   assert_equal "invalid element name 'div x'", assert_raises("ArgumentError") { Html.tag("div x") }
   assert_equal "invalid element name ''", assert_raises("ArgumentError") { Html.tag("") }
   assert_equal "<my-widget-2></my-widget-2>", Html.tag("my-widget-2").to_s

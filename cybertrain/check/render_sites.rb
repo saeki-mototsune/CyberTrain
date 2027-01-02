@@ -176,6 +176,9 @@ module Cybertrain
         slash ? "#{name[0, slash]}/_#{name[slash + 1..]}" : "#{dir}/_#{name}"
       end
 
+      # The locals a partial has of a collection's item, by the name of the item.
+      def self.item_names(name) = [name, "#{name}_counter", "#{name}_iteration"]
+
       # The dirs a site's partial name is looked up in.
       def dirs_of(site)
         return @contexts[site.from]&.dirs.to_a unless site.ruby?
@@ -496,7 +499,7 @@ module Cybertrain
       def read_template(key, uses)
         uses.calls.each do |call|
           given = call.kwarg_names.zip(call.kwarg_values).to_h
-          if call.recv.nil? && call.name == "render" then template_render(key, call, given)
+          if call.recv.nil? && call.name == "render" then template_render(key, call, given, uses.block?(call))
           elsif given.key?("partial")
             locals, read = template_locals(given["locals"])
             known = call.recv && stream_name(call.recv) == "turbo_stream" && STREAM_ACTIONS.include?(call.name.to_sym)
@@ -507,7 +510,7 @@ module Cybertrain
 
       def stream_name(node) = (node.is_a?(T::LVar) || (node.is_a?(T::Call) && node.recv.nil?)) && node.name
 
-      def template_render(key, call, given)
+      def template_render(key, call, given, block)
         first = call.args.first
         if first.is_a?(T::HashLit) && call.args.size == 1
           # Its options in a Hash.
@@ -525,25 +528,55 @@ module Cybertrain
           end
 
           read = !given.key?("**")
-          records = given.empty? && TemplateUses.literal(first).nil? && !first.is_a?(T::Splat)
+          records = TemplateUses.literal(first).nil? && !first.is_a?(T::Splat)
           return add_partial(key, call, first, locals: given.except("**"), locals_read: read, judged: true,
                                                records: records)
         end
         return add_component(key, call, given) if given.key?("component")
         # `render(**options)` may be of any partial.
         return add_partial(key, call, given["**"], locals: {}, locals_read: false, judged: false) if given.key?("**")
-        return unless given.key?("partial")
+        named_partials(key, call, given, block)
+      end
 
+      # `render partial:` and `render layout: "x" do`, with their options.
+      def named_partials(key, call, given, wrapping)
         locals, read = template_locals(given["locals"])
-        as = nil
+        format = :any if given.key?("formats")
+        about = { judged: true, format: format }
+        target = wrapping ? given["layout"] : given["partial"]
+        return if target.nil?
+
+        # A partial's own name is the local's only where it is written out.
+        as = given["as"].is_a?(T::NilLit) ? nil : given["as"]
+        local = as ? TemplateUses.literal(as) : TemplateUses.literal(target)&.split("/")&.last&.[](/\A[^.]*/)
         if given.key?("collection")
-          as = TemplateUses.literal(given["as"] || given["partial"])
-          as = as&.split("/")&.last unless given.key?("as")
-          read &&= !as.nil?
           spacer = given["spacer_template"]
-          add_partial(key, call, spacer, locals: {}, locals_read: true, judged: true) if spacer
+          add_partial(key, call, spacer, **about, locals: locals, locals_read: read) if spacer
+          item = local
+          read &&= !local.nil?
+        elsif given.key?("object")
+          locals = locals.merge(local => given["object"]) if local
+          read &&= !local.nil?
+        elsif !text?(target)
+          # `render partial: @post`, if it is a record: it is a local too.
+          read = false
         end
-        add_partial(key, call, given["partial"], locals: locals, locals_read: read, judged: true, as: as)
+        about = about.merge(locals: locals, locals_read: read, as: item)
+        layout = given["layout"]
+        if !wrapping && layout && ![T::NilLit, T::FalseLit].include?(layout.class)
+          add_partial(key, call, layout, **about)
+        end
+        add_partial(key, call, target, **about)
+      end
+
+      # Whether it can only be a text, and so no record.
+      def text?(node)
+        case node
+        when T::StrLit, T::SymLit, T::Interp then true
+        when T::Ternary then text?(node.then_expr) && text?(node.else_expr)
+        when T::BinOp then node.op.to_s == "+" && text?(node.left)
+        else false
+        end
       end
 
       def template_locals(node)
@@ -693,7 +726,7 @@ module Cybertrain
 
         full = context.dup
         full.names = (context.names | @uses[site.from].given).select { |name| everywhere?(name) }.to_set
-        added = site.locals.keys + (site.as ? [site.as, "#{site.as}_counter"] : [])
+        added = site.locals.keys + (site.as ? RenderSites.item_names(site.as) : [])
         reach(site, full, locals: added, read: site.locals_read)
       end
 
@@ -707,7 +740,7 @@ module Cybertrain
         targets.select do |key|
           own = File.basename(key)[/\A_?([^.]*)/, 1]
           names = context.names | locals
-          names |= [own, "#{own}_counter"] if site.name.nil?
+          names |= RenderSites.item_names(own) if site.name.nil?
           dirs = context.dirs
           dirs |= [[File.dirname(key), ""]] if site.detached
           merge(key, dirs: dirs, controllers: context.controllers, detached: context.detached, names: names,

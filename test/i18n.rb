@@ -108,6 +108,24 @@ test "t with interpolation, default and fallback to the default locale" do
   # missing reports the key asked for.
   assert_equal "Hi Di", I18n.t("nope", default: "Hi %{name}", name: "Di")
   assert_equal "translation missing: ja.nope", I18n.t("nope", default: :also_nope)
+  assert_equal "Only English", I18n.t("nope", default: [:also_nope, :only_en, "last"])
+  assert_equal "last Di", I18n.t("nope", default: [:also_nope, nil, "last %{name}"], name: "Di")
+  assert_equal "translation missing: ja.nope", I18n.t("nope", default: [:also_nope])
+  assert_equal "2 rows", I18n.t("nope", default: { one: "a row", other: "%{count} rows" }, count: 2, locale: :en)
+  assert_equal "a row", I18n.t("nope", default: [:also_nope, { one: "a row", other: "%{count} rows" }], count: 1, locale: :en)
+  assert_equal "1 rows", I18n.t("nope", default: { one: "a row", other: "%{count} rows" }, count: 1)
+  assert_equal "none", I18n.t("nope", default: { "zero" => "none", "other" => "%{count} rows" }, count: 0)
+  assert_equal "default: with plural forms needs count:",
+               assert_raises("ArgumentError") { I18n.t("nope", default: { one: "a", other: "b" }) }
+  assert_equal "default: has no form other: for count: 2",
+               assert_raises("ArgumentError") { I18n.t("nope", default: { one: "a" }, count: 2, locale: :en) }
+  # scope: goes before the key, and before a Symbol default.
+  assert_equal " and ", I18n.t(:two_words_connector, scope: "support.array", locale: :en)
+  assert_equal ", ", I18n.t("words_connector", scope: [:support, :array], locale: :en)
+  assert_equal ", ", I18n.t("nope", scope: [:support, "array"], default: :words_connector, locale: :en)
+  assert_equal "こんにちは", I18n.t(:hello, scope: nil)
+  assert_equal "translation missing: ja.a.b.nope", I18n.t("nope", scope: "a.b", default: :hello)
+  assert_equal "x %{scope}", I18n.t("nope", scope: "a", default: "x %%{scope}")
   assert_raises("I18n::InvalidLocale") { I18n.t("hello", locale: :xx) }
   assert_equal :ja, I18n.locale
 end

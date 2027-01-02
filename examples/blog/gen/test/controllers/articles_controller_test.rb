@@ -29,7 +29,7 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as users(:two)
     get "/articles/new"
     assert_response :ok
-    assert_includes response.body, "<form action=\"/articles\" method=\"post\" enctype=\"multipart/form-data\">"
+    assert_includes response.body, "<form enctype=\"multipart/form-data\" action=\"/articles\" accept-charset=\"UTF-8\" method=\"post\">"
     assert_includes response.body, "name=\"article[title]\""
     assert_includes response.body, "<textarea name=\"article[body]\""
     assert_includes response.body, "value=\"Create Article\""
@@ -118,7 +118,7 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
     article = articles(:one)
     get "/articles/#{article.id}/edit"
     assert_response :ok
-    assert_includes response.body, "<form action=\"/articles/#{article.id}\" method=\"post\" enctype=\"multipart/form-data\">"
+    assert_includes response.body, "<form enctype=\"multipart/form-data\" action=\"/articles/#{article.id}\" accept-charset=\"UTF-8\" method=\"post\">"
     assert_includes response.body, "<input type=\"hidden\" name=\"_method\" value=\"patch\">"
     assert_includes response.body, "value=\"Hello Rails\""
     assert_includes response.body, "value=\"Update Article\""
@@ -251,7 +251,7 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
     late.update_columns(created_at: Time.utc(2024, 3, 21, 0, 0, 0))
 
     get "/articles"
-    assert_includes response.body, "<form action=\"/articles\" method=\"get\">"
+    assert_includes response.body, "<form action=\"/articles\" accept-charset=\"UTF-8\" method=\"get\">"
     assert_includes response.body, "<input type=\"date\" name=\"from\" id=\"from\">"
     assert_includes response.body, "<input type=\"date\" name=\"to\" id=\"to\">"
     assert_includes response.body, "Early article"

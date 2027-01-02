@@ -1,0 +1,66 @@
+=== form_errors/choices
+<form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><div class="field_with_errors"><select name="post[status]" id="post_status"><option selected="selected" value="draft">draft</option>
+<option value="live">live</option></select></div><div class="field_with_errors"><select name="post[status]" id="post_status"><option value="1">Ann</option>
+<option value="2">Bo &lt;3&gt;</option></select></div><input type="hidden" name="post[tag_ids][]" value="" /><div class="field_with_errors"><input type="checkbox" value="1" name="post[tag_ids][]" id="post_tag_ids_1" /></div><label for="post_tag_ids_1">Ann</label><div class="field_with_errors"><input type="checkbox" value="2" checked="checked" name="post[tag_ids][]" id="post_tag_ids_2" /></div><label for="post_tag_ids_2">Bo &lt;3&gt;</label><input type="hidden" name="post[status]" value="" /><div class="field_with_errors"><input type="radio" value="1" name="post[status]" id="post_status_1" /></div><label for="post_status_1">Ann</label><div class="field_with_errors"><input type="radio" value="2" name="post[status]" id="post_status_2" /></div><label for="post_status_2">Bo &lt;3&gt;</label></form>
+=== form_errors/dates
+<form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><div class="field_with_errors"><select id="post_at_1i" name="post[at(1i)]">
+<option value="2025">2025</option>
+<option value="2026" selected="selected">2026</option>
+</select>
+<select id="post_at_2i" name="post[at(2i)]">
+<option value="1" selected="selected">January</option>
+<option value="2">February</option>
+<option value="3">March</option>
+<option value="4">April</option>
+<option value="5">May</option>
+<option value="6">June</option>
+<option value="7">July</option>
+<option value="8">August</option>
+<option value="9">September</option>
+<option value="10">October</option>
+<option value="11">November</option>
+<option value="12">December</option>
+</select>
+<select id="post_at_3i" name="post[at(3i)]">
+<option value="1">1</option>
+<option value="2" selected="selected">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5">5</option>
+<option value="6">6</option>
+<option value="7">7</option>
+<option value="8">8</option>
+<option value="9">9</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+<option value="24">24</option>
+<option value="25">25</option>
+<option value="26">26</option>
+<option value="27">27</option>
+<option value="28">28</option>
+<option value="29">29</option>
+<option value="30">30</option>
+<option value="31">31</option>
+</select>
+</div></form>
+=== form_errors/fields
+<form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><div class="field_with_errors"><label for="post_title">Title</label></div><div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /></div><input type="hidden" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /><input type="hidden" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /><input type="text" value="2" name="post[rating]" id="post_rating" /></form>
+<form enctype="multipart/form-data" action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><div class="field_with_errors"><textarea name="post[body]" id="post_body" cols="30" rows="5">
+Line one
+&lt;b&gt;two&lt;/b&gt;</textarea></div><div class="field_with_errors"><textarea rows="2" name="post[body]" id="post_body">
+x&lt;</textarea></div><input name="post[live]" type="hidden" value="0" /><div class="field_with_errors"><input type="checkbox" value="1" checked="checked" name="post[live]" id="post_live" /></div><div class="field_with_errors"><input type="radio" value="draft" checked="checked" name="post[status]" id="post_status_draft" /></div><input name="post[file][]" type="hidden" value="" /><div class="field_with_errors"><input multiple="multiple" type="file" name="post[file][]" id="post_file" /></div><input type="submit" name="commit" value="Update Post" data-disable-with="Update Post" /><button name="button" type="submit">Update Post</button></form>
+<form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[sub][title]" id="post_sub_title" /></div>post[sub]<div class="field_with_errors"><select multiple="multiple" name="post[tag_ids][]" id="post_tag_ids"><option value="1">1</option>
+<option selected="selected" value="2">2</option></select></div><div class="field_with_errors"><input class="a b" aria-label="x" type="tel" value="Line one
+&lt;b&gt;two&lt;/b&gt;" name="post[body]" id="post_body" /></div></form>

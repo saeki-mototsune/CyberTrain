@@ -1,4 +1,5 @@
 require "cybertrain/template/ast"
+require "cybertrain/template/form_own"
 
 module Cybertrain
   module Check
@@ -9,9 +10,16 @@ module Cybertrain
       module TemplateNames
         RULES = [
           Rule.new("template-unassigned-ivar", "warning", "an instance variable nothing gives the template"),
-          Rule.new("template-ignored-argument", "warning", "an option that a template's helper ignores")
+          Rule.new("template-ignored-argument", "warning", "an option that a template's helper does not read")
         ].freeze
         T = Cybertrain::Template
+        # What a form reads. Any other name is an attribute of its tag.
+        FORM = (T::FormParts::OWN - %w[as remote] +
+                %w[method multipart authenticity_token enforce_utf8 class id data]).freeze
+        FORMS = {
+          "form_with" => FORM,
+          "form_for" => (FORM - %w[model scope local class id] + %w[as remote]).freeze
+        }.freeze
         ADDRESS = %w[host protocol port only_path].freeze
 
         def self.run(app, findings)
@@ -31,18 +39,58 @@ module Cybertrain
         def self.options(app, findings, key)
           source = app.render_sites.template(key)
           app.render_sites.uses(key).calls.each do |call|
-            known = call.recv.nil? && HelperOptions.of(call.name)
             # A local, a component's method: the name is not the helper's.
-            next if !known || app.render_sites.component_of(key)&.view_methods&.include?(call.name)
+            next if !call.recv.nil? || app.render_sites.component_of(key)&.view_methods&.include?(call.name)
 
+            address(findings, source, call)
+            next rendered(findings, source, call) if call.name == "render"
+            next form(findings, source, call, FORMS[call.name]) if FORMS.key?(call.name)
+
+            taken = HelperOptions.taken_by(call.name)
+            next refused(findings, source, call, taken) if taken
+
+            known = HelperOptions.of(call.name) or next
             call.kwarg_names.each_with_index do |name, at|
               value = call.kwarg_values[at]
               next if known.include?(name) || name == "**" || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
 
-              ignored(findings, source, call, name, call.kwarg_ats[at], known)
+              unread(findings, source, call, name, call.kwarg_ats[at], known, "ignores")
             end
-            address(findings, source, call)
           end
+        end
+
+        # The helper raises for an option of another name, nil or not. Beside
+        # a `**hash` or a computed key, which may hold anything, nothing is said.
+        def self.refused(findings, source, call, taken, remedy = "drop it, or write the tag itself")
+          return unless call.kwarg_names.all? { |name| name.is_a?(String) && name.match?(/\A[a-z_]\w*\z/) }
+
+          call.kwarg_names.each_with_index do |name, at|
+            next if taken.include?(name.downcase)
+
+            unread(findings, source, call, name, call.kwarg_ats[at], taken, "does not take", remedy)
+          end
+        end
+
+        # `form_with modle: @post` writes an attribute, as in Rails: only a
+        # name that is a slip of an option is reported.
+        def self.form(findings, source, call, known)
+          call.kwarg_names.each_with_index do |name, at|
+            value = call.kwarg_values[at]
+            next if known.include?(name) || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
+            next if Check.nearest(name, known).nil?
+
+            unread(findings, source, call, name, call.kwarg_ats[at], known, "writes", "write an attribute in html: { ... }",
+                   as: " as an attribute")
+          end
+        end
+
+        # `render partial: "x", post: @post`: what is no option of it is no local
+        # of the partial either.
+        def self.rendered(findings, source, call)
+          names = call.kwarg_names
+          return unless call.args.empty? && names.include?("partial") && !names.include?("component")
+
+          refused(findings, source, call, Template::Helpers::RENDER_OPTIONS, "put it into locals: { ... }")
         end
 
         # `link_to "x", { action: :index, "host" => "a.example" }`: a key
@@ -65,29 +113,21 @@ module Cybertrain
           end
         end
 
-        def self.ignored(findings, source, call, name, at, known)
+        def self.unread(findings, source, call, name, at, known, verb, remedy = "drop it, or write the tag itself", as: "")
           span = source.name_span(at, name) || source.span(at)
-          # link_to reads method: to refuse it.
-          known -= ["method"] if call.name.start_with?("link_to")
           near = Check.similar(name, known)
+          near = [Check.nearest(name, known)].compact if near.empty?
           close = Check.nearest(name, near)
           fixes = []
           replaces = close && span.from != span.to && !call.kwarg_names.include?(close)
           fixes << Fix.replace("use #{close}:", span, close) if replaces
-          fixes << Fix.hint(instead(call.name, known))
+          fixes << Fix.hint(known.empty? ? "drop it" : remedy)
           takes = known.empty? ? "it takes none" : "it takes #{known.sort.map { |each| "#{each}:" }.join(", ")}"
-          findings.add("template-ignored-argument", span, "#{call.name} ignores #{name}: (#{takes})",
+          findings.add("template-ignored-argument", span, "#{call.name} #{verb} #{name}:#{as} (#{takes})",
                        did_you_mean: near, fixes: fixes)
         end
 
-        def self.instead(helper, known)
-          case helper
-          when /\Alink_to/ then "write the tag: <a href=\"<%= posts_path %>\" ...>"
-          when "pluralize" then "write the plural as the third argument: pluralize(count, \"person\", \"people\")"
-          else known.empty? ? "drop it" : "drop it, or write the tag itself"
-          end
-        end
-        private_class_method :options, :address, :ignored, :instead
+        private_class_method :options, :address, :unread, :refused, :rendered, :form
 
         # template-unassigned-ivar, in one template.
         class Unassigned

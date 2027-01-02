@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 92aac9525f943cc3473bb3262ed10e16db073034f79db198c5ffb2f92a9f3ed0
+source_sha256: 51dc11f1170cdd9b6bd77aef5b1ac0c1f72b789eef865a8f99537ac144da3c33
 ---
 # 从 Rails 迁移
 
@@ -319,7 +319,7 @@ end
 - 异常：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` 等保持原样（[异常](models.md#exceptions)）。对在这里不会被抛出的异常，gen 会指出所在的行。
 - 表单对象：带有 `include ActiveModel::Model` 的类在 `app/forms` 或 `app/models` 中保持原样；放在别处的请移到那里（[表单对象](models.md#form-objects)）。
 - 迁移：原样复制 `db/migrate`。没有对应写法的操作，例如数组列或应用的模型，会让 `cybertrain db migrate` 停止；应该怎么写，见 [Rails 的迁移](models.md#rails-migrations)。
-- 视图：块、lambda、赋值、范围、正则表达式、`local_assigns` 以及带默认值的 `locals:` 注释都保持原样，含义也与 Rails 中相同。视图能调用的内容是一份清单：模型的属性、辅助方法，以及[各类型的方法](template-language.md#per-type-method-table)。常量（`Time.now`、`Post::STATES`）、heredoc、`$1` 和 `begin ... rescue` 要移到辅助方法或控制器中（[模板中不能写的内容](template-language.md#what-a-template-cannot-say)）。
+- 视图：块、lambda、赋值、范围、正则表达式、`local_assigns` 以及带默认值的 `locals:` 注释都保持原样，含义也与 Rails 中相同。视图能调用的内容是一份清单：模型的属性、辅助方法，以及[各类型的方法](template-language.md#per-type-method-table)。常量（`Time.now`、`Post::STATES`）、heredoc、`$1` 和 `begin ... rescue` 要移到辅助方法或控制器中（[模板中不能写的内容](template-language.md#what-a-template-cannot-say)）。内置的辅助方法和表单构建器接受 Rails 的参数并写出相同的 HTML；会抛出异常或有所不同的写法见[链接与按钮](template-language.md#links-and-buttons)和[表单](template-language.md#forms)。你自己的辅助方法若与内置的同名（`j`、`u`、`capture`），gen 会拒绝。
 - 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。
 - 翻译：`config/locales/*.yml` 和 `t(".title")` 保持原有的键（[国际化](i18n.md)）。
 - 配置：用 `config/app.rb`、`config/environments/*.rb`（[环境](configuration.md#environments)）和环境变量代替 `config/application.rb` 和 credentials。

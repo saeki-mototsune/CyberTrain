@@ -111,8 +111,8 @@ module Cybertrain
             return @findings.leave_unjudged unless site.locals_read
 
             given = site.locals.keys + [site.as].compact
-            counter = "#{site.as}_counter"
-            given << counter if site.as && strict.each_value.all? { |one| one.takes?(counter) }
+            turns = site.as ? RenderSites.item_names(site.as).drop(1) : []
+            given += turns.select { |turn| strict.each_value.all? { |one| one.takes?(turn) } }
             wrong = strict.map do |key, one|
               [key, one.strict_required - given, given.reject { |name| one.takes?(name) }, one]
             end

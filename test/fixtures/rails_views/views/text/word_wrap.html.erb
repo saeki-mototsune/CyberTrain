@@ -1,0 +1,5 @@
+<% [7, 5, 3, 80].each do |width| %><% ["\n", "\n> ", "--", "<br>"].each do |mark| %><% [
+  "aaa bbb ccc ddd", "aaa bbb ccc\n\nddd eee fff  \ng", "aaaaaaaaaaaa bbb ccc\n\nddd eee", "aaaaaaaaaaaa bbb ccc\n\nddd eee\n\n",
+  "  aaa   bbb ccc", "a\n", "\n\na", "日本語 日本語 日本", "a  \n\n  b", "a\tb c\n \nd", "", "\n", " "
+].each do |text| %>[<%= word_wrap(text, line_width: width, break_sequence: mark) %>]
+<% end %><% end %><% end %><%= word_wrap("Once upon a time", line_width: 8) %>

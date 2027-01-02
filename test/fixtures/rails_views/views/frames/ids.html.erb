@@ -1,0 +1,14 @@
+<%= turbo_frame_tag "tray" %>
+<%= turbo_frame_tag :tray do %><b>in</b><% end %>
+<%= turbo_frame_tag "a\"b<" %>
+<%= turbo_frame_tag "a", :b, 3 %>
+<%= turbo_frame_tag [5, "tray"] %>
+<%= turbo_frame_tag 7 %>
+<%= turbo_frame_tag nil, "x" %>
+<%= turbo_frame_tag post %>
+<%= turbo_frame_tag post, :edit %>
+<%= turbo_frame_tag post, "edit" do %><%= name %><% end %>
+<%= turbo_frame_tag draft %>
+<%= turbo_frame_tag draft, :edit %>
+<%= turbo_frame_tag post, nil %>
+<%= turbo_frame_tag dom_id(post, :a) %>

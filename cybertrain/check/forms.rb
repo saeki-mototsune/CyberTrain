@@ -3,7 +3,7 @@ require "cybertrain/check/template_uses"
 
 module Cybertrain
   module Check
-    # The forms of the templates (`form_with ... do |f|`): the actions each
+    # The forms of the templates (`form_with ... do |f|`, `form_for`): the actions each
     # may be sent to, and the fields it sends.
     class Forms
       T = Cybertrain::Template
@@ -18,18 +18,29 @@ module Cybertrain
         def written = path.first + path.drop(1).map { |part| "[#{part}]" }.join + (list ? "[]" : "")
       end
 
-      # key: the template's. node: the form_with Call. scope: the level its
+      # key: the template's. node: the Call. scope: the level its
       # fields are sent under, "" for none, nil when not known. targets: the
       # RouteSpecs of what may answer it, [] when they are not known. partial:
       # why more fields may be in it than were read, else nil.
       Form = Struct.new(:key, :node, :scope, :model, :targets, :fields, :partial)
 
       # The builder's methods that write one field.
-      FIELDS = %w[text_field email_field password_field number_field date_field datetime_local_field time_field
-                  range_field color_field search_field telephone_field url_field hidden_field file_field text_area
-                  rich_text_area rich_textarea check_box radio_button select collection_select collection_check_boxes
-                  collection_radio_buttons date_select datetime_select time_select].freeze
-      TAGS = %w[text_field_tag hidden_field_tag check_box_tag select_tag].freeze
+      FIELDS = %w[text_field email_field password_field number_field date_field datetime_field datetime_local_field
+                  time_field month_field week_field range_field color_field search_field telephone_field phone_field
+                  url_field hidden_field file_field text_area textarea rich_text_area rich_textarea check_box checkbox
+                  radio_button select collection_select grouped_collection_select collection_check_boxes
+                  collection_checkboxes collection_radio_buttons date_select datetime_select time_select].freeze
+      # How many arguments stand before the options of those with more than the
+      # attribute.
+      BEFORE_OPTIONS = { "radio_button" => 2, "select" => 2, "collection_select" => 4, "grouped_collection_select" => 6,
+                         "collection_check_boxes" => 4, "collection_checkboxes" => 4,
+                         "collection_radio_buttons" => 4 }.freeze
+      # Those that write a field when they are given its name.
+      BUTTONS = %w[button submit].freeze
+      TAGS = %w[text_field_tag hidden_field_tag check_box_tag checkbox_tag select_tag password_field_tag email_field_tag
+                number_field_tag range_field_tag date_field_tag datetime_field_tag datetime_local_field_tag
+                month_field_tag week_field_tag time_field_tag color_field_tag search_field_tag telephone_field_tag
+                phone_field_tag url_field_tag file_field_tag radio_button_tag text_area_tag textarea_tag].freeze
       # Helpers whose HTML may hold a field.
       HOLDING = %w[render component tag raw].freeze
 
@@ -48,7 +59,7 @@ module Cybertrain
         @outside = app.templates.any? { |source| source.text.match?(/[\s,(]form(?:=|:\s)/) }
         @sites.keys.each do |key|
           source = @sites.template(key)
-          walk(source.nodes, key) if source.valid? && source.text.include?("form_with")
+          walk(source.nodes, key) if source.valid? && source.text.match?(/form_(?:with|for)\b/)
         end
       end
 
@@ -66,24 +77,41 @@ module Cybertrain
 
       def children(node) = node.instance_variables.map { |name| node.instance_variable_get(name) }
 
-      def form?(node) = node.is_a?(T::Call) && node.recv.nil? && node.name == "form_with"
+      def form?(node) = node.is_a?(T::Call) && node.recv.nil? && %w[form_with form_for].include?(node.name)
 
       def keyword(node, name) = TemplateUses.keyword(node, name)
       def literal(node) = TemplateUses.literal(node)
 
       def read(node, params, body, key)
-        given = keyword(node, "model")
+        given = record_of(node)
         parts = given.is_a?(T::ArrayLit) ? given.items : [given].compact
         model = parts.any? ? model_of(parts.last, key) : nil
-        named = keyword(node, "scope")
-        scope = if named then literal(named)
+        named = scope_of(node)
+        scope = if keyword(node, "index") || node.kwarg_names.include?("**") then nil
+                elsif named then literal(named)
                 elsif parts.empty? then ""
                 elsif model then key_of(model)
                 end
         form = Form.new(key, node, scope, model, targets(node, parts, key), [], @outside ? "an input outside it" : nil)
+        # `scope: "posts[]"` puts the record's id in the names.
+        form.scope = scope = nil if scope&.end_with?("[]")
         form.partial ||= "its scope is not known" if scope.nil?
         Reader.new(self, @app, form, model).read(params, body)
         form
+      end
+
+      # form_for(record, as:) and form_for(:name) say what form_with(model:,
+      # scope:) does.
+      def record_of(node)
+        return keyword(node, "model") if node.name == "form_with"
+
+        node.args.first unless literal(node.args.first)
+      end
+
+      def scope_of(node)
+        return keyword(node, "scope") if node.name == "form_with"
+
+        literal(node.args.first) ? node.args.first : keyword(node, "as")
       end
 
       # "account_import" of Account::Import, as params and routes name it.
@@ -99,7 +127,14 @@ module Cybertrain
       # --- where it is sent -----------------------------------------------------------
 
       def targets(node, parts, key)
-        method = keyword(node, "method")
+        # `html: { method: }` goes before `method:`.
+        html = keyword(node, "html")
+        return [] if node.kwarg_names.include?("**") || (html && !html.is_a?(T::HashLit))
+
+        at = html&.key_names&.index("method")
+        return [] if html&.key_names&.include?("**")
+
+        method = at ? html.value_nodes[at] : keyword(node, "method")
         verb = method && literal(method)
         return [] if method && verb.nil?
 
@@ -143,7 +178,7 @@ module Cybertrain
         @patterns[spec.pattern]
       end
 
-      # form_record_url: a new record's collection, a saved one's own path.
+      # The address of a record: a new record's collection, a saved one's own path.
       def to_record(parts, key)
         names = parts.map { |part| literal(part) || model_of(part, key)&.then { |name| key_of(name) } }
         return [] if names.empty? || names.include?(nil) || @app.routes.resolve_keys.any?
@@ -197,7 +232,11 @@ module Cybertrain
           value.instance_variables.each { |each| walk(value.instance_variable_get(each)) }
         end
 
-        def fields_for?(node) = node.is_a?(T::Call) && node.name == "fields_for" && (node.recv || node.call_block)
+        def fields_for?(node)
+          return false unless node.is_a?(T::Call) && (node.recv || node.call_block)
+
+          node.name == "fields_for" || (node.name == "fields" && (node.recv.nil? || !builder(node.recv).nil?))
+        end
 
         def builder(node) = node.is_a?(T::LVar) ? @builders[node.name] : nil
 
@@ -206,7 +245,10 @@ module Cybertrain
           if on || (node.recv.nil? && TAGS.include?(node.name))
             partial("options given as a Hash") if node.kwarg_names.include?("**")
           end
-          if on then field(node, *on) if FIELDS.include?(node.name)
+          if on
+            if FIELDS.include?(node.name) then field(node, *on)
+            elsif BUTTONS.include?(node.name) then button(node, *on)
+            end
           elsif node.recv.nil? && TAGS.include?(node.name) then tag(node)
           elsif node.recv.nil? then name(node)
           elsif node.recv.is_a?(T::LVar) && node.recv.name == "tag" then partial("a tag")
@@ -226,10 +268,51 @@ module Cybertrain
         end
 
         def field(node, scope, model)
+          partial("options given as a Hash") unless written_out?(node)
+          given = option(node, "name")
+          return named(given, node) if given
+
           attribute = TemplateUses.literal(node.args.first)
-          return partial("a field of a computed name") if attribute.nil? || scope.nil?
+          at = option(node, "index")
+          return partial("a field of a computed name") if attribute.nil? || scope.nil? || at
 
           add(path(scope, attribute), list?(node), node, true, model)
+        end
+
+        # `f.button :draft, value: "1"` and `f.submit "Save", name: "draft"`.
+        def button(node, scope, model)
+          given = option(node, "name")
+          return named(given, node) if given
+          return unless node.name == "button" && node.args.first.is_a?(T::SymLit)
+          return partial("a field of a computed name") if scope.nil?
+
+          add(path(scope, node.args.first.sym_name), false, node, true, model)
+        end
+
+        # A field with a name of its own.
+        def named(given, node)
+          name = TemplateUses.literal(given)
+          return partial("a field of a computed name") if name.nil?
+
+          add(name.scan(/[^\[\]]+/), name.end_with?("[]"), node, false, nil)
+        end
+
+        # An option of a field, a keyword or in one of the Hashes behind its
+        # arguments.
+        def option(node, name)
+          node.args.grep(T::HashLit).reverse_each.reduce(TemplateUses.keyword(node, name)) do |given, hash|
+            at = hash.key_names.rindex(name)
+            given || (at && hash.value_nodes[at])
+          end
+        end
+
+        # Whether the Hashes behind a field's arguments can be read: each is
+        # written there.
+        def written_out?(node)
+          behind = node.args.drop(Forms::BEFORE_OPTIONS.fetch(node.name, 1))
+          node.name.start_with?("rich_text") || behind.each_with_index.all? do |given, at|
+            given.is_a?(T::HashLit) ? !given.key_names.include?("**") : at > 1 || given.is_a?(T::NilLit)
+          end
         end
 
         def tag(node)
@@ -243,14 +326,14 @@ module Cybertrain
         def path(scope, attribute) = scope.scan(/[^\[\]]+/) << attribute
 
         def list?(node)
-          return true if node.name == "collection_check_boxes"
+          return true if %w[collection_check_boxes collection_checkboxes].include?(node.name)
 
-          given = TemplateUses.keyword(node, "multiple")
+          given = option(node, "multiple")
           given.nil? || given.is_a?(T::FalseLit) ? false : given.is_a?(T::TrueLit) || nil
         end
 
         def add(path, list, node, builder, model)
-          idle = %w[disabled readonly data].any? { |name| node && TemplateUses.keyword(node, name) }
+          idle = %w[disabled readonly data].any? { |name| node && option(node, name) }
           @form.fields << Field.new(path, list, node, builder, model, idle)
         end
 
@@ -260,6 +343,9 @@ module Cybertrain
           name = TemplateUses.literal(node.args.first)
           walk(node.args.drop(1))
           return partial("fields_for of a computed name") if name.nil? || outer.nil?
+
+          numbered = name.end_with?("[]") || %w[index **].any? { |key| node.kwarg_names.include?(key) }
+          return partial("the names of fields_for") if numbered
 
           taken = model.nil? ? nil : @models.table(model).nested.any? { |each| each.name == name }
           return partial("fields_for of a record that is not known") if taken.nil? && !outer.empty?

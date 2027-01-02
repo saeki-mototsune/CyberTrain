@@ -1,6 +1,9 @@
 ok   a partial there is not, and its one edit
 ok   a partial of another directory: the name it is there by
 ok   missing partials in a collection's spacer, a stream tag and Ruby
+ok   missing partials in layout:, with a block and without
+ok   what layout:, object:, as: and a collection give their partials
+ok   a record's partial has a local that is not written: its layout's are not judged
 ok   a disable comment beside it
 ok   a template that is not UTF-8: said at its place
 ok   partials that are there, by every way to name one
@@ -55,4 +58,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-57 tests, 253 assertions, 0 failures
+60 tests, 266 assertions, 0 failures

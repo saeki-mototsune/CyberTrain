@@ -261,6 +261,7 @@ module Cybertrain
 
           own = site.name.nil? || site.records ? local_of(key) : site.as
           return integer_or_unknown(site) if own && name == "#{own}_counter"
+          return UNKNOWN if own && name == "#{own}_iteration"
           return item_of_site(site, key) if own && name == own
           return UNKNOWN if site.ruby? && collection?(site)
 
@@ -508,14 +509,14 @@ module Cybertrain
 
         def block_item(node, key)
           if node.recv.nil?
-            return %w[form_with fields_for].include?(node.name) ? plain(:form) : UNKNOWN
+            return %w[form_with form_for fields_for fields].include?(node.name) ? plain(:form) : UNKNOWN
           end
 
           on = type_of(node.recv, key).present
           return UNKNOWN if on.unknown? || on.nothing?
 
           Types.join(on.atoms.map do |atom|
-            if atom.kind == :form && node.name == "fields_for" then plain(:form)
+            if atom.kind == :form && %w[fields_for fields].include?(node.name) then plain(:form)
             elsif atom.kind == :array && ITEM_BLOCKS.include?(node.name) then atom.of
             elsif atom.kind == :errors && ITEM_BLOCKS.include?(node.name) then plain(:error)
             else UNKNOWN

@@ -46,7 +46,7 @@ module Cybertrain
       # Typed, empty Arrays: the blocks never run.
       def self.no_scopes = Array.new(0) { BlockScope.new(INode::NO_NAMES, INode::NO_NAMES, {}, false) }
 
-      def self.no_closures = Array.new(0) { Closure.new(INode::LEAF, {}, BlockStack.new, "", "") }
+      def self.no_closures = Array.new(0) { Closure.new(INode::LEAF, {}, BlockStack.new, "", "", Yielded::NONE) }
     end
 
     # The value of `->(x) { }`, `lambda { }` and `proc { }`.
@@ -55,10 +55,12 @@ module Cybertrain
       # was made in. kept_scopes: of the blocks around it that ended, the
       # innermost first.
       attr_reader :lambda_node, :lambda_env, :lambda_stack, :kept_scopes, :lambda_template, :lambda_digest
+      # What `yield` prints in it.
+      attr_reader :lambda_given
       # How many of the blocks around it still run.
       attr_accessor :open_scopes
 
-      def initialize(node, env, stack, template, digest)
+      def initialize(node, env, stack, template, digest, given)
         @lambda_node = node
         @lambda_env = env
         @lambda_stack = stack
@@ -66,6 +68,7 @@ module Cybertrain
         @kept_scopes = BlockStack.no_scopes
         @lambda_template = template
         @lambda_digest = digest
+        @lambda_given = given
       end
 
       def to_s = "#<Proc (#{@lambda_template}:#{@lambda_node.iline})>"
@@ -92,6 +95,8 @@ module Cybertrain
         saved_digest = @digest
         saved_tracks = @tracks
         saved_stack = @stack
+        saved_given = @given
+        @given = closure.lambda_given
         @tracks = true
         @stack = stack
         @name = closure.lambda_template
@@ -113,6 +118,7 @@ module Cybertrain
           @digest = saved_digest
           @tracks = saved_tracks
           @stack = saved_stack
+          @given = saved_given
         end
         result
       end

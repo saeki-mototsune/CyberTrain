@@ -1,0 +1,4 @@
+<%= tag.p "x", title: "a & <b> \"c\" 'd'", id: :sym, lang: 1, size: 1.5, about: "" %>
+<%= tag.p "x", title: time, pattern: /a"b<\d+/ %>
+<%= tag.p "x", rel: ["a", nil, "<", ["b", :c, 1]], style: "color: red", dir: [] %>
+<%= tag.p "x", "@click": "go()", "x-on:click.prevent": "a", "a_b": 1, "xml:lang" => "en" %>

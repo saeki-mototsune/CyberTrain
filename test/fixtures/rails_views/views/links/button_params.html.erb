@@ -1,0 +1,6 @@
+<%= button_to "x", "/a", params: { b: 1, a: "<", c: nil, d: yes, e: :f, g: 1.5 } %>
+<%= button_to "x", "/a", params: { z: { b: { c: 1 }, a: [1, [2, { k: 3 }], nil] }, "y" => [] }, method: :delete %>
+<%= button_to "x", "/a", params: { a: ["3", "1", "2"] }, method: :get %>
+<%= button_to "x", "/a", params: nil %>
+<%= button_to "x", "/a", params: {} %>
+<%= button_to "x", "/a", params: { "a&b" => raw("<&amp;") } %>

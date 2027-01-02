@@ -87,6 +87,7 @@ module Cybertrain
     # registered by Gen::Routes.build.
     NO_SEGMENTS = { "" => "" }
     NO_SEGMENTS.delete("")
+    NO_SEGMENTS.freeze
     @action_routes = { "" => "" }
     @action_routes.delete("")
 
@@ -317,8 +318,11 @@ module Cybertrain
     end
 
     # No option, seeded with the kinds of values one may have (NOTES rule 9).
+    # Every call without options shares it: what an application's code may
+    # write to gets a copy.
     NO_OPTIONS = { format: [nil, 0, 0.0, "", true, :a][0] }
     NO_OPTIONS.clear
+    NO_OPTIONS.freeze
 
     # A template's keywords, which it holds by their text, as the options a
     # helper takes from Ruby.

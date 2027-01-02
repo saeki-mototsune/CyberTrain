@@ -1,0 +1,14 @@
+<%= text_field_tag :term %>
+<%= text_field_tag "q[term]", "a \"b\" & <c>", placeholder: "Find", class: ["a", "b"], data: { ids: [1, 2] } %>
+<%= text_field_tag "é ü[x]", raw("&amp;\"") %>
+<%= text_field_tag :a, nil, { type: "tel", id: nil, name: "b", disabled: true, readonly: false } %>
+<%= text_field_tag :a, 0 %><%= text_field_tag :a, false %><%= text_field_tag :a, "" %><%= text_field_tag :a, time %>
+<%= text_field_tag :a, [1, nil, "x"] %><%= text_field_tag :a, 12.5 %><%= text_field_tag nil %>
+<%= hidden_field_tag :token, "x" %><%= hidden_field_tag "tags[]", 1, id: nil, type: "text", autocomplete: "on" %>
+<%= file_field_tag :cover %><%= file_field_tag "files[]", multiple: true, accept: "image/png", value: "x" %><%= file_field_tag :cover, direct_upload: false %>
+<%= password_field_tag %><%= password_field_tag :pass, "s", class: "p" %>
+<%= password_field_tag "pass", nil, { type: "text" } %>
+<%= color_field_tag :a, "#ff0000" %><%= search_field_tag :a, "x" %><%= telephone_field_tag :a %><%= phone_field_tag :a %>
+<%= date_field_tag :a, "2026-01-02" %><%= date_field_tag :a, time %><%= time_field_tag :a %>
+<%= datetime_field_tag :a %><%= datetime_local_field_tag :a, time %><%= month_field_tag :a %><%= week_field_tag :a %>
+<%= url_field_tag :a, "https://x.test/?a=1&b=2" %><%= email_field_tag "user[email]", "a@b.test", required: true, type: "text" %>

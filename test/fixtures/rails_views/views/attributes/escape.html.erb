@@ -1,0 +1,7 @@
+<%= tag.p "<&amp;", escape: false, title: "<\"", data: { a: ["<"], b: "<&amp;", c: :d }, class: ["<", { "a&b" => yes, c: no }] %>
+<%= tag.p "<", escape: no, rel: ["<", nil, [1]], aria: { a: ["<"], b: "<" }, hidden: yes, id: nil, lang: 1 %>
+<%= tag.p "<", escape: nil, title: /a"</ %>
+<%= tag.p "<", escape: true, title: "<" %>
+<%= tag.p(escape: false, title: "<") do %><%= "<" %><% end %>
+<%= tag.br escape: false, title: "<" %>
+<%= content_tag :p, "<", escape: false, title: "<" %>

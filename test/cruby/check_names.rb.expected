@@ -14,6 +14,11 @@ ok   for a layout, the controllers that use it
 ok   silent: assigned by a filter, a concern, the class above, another action, a component and a mail's own
 ok   silent: a template that asks for it first
 ok   an option the helper does not read
+ok   an option the helper refuses
+ok   an option of a form that is written as an attribute by a slip
+ok   an option render does not take, beside partial:
+ok   silent: what a helper that refuses options takes, and options that are not all known
+ok   silent: the helpers that answer after the application's own
 ok   the host of an address, under a key written as text
 ok   what is said of an option holds where it runs
 ok   silent: the options helpers do read, nil, and any attribute of a tag
@@ -21,4 +26,4 @@ ok   a text one locale does not have
 ok   a key written otherwise in the other locale
 ok   texts that take different arguments
 ok   silent: the framework's texts, plural forms, a default:, a region's locale and one that is begun
-23 tests, 70 assertions, 0 failures
+28 tests, 98 assertions, 0 failures

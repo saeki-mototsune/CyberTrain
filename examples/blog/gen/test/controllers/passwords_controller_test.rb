@@ -237,7 +237,7 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     # The address form's page is not the link's.
     get "/passwords/new"
     assert_nil response.header("Referrer-Policy")
-    assert_includes page.body, "<form action=\"/passwords/#{fresh}\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"put\">"
+    assert_includes page.body, "<form action=\"/passwords/#{fresh}\" accept-charset=\"UTF-8\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"put\">"
   end; nil; end
 
   def test_the_token_stops_working_once_the_password_changed; begin

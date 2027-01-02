@@ -34,10 +34,9 @@ module Cybertrain
         }.freeze
 
         # What the parser refuses too, on the line where one of these is, and
-        # what it says of a block that `render_block` and `render_layout` are
-        # about.
+        # what it says of a block that `render_block` is about.
         REFUSED = %w[views.syntax views.return views.constant views.kernel_method].freeze
-        PARTIAL_BLOCK = "a block for a partial"
+        PARTIAL_BLOCK = "'render partial:' takes no block"
 
         attr_reader :bare, :readers
 
@@ -53,8 +52,6 @@ module Cybertrain
         def scan
           @files = @source.files("app/views/**/*.erb", "app/components/**/*.erb")
           @locals = passed_locals
-          @file_partials = file_partials
-          @multipart_helper = @source.files("app/helpers/**/*.rb").any? { |p| @source.text(p).include?("multipart") }
           @mail = mail_views
           @files.each { |path| @source.guard(path) { template(path) } }
         end
@@ -89,7 +86,10 @@ module Cybertrain
         def prepare(tree)
           @skip = {}.compare_by_identity      # said already with a node around it
           @shorthand = {}.compare_by_identity # the values `title:` leaves out
-          @builders = {}                      # form builder => whether its form has a record
+          # The blocks' names of the form builders, and of what a field's
+          # block gets, each with the places it has in the file.
+          @builders = Hash.new { |names, name| names[name] = [] }
+          @parts = Hash.new { |names, name| names[name] = [] }
           Ast.calls(tree).each { |call| builder(call) unless buffer?(call) }
         end
 
@@ -97,13 +97,22 @@ module Cybertrain
         # parameter of a call named like it (`f.fields_for`, an application's
         # `profile_form_with`).
         def builder(call)
-          return unless call.name.match?(/(\A|_)form(_|\z)|fields_for/)
+          parts = T::FORM_PARTS[call.name.to_s] if call.receiver
+          return block_names(call).first(1).each { |name| @parts[name] << [place(call.block), parts] } if parts
+          return unless call.name.match?(/(\A|_)form(_|\z)|fields_for|\Afields\z/)
 
           name = block_names(call).first
-          return if name.nil?
+          @builders[name] << place(call.block) unless name.nil?
+        end
 
-          keywords = Ast.keywords(call)
-          @builders[name] = !(call.name == :form_with && call.receiver.nil? && !keywords.key?("model"))
+        def place(node) = node.location.start_offset...node.location.end_offset
+
+        # What the block of a label or of a collection's field gets answers
+        # these, nil for another name.
+        def part(node, name)
+          return nil unless node.is_a?(Prism::LocalVariableReadNode) && @parts.key?(name)
+
+          @parts[name].reverse.find { |block, _| block.cover?(node.location.start_offset) }&.last
         end
 
         def block_names(call)
@@ -176,8 +185,7 @@ module Cybertrain
           mailer = @mail.key?(@path) && @names.of_mailers.key?(name) && !local?(name)
           return found("views.mailer_method", node) if mailer
 
-          # A form of the application's own needs `multipart:` as well.
-          return (multipart(node) unless @multipart_helper) if @names.helpers.key?(name)
+          return if @names.helpers.key?(name)
           return found("views.mail_url", node) if @mail.key?(@path) && request_bound?(node, name)
 
           if bare?(node) && (local?(name) || !(T::BUILT_IN.key?(name) || bare_rails_name?(name)))
@@ -187,9 +195,12 @@ module Cybertrain
             @bare += 1
           elsif T::BUILT_IN.key?(name) then built_in(node, name)
           elsif T::MISSING.key?(name) then found(T::MISSING[name], node)
-          elsif T::FLASH.include?(name) then nil
+          elsif T::AFTER_OWN.key?(name) then arguments(node, name)
+          elsif T::FLASH.include?(name) || T::REQUEST_NAMES.include?(name) then nil
           elsif T::RUBY.include?(name) then nil
           elsif T::KERNEL.include?(name) then found("views.kernel_method", node)
+          elsif T::ROUTED_ADDRESSES.include?(name) && !@names.asset_route?(name)
+            found("views.helper_options", node) if numbered_host?(asset_options(node)["host"])
           elsif name.match?(/_(path|url)\z/) || @path.start_with?("app/components/") then nil
           else found("views.unknown_helper", node)
           end
@@ -201,14 +212,16 @@ module Cybertrain
         def request_bound?(node, name)
           return false if T::MISSING.key?(name) || (bare?(node) && local?(name))
 
-          T::REQUEST_BOUND.include?(name)
+          T::REQUEST_BOUND.include?(name) || (bare?(node) && T::REQUEST_NAMES.include?(name))
         end
 
         # Rails' names that are called without arguments; any other bare name
         # is taken for a partial's local.
         def bare_rails_name?(name)
           rule = T::MISSING[name]
-          name == "csrf_meta_tag" || T::FLASH.include?(name) ||
+          return true if name.end_with?("_options_for_select")
+
+          T::FLASH.include?(name) || T::REQUEST_NAMES.include?(name) ||
             %w[views.request_objects views.turbo_tag views.action_cable_meta].include?(rule)
         end
 
@@ -220,62 +233,130 @@ module Cybertrain
 
         def built_in(node, name)
           return render(node) if name == "render"
-          return if name == "tag" && node.arguments && found("views.tag_call", node)
-          return if name == "content_for" && content_for_read(node)
-          return if url_options(node, name)
-          return found("views.stylesheet", node) if name == "stylesheet_link_tag" && app_stylesheet?(node)
-          return found("views.link_block", node) if %w[link_to button_to].include?(name) && Ast.block?(node)
+          return found("views.stylesheet", node) if every_file?(node, name)
+          return found("views.helper_options", node) if refused_asset?(node, name) || refused_format?(node, name)
+          return found("views.form_options", node) if refused_form?(node, name)
+          return found("views.frame", node) if name == "turbo_frame_tag" && refused_frame?(node)
+          return found(T::BLOCK_RULES[name], node) if Ast.block?(node) && T::BLOCK_RULES.key?(name)
 
-          if Ast.block?(node) && !T::TAKES_BLOCK.include?(name)
-            found("views.dropped_block", node)
-          else
-            arguments(node, name)
-          end
-          multipart(node) if name == "form_with"
-          keyword_values(node, name)
+          arguments(node, name)
         end
 
-        # `:app` is Propshaft's name for every stylesheet.
-        def app_stylesheet?(node)
-          first = Ast.positional(node).first
-          first.is_a?(Prism::SymbolNode) && first.unescaped == "app"
+        # `style: { color: "red" }`: a Hash is text for `class:`, `data:` and
+        # `aria:` alone.
+        def hash_attribute?(attributes)
+          attributes.any? { |name, value| value.is_a?(Prism::HashNode) && !%w[class data aria **].include?(name) }
+        end
+
+        # `id:` beside the id, or the attributes in braces.
+        def refused_frame?(node)
+          Ast.keywords(node).key?("id") || Ast.positional(node).any?(Prism::HashNode)
+        end
+
+        # An option that the helper refuses, or `model: nil`.
+        def refused_form?(node, name)
+          return false unless %w[form_with form_for].include?(name)
+
+          options = Ast.keywords(node)
+          given = Ast.positional(node).last
+          options = options.merge(hash_pairs(given)) if name == "form_for" && given.is_a?(Prism::HashNode)
+          refused = T::FORM_REFUSED + T::FORM_MISNAMED.fetch(name)
+          (options.keys & refused).any? || options["model"].is_a?(Prism::NilNode)
+        end
+
+        # `:app` and `:all` are Propshaft's names for every stylesheet. Of the
+        # scripts they name a file, as in Rails, where there is one.
+        def every_file?(node, name)
+          return false unless T::SOURCE_TAGS.include?(name)
+
+          given = Ast.positional(node).grep(Prism::SymbolNode).map(&:unescaped) & %w[app all]
+          if name.start_with?("javascript")
+            given.reject! { |file| @source.files("{app,lib,vendor}/**/#{file}.js").any? }
+          end
+          given.any?
+        end
+
+        # What a helper of the assets refuses when it renders.
+        def refused_asset?(node, name)
+          return refused_discovery?(node) if name == "auto_discovery_link_tag"
+
+          options = asset_options(node)
+          tag = T::SOURCE_TAGS.include?(name)
+          return true if tag && truthy_literal?(options["preload_links_header"])
+          return true if (tag || name == "preload_link_tag") && options["integrity"].is_a?(Prism::TrueNode)
+
+          (tag || name == "asset_path" || T::ASSET_ADDRESSES.include?(name)) && numbered_host?(options["host"])
+        end
+
+        # auto_discovery_link_tag's attributes are its third argument, or the
+        # keywords behind an address; before one they are the address.
+        def refused_discovery?(node)
+          type, _, third = given = Ast.positional(node)
+          return false if given.any?(Prism::SplatNode)
+
+          attributes = given.size == 2 ? Ast.keywords(node) : hash_pairs(third)
+          return true if (attributes.keys - %w[rel type title **]).any?
+
+          type.is_a?(Prism::SymbolNode) && !%w[rss atom json].include?(type.unescaped) &&
+            (third.nil? || third.is_a?(Prism::HashNode)) && !attributes.key?("type") && !attributes.key?("**")
+        end
+
+        # simple_format's options among its attributes, or the other way round.
+        def refused_format?(node, name)
+          return false unless name == "simple_format"
+
+          _, attributes, options = given = Ast.positional(node)
+          return false if given.any?(Prism::SplatNode)
+          return Ast.keywords(node).keys.intersect?(T::FORMAT_OPTIONS) if given.size < 2
+
+          hash_pairs(attributes).keys.intersect?(T::FORMAT_OPTIONS) ||
+            (hash_pairs(options).keys + Ast.keywords(node).keys - T::FORMAT_OPTIONS - ["**"]).any?
+        end
+
+        # The options of a call, with or without braces, by their names in
+        # lower case.
+        def asset_options(node)
+          hash_pairs(Ast.positional(node).last).merge(Ast.keywords(node)).transform_keys(&:downcase)
+        end
+
+        def hash_pairs(node)
+          return {} unless node.is_a?(Prism::HashNode)
+
+          node.elements.to_h { |pair| pair.is_a?(Prism::AssocNode) ? [Ast.key(pair.key), pair.value] : ["**", pair] }
+        end
+
+        def truthy_literal?(node)
+          [Prism::TrueNode, Prism::StringNode, Prism::SymbolNode].any? { |type| node.is_a?(type) }
+        end
+
+        # `host: "assets%d.example.com"` names several servers.
+        def numbered_host?(node)
+          parts = node.is_a?(Prism::InterpolatedStringNode) ? node.parts : [node]
+          parts.grep(Prism::StringNode).any? { |part| part.unescaped.include?("%d") }
         end
 
         def hash_keys(node)
           node.is_a?(Prism::HashNode) ? node.elements.grep(Prism::AssocNode).map { |pair| Ast.key(pair.key) } : []
         end
 
-        def content_for_read(node)
-          return false if Ast.block?(node) || node.block || Ast.positional(node).size > 1
-
-          found("views.content_for_read", node)
-        end
-
-        # A URL written as `action: "x"` without braces, or `:back`.
-        def url_options(node, name)
-          return false unless name.match?(/\A(link_to|button_to|url_for|current_page\?)/)
-
-          target = Ast.positional(node).last
-          back = target.is_a?(Prism::SymbolNode) && target.unescaped == "back"
-          bare = name != "url_for" && (Ast.keywords(node).keys & %w[controller action]).any?
-          return false unless back || bare
-
-          found("views.url_options", node)
-        end
-
         # Too many or too few arguments, and keywords the helper does not know.
         def arguments(node, name)
-          least, most, known = T::BUILT_IN[name]
+          least, most, known = T::BUILT_IN[name] || T::AFTER_OWN[name]
           positional = Ast.positional(node)
           return if positional.any?(Prism::SplatNode)
 
-          unknown = known ? Ast.keywords(node).keys - known : []
+          options = Ast.keywords(node)
+          if T::OPTIONS_IN_BRACES.include?(name) && positional.size > least && positional.last.is_a?(Prism::HashNode)
+            options = options.merge(hash_pairs(positional.pop))
+          end
+          unknown = known ? options.keys - known : []
           unknown.delete("**") # a splat's names are not known
           unknown.delete("only_path") if name == "rails_blob_path" # what it does anyway
-          if name.start_with?("link_to") && unknown.delete("method")
-            found("views.link_method", node)
-          elsif name == "turbo_stream_from" && other_channel?(Ast.keywords(node)["channel"])
+          if name == "turbo_stream_from" && other_channel?(Ast.keywords(node)["channel"])
             found("views.stream_channel", node)
+          elsif (T::ATTRIBUTE_TAGS.include?(name) && hash_attribute?(options)) ||
+                (T::STYLED.include?(name) && options["style"].is_a?(Prism::HashNode))
+            found("views.helper_options", node)
           elsif positional.size < least || (!T::IGNORES.include?(name) && (positional.size > most || unknown.any?))
             found(raising_rule(name), node)
           elsif positional.size > most || unknown.any?
@@ -296,32 +377,23 @@ module Cybertrain
           Rules[rule].silent? ? "views.helper_options" : rule
         end
 
-        def keyword_values(node, name)
-          keywords = Ast.keywords(node)
-          found("views.translate_scope", node) if %w[t translate].include?(name) && keywords.key?("scope")
-          data_array(node, keywords["data"]) if name == "content_tag"
-        end
-
-        def data_array(node, data)
-          return unless data.is_a?(Prism::HashNode)
-
-          values = data.elements.grep(Prism::AssocNode).map(&:value)
-          found("views.data_array", node) if values.any? { |v| v.is_a?(Prism::ArrayNode) || v.is_a?(Prism::HashNode) }
-        end
-
         def render(node)
           first = Ast.positional(node).first
           keywords = Ast.keywords(node)
           return component_render(node, first) if component?(first)
           return if keywords.key?("component")
 
-          if first.nil? && keywords.key?("layout") && !keywords.key?("partial")
-            found("views.render_layout", node)
-          elsif Ast.block?(node) || (first.nil? && keywords.key?("layout"))
+          if first.is_a?(Prism::HashNode)
+            keywords = hash_pairs(first)
+          elsif first
+            return
+          end
+          block = Ast.block?(node)
+          if block && (keywords.key?("partial") || keywords.key?("collection"))
             found("views.render_block", node)
-          elsif first.nil? && !keywords.key?("partial") && !keywords.key?("**")
+          elsif (keywords.keys & %w[partial **]).empty? && !(block && keywords.key?("layout"))
             found("views.render_other", node)
-          elsif first.nil? && (keywords.keys & %w[cached formats variants handlers object]).any?
+          elsif (keywords.keys - T::RENDER_OPTIONS - ["**"]).any? || (%w[object collection] - keywords.keys).empty?
             found("views.render_options", node)
           end
         end
@@ -343,15 +415,32 @@ module Cybertrain
         def method(node, name)
           receiver = node.receiver
           subject = simple_name(receiver)
-          if builder?(receiver, subject) then form_field(node, name, subject)
-          elsif subject == "tag" then tag_element(node, name)
+          if builder?(receiver, subject, name) then form_field(node, name)
+          elsif (answers = part(receiver, subject)) then found("views.form_method", node) unless answers.include?(name)
+          elsif receiver.is_a?(Prism::LocalVariableReadNode) then value(node, name)
+          elsif subject == "tag" then tag_element(node)
           elsif subject == "turbo_stream" then stream_action(node, name)
           elsif subject == "params" then found("views.params_method", node) unless T::PARAMS.include?(name)
-          elsif subject == "request" && !local?(subject) then nil # said of `request` itself
+          elsif T::REQUEST_METHODS.key?(subject) && !local?(subject) && !@names.helpers.key?(subject)
+            request_method(node, name, subject)
+          elsif format_of_request?(receiver) then request_method(node, name, "request.format")
           elsif subject == "flash" && !local?(subject) && T::FLASH.include?(name) then nil
           elsif receiver.is_a?(Prism::CallNode) && receiver.receiver && receiver.name == :errors then errors(node, name)
           else value(node, name)
           end
+        end
+
+        # In a mail the name itself is reported.
+        def request_method(node, name, subject)
+          return if @mail.key?(@path)
+
+          found("views.request_objects", node) unless T.request_answers?(subject, name)
+        end
+
+        # `request.format.html?`
+        def format_of_request?(node)
+          node.is_a?(Prism::CallNode) && node.name == :format && simple_name(node.receiver) == "request" &&
+            !local?("request") && !@names.helpers.key?("request")
         end
 
         # The name of a local, or of a call without a receiver and arguments.
@@ -362,13 +451,17 @@ module Cybertrain
           end
         end
 
-        # A builder made in this file, or a partial's local named like one.
-        def builder?(node, name)
+        # A builder made around this place, or a partial's local named like one:
+        # `form.title` may be a record's column there.
+        def builder?(node, name, method)
           return false if name.nil?
-          return true if node.is_a?(Prism::LocalVariableReadNode) && @builders.key?(name)
+
+          if node.is_a?(Prism::LocalVariableReadNode) && @builders.key?(name)
+            return @builders[name].any? { |block| block.cover?(node.location.start_offset) }
+          end
 
           node.is_a?(Prism::CallNode) && (name == "f" || name == "form" || name.end_with?("_form")) &&
-            !@names.helpers.key?(name)
+            !@names.helpers.key?(name) && (T::FORM.key?(method) || !@names.readers.key?(method))
         end
 
         def errors(node, name)
@@ -384,11 +477,8 @@ module Cybertrain
           names.is_a?(Prism::BlockParametersNode) && names.parameters&.requireds.to_a.size == 2
         end
 
-        def tag_element(node, name)
-          return found("views.tag_attributes", node) if name == "attributes"
-          return found("views.helper_options", node) if Ast.positional(node).size > 1
-
-          data_array(node, Ast.keywords(node)["data"])
+        def tag_element(node)
+          found("views.helper_options", node) if Ast.positional(node).size > 1 || hash_attribute?(Ast.keywords(node))
         end
 
         def stream_action(node, name)
@@ -466,65 +556,36 @@ module Cybertrain
 
         # --- the form builder ------------------------------------------------------
 
-        def form_field(node, name, builder)
-          return found(T::FORM_MISSING.fetch(name, "views.form_method"), node) unless T::FORM.key?(name)
-          return rich_text(node) if name.start_with?("rich_text")
+        def form_field(node, name)
+          return found("views.form_method", node) unless T::FORM.key?(name)
 
-          block = Ast.block?(node) && name != "fields_for"
-          return found("views.form_block", node) if block
-
-          extra = Ast.positional(node).size - T::FORM[name]
-          keywords = Ast.keywords(node)
-          if extra.positive?
-            found(positional_rule(name, extra), node)
-          elsif (T::FORM_WRITES[name] & keywords.keys).any? { |key| written_twice?(key, keywords[key], builder) }
-            found("views.form_attribute", node)
+          if Ast.block?(node) && !T::FORM_BLOCKS.include?(name)
+            return found(name.start_with?("rich_text") ? "views.rich_text_editor" : "views.form_block", node)
           end
+          return found("views.form_arguments", node) unless form_arguments?(node, name)
+
+          found("views.field_options", node) if (field_options(node) & refused_options(name)).any?
         end
 
-        def positional_rule(name, extra)
-          return "views.select_options" if T::FORM_STRICT.include?(name)
+        # Whether a method of the builder takes that many arguments; a splat
+        # may be any number of them, and a block stands for a select's choices.
+        def form_arguments?(node, name)
+          given = Ast.positional(node)
+          return true if given.any?(Prism::SplatNode)
 
-          name == "check_box" && extra > 1 ? "views.check_box_values" : "views.form_positional"
+          least, most = T::FORM[name]
+          least -= 1 if name == "select" && node.block
+          given.size.between?(least, most)
         end
 
-        # `value:` and `checked:` meet one of the record's only when the form
-        # has a record; `id: nil` writes nothing.
-        def written_twice?(key, value, builder)
-          return false if value.is_a?(Prism::NilNode)
-
-          !T::FROM_RECORD.include?(key) || @builders.fetch(builder, true)
+        def field_options(node)
+          Ast.keywords(node).keys + Ast.positional(node).flat_map { |given| hash_keys(given) }
         end
 
-        def rich_text(node)
-          if Ast.block?(node) then found("views.rich_text_editor", node)
-          elsif (Ast.keywords(node).keys - %w[class **]).any? then found("views.rich_text_options", node)
-          end
-        end
+        def refused_options(name)
+          return [] if T::FORM_ANY.include?(name)
 
-        # --- file fields --------------------------------------------------------
-
-        # A form whose block has a file field, itself or in a partial it hands
-        # its builder to.
-        def multipart(node)
-          builder = block_names(node).first
-          return if builder.nil? || !@builders.key?(builder) || Ast.keywords(node).key?("multipart")
-
-          calls = Ast.calls(node.block)
-          file = calls.any? { |call| file_field?(call) && simple_name(call.receiver) == builder }
-          found("views.multipart", node) if file || calls.any? { |call| renders_file_partial?(call, builder) }
-        end
-
-        # Rails' direct uploads send the file on their own.
-        def file_field?(call)
-          call.name == :file_field && call.receiver && !Ast.keywords(call).key?("direct_upload")
-        end
-
-        def renders_file_partial?(call, builder)
-          return false unless call.name == :render && call.receiver.nil?
-
-          name = partial_name(call, @path)
-          !name.nil? && @file_partials.key?(name) && Ast.each(call).any? { |node| simple_name(node) == builder }
+          name.match?(/\A(date|datetime|time)_select\z/) ? T::FIELD_REFUSED + T::DATE_REFUSED : T::FIELD_REFUSED
         end
 
         # The partial a `render` names, from the directory of +path+.
@@ -555,16 +616,6 @@ module Cybertrain
           return @names.mail_layouts.include?(File.basename(path).split(".").first) if directory == "app/views/layouts"
 
           mailers.any? { |name| directory.end_with?("/#{name}") }
-        end
-
-        # Partials with a file field on a builder they are given.
-        def file_partials
-          @files.grep(%r{/_[^/]+\z}).each_with_object({}) do |path, found|
-            tree = @source.erb(path)
-            next if tree.nil? || Ast.calls(tree).none? { |c| file_field?(c) && c.receiver.is_a?(Prism::CallNode) }
-
-            found[ViewFileScan.partial(path)] = true
-          end
         end
 
         # Every name some `render` passes as a local.

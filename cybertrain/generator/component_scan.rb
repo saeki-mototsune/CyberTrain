@@ -68,7 +68,7 @@ module Cybertrain
       # template, which would print the framework's answer without a word.
       # test/cruby/check_components.rb holds the list to helper_call.
       ANSWERED_FIRST = %w[
-        link_to button_to form_with select_tag options_for_select options_from_collection_for_select
+        link_to button_to form_with form_for form_tag select_tag options_for_select options_from_collection_for_select
         label_tag text_field_tag hidden_field_tag check_box_tag submit_tag render h escape raw pluralize
         truncate number_with_delimiter number_with_precision number_to_human number_to_percentage
         number_to_currency number_to_human_size time_ago_in_words distance_of_time_in_words content_for
@@ -76,10 +76,19 @@ module Cybertrain
         asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags flash
         params local_assigns request_path url_for polymorphic_path edit_polymorphic_path
         new_polymorphic_path polymorphic_url edit_polymorphic_url new_polymorphic_url rails_blob_path
-        rails_blob_url paginate tag content_tag safe_join class_names dom_id turbo_frame_tag time_tag t
+        rails_blob_url paginate tag content_tag safe_join class_names token_list dom_id turbo_frame_tag time_tag t
         translate l localize current_page? sanitize strip_tags strip_links simple_format highlight excerpt
-        word_wrap mail_to cycle current_cycle reset_cycle link_to_if link_to_unless link_to_unless_current
-        fields_for
+        word_wrap mail_to phone_to sms_to cycle current_cycle reset_cycle link_to_if link_to_unless link_to_unless_current
+        fields_for csrf_meta_tag video_tag audio_tag picture_tag favicon_link_tag preload_link_tag auto_discovery_link_tag
+        path_to_asset path_to_image path_to_javascript path_to_stylesheet path_to_font path_to_audio
+        path_to_video url_to_asset url_to_image url_to_javascript url_to_stylesheet url_to_font url_to_audio
+        url_to_video html_escape j escape_javascript u url_encode capture concat provide
+        distance_of_time_in_words_to_now
+        email_field_tag password_field_tag search_field_tag url_field_tag telephone_field_tag phone_field_tag
+        date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag month_field_tag week_field_tag
+        color_field_tag checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
+        number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag grouped_options_for_select
+        option_groups_from_collection_for_select
       ].freeze
       # `attr_reader :title, :tone`, with its visibility before it or not.
       READERS = /\A(?:(?:private|protected|public)[ (]+)?(attr_(?:reader|accessor))\b[ (]*(.*)\z/

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: a1767a5072fd21896b268f2756ee6ff3ee9f1eef415c75bc4c4fb72534e25597
+source_sha256: e866709c1f1d9937c92bf7e6023c7eeb962390d9d1b7d565c8bc1e29b392c13f
 ---
 # アップグレード
 
@@ -689,6 +689,69 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - プレーンテキストのメールや `<pre>` のように、空行に意味があるページは、HTML を見比べてください。
 - `loop` と `local_assigns` はフレームワークのものになったので、この名前のヘルパーがあなたのアプリケーションにあると、gen が拒否します。
 - 空のコレクションの `render` は `nil` を返し、空のテキストではなくなりました：`render(@posts) || "None yet"` は代わりのテキストを出力します。
+
+### 0.6.1 から：ビューヘルパー
+
+組み込みのヘルパーは Rails 8.1 の引数を受け取り、同じ HTML を書きます（[リンクとボタン](template-language.md#links-and-buttons)）。HTML を文字列で比べるテストは、新しい文字列に直してください。
+
+| テンプレートの中 | 0.6.1 | 現在（Rails と同じ） |
+| --- | --- | --- |
+| `link_to`、`button_to`、`form_with` の未知のオプション | 書かれなかった | 属性になる：HTML に要らないものは取り除く。`form_with` のものは、Rails なら捨てられる |
+| `truncate`、`h`、`strip_tags` の未知のオプション | 無視された | その名前を示すエラー：直すか取り除く |
+| `button_to "x", @post` | POST を送る | 保存済みのレコードには PATCH を送る：POST のままにするには `method: :post` と書く |
+| `link_to "x", @post, method: :delete` | エラー | JavaScript を必要とする、`data-method="delete"` 付きの GET リンク：`button_to` を使う |
+| `button_to "x", @post, data_confirm: "Sure?"` | 書かれなかった | ボタンに `data-confirm="Sure?"` |
+| `t("title", scope: "posts")` | `%{scope}` を埋めた | `posts.title` のテキスト：値には別の名前を付ける |
+| `t("title") do ... end` | ブロックは捨てられた | Rails と違いエラー：テキストの周りに置くものはテンプレートに書く |
+| 未保存のレコードのアドレス | `/posts/0` | `/posts` |
+| `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`（JSON）：`JSON.parse` で読むか、`ids.join(" ")` と書く |
+| `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
+| `tag.p "x", title: false` | 属性なし | `title="false"`：付けないときは nil を渡す |
+| `time_tag(t)` | `Fri, 02 Jan 2026 03:04:05 +0000` | `January 02, 2026 03:04`：以前の文字列には `format: :default` と書く |
+| `truncate` | プレーンテキスト | エスケープ済みの HTML。テキストのテンプレートでも同じなので、そこでは `escape: false` と書く |
+| `simple_format text, wrapper_tag: "div"` | オプションとして扱われた | エラー：`simple_format text, {}, wrapper_tag: "div"` と書く |
+| `pluralize(1.5, "person")` | `1.5 person` | `1.5 people` |
+| `content_for?(:x)` | 空白だけのテキストでも true | 空白だけのテキストでは false |
+| `render partial: "x", post: @post` | `post` は無視された | エラー：`locals: { post: @post }` か `render "x", post: @post` と書く |
+| `integrity: true` | `integrity="integrity"` | Rails と違いエラー：ハッシュ値を書く |
+
+<!-- list: points -->
+- 新しい組み込みヘルパーと同じ名前のヘルパーがあなたのアプリケーションにあると、gen が拒否します。名前を変えてください。新しい名前は `j`、`u`、`html_escape`、`url_encode`、`escape_javascript`、`capture`、`concat`、`provide`、`token_list`、`phone_to`、`sms_to`、`button_tag`、`form_for`、`form_tag`、`csrf_meta_tag`、`distance_of_time_in_words_to_now`、メディアのタグ（`video_tag`、`favicon_link_tag`）、`*_field_tag`、`path_to_*` / `url_to_*` です。
+- `javascript_tag` は中身を CDATA のコメントで囲みます。JSON は `tag.script raw(json), type: "application/json"` で書いてください。
+- `safe_join` はリストの中のリストを平らにします。`strip_links` は `&`、`<`、`>` をエスケープします。`mail_to` はアドレスをパーセントエンコードします。`excerpt` は空の側に `separator:` を書きません。`distance_of_time_in_words` はうるう日を数えます。
+- HTML セーフなテキストで渡した属性は、実体参照をそのまま保ちます。`tag.path` は自分で閉じます：`<path d="M0 0" />`。
+- `csrf_meta_tags` は引数を取りません。アセットのヘルパーと同じ名前のルートがアプリケーションにあれば、ルートが優先されます。
+- `render` で `layout:`、`object:`、`formats:`、`cached:`、ブロックが使えるようになりました。`cached:` には `require "cybertrain/cache"` が必要です。コレクションのパーシャルでは `<as>_iteration` が `local_assigns` にも入り、スペーサーは `locals:` を受け取ります。
+
+### 0.6.1 から：フォーム
+
+フォームとビルダーも Rails の HTML を書きます（[フォーム](template-language.md#forms)）。どのフォームにも `accept-charset="UTF-8"` が付き、属性の順序が変わったところもあります。
+
+| テンプレートの中 | 0.6.1 | 現在（Rails と同じ） |
+| --- | --- | --- |
+| エラーのあるフィールド | フィールドにクラス `field_with_errors` | フィールドとラベルがそれぞれ `<div class="field_with_errors">` に入る：CSS では `.field_with_errors input` と書く |
+| ほかのサイトへのフォーム | セッションの CSRF トークンを送った | Rails と違い、送らない：そのサイトが求めるトークンは `authenticity_token: "text"` で渡す |
+| `model:` も `url:` もない `form_with` | エラー | 今のページに送る |
+| `form_with model: nil, url: "/x"` | レコードのないフォーム | エラー：`model:` を書かない |
+| `f.submit` | `data-disable-with` なし | ボタンの文字の `data-disable-with`：`data: { disable_with: false }` で付かない |
+| `scope: :post` でレコードのない `f.submit` | `Save changes` | `Save Post` |
+| `f.check_box :done` | `"t"` と `"true"` でもチェックが付いた | true か、チェック時の値 `"1"` でチェックが付く：ほかの値には `checked:` を渡す |
+| `f.text_field :title, data_foo: 1` | `data-foo="1"` | `data_foo="1"`：`data: { foo: 1 }` と書く。`data_confirm:` も同じ |
+| `select_tag "a", o, prompt: true` | `Please select` | `true`：文字列を書く |
+| `options_for_select([["A", ["1", "2"]]])` | `optgroup` | 1 つの option：`grouped_options_for_select` を使う |
+| `f.fields_for :x, foo: 1` | `foo:` は無視された | エラー：取り除く |
+
+<!-- list: points -->
+- 囲みの `<div>` でレイアウトが崩れるときは、`.field_with_errors { display: contents; }` でボックスをなくせます。
+- `id:`、`name:`、`value:`、`for:` は、ビルダーが書く値に取って代わります。以前は両方が書かれていました。
+- ファイルのフィールドはフォームを multipart にします。`multipart: true` がなくても例外になりません。
+- `scope: :post` のように名前だけのフォームは、`@post` があればその値を表示します。
+- `required: true` の `select` には空の option が付き、`include_blank: false` があると例外になります。`include_blank: ""` にはラベルが付きません。
+- 空の値の `f.color_field` は `#000000` を書きます。`f.radio_button :x, ""` は nil では選ばれません。新しいレコードの id は空の値です（以前は `0`）。
+- 日付の選択では、各 `<select>` のあとに改行が入ります。`include_blank:` か `prompt:` があると、nil では何も選ばれません。
+- `f.rich_text_area class: "x"` は `trix-content` に取って代わります：`class: "trix-content x"` と書いてください。input の id はレコードの id で終わります。
+- `helpers.label` と `helpers.placeholder` の文言は、フィールドの入れ子の名前全体で探します。id では、ASCII でない文字 1 つにつき `_` が 1 つです。
+- `local: false` は `data-remote="true"` を書きます。ブロックのない `form_with` は開始タグを書きます。
 
 ### 0.6.1 から：メール
 

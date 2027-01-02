@@ -1,8 +1,16 @@
 ok   sanitize keeps the allowed tags and attributes and drops the rest
 ok   sanitize drops URL attributes with other schemes
+ok   sanitize leaves out of a style what it cannot be sure of
+ok   many elements and many tags that do not end take no longer each
 ok   sanitize escapes stray markup and closes what is left open
 ok   strip_tags and strip_links
 ok   simple_format makes paragraphs and line breaks
+ok   strip_links writes a bare & as a reference and leaves the others
+ok   strip_links makes no tag of what stood around one
+ok   excerpt keeps the separator only where something stands
+ok   escape_javascript
+ok   simple_format of a text without words, and a cycle's HTML
 ok   highlight, excerpt and word_wrap
+ok   word_wrap with a break of more than a new line
 ok   url_encode and cycle
-7 tests, 45 assertions, 0 failures
+15 tests, 91 assertions, 0 failures

@@ -206,7 +206,7 @@ module Cybertrain
           if OTHER_TABLES.key?(kind)
             file, method = OTHER_TABLES[kind]
             found = arms(file, method) | universal
-            return kind == :form ? found.add("fields_for") : found
+            return kind == :form ? found | arms("template/form_builder/calls.rb", "builder_call__forms") : found
           end
           names = TABLES[kind] or return nil
           names.map { |method| arms("template/interpreter.rb", method) }.reduce(:|) | universal

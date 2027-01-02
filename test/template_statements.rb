@@ -389,8 +389,8 @@ test "what statements stay syntax errors, by name and line" do
   assert_equal "t:1: 'next' in a <%= %> tag is not supported in templates: write '<% next if x %>' before it",
                statements_syntax_error("<% n.each do |y| %><%= next if y == 1 %><% end %>")
   assert_equal "t:1: 'break' outside a block or a loop", statements_syntax_error("<%= break %>")
-  assert_equal "t:1: a block for a partial ('render ... do') is not supported in templates, only one for 'component:'",
-               statements_syntax_error("<%= render 'card' do %>a<% end %>")
+  assert_equal "t:1: 'render partial:' takes no block: write 'render layout: \"name\" do' or 'render \"name\" do'",
+               statements_syntax_error("<%= render partial: 'card' do %>a<% end %>")
   assert_equal "t:1: 'break' outside a block or a loop", statements_syntax_error("<% x == 5 or break %>")
   assert_equal "t:1: 'next' is supported only as a statement in templates, not within another expression: #{outside}",
                statements_syntax_error("<% n.each do |y| %><% a = y || next %><% end %>")

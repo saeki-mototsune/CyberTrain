@@ -1,0 +1,11 @@
+<%= options_for_select(["a", "<b>", 3, :sym, nil, 1.5, true]) %>
+<%= options_for_select([["A", "a"], ["B", 2], ["C"], ["D", nil]], 2) %>
+<%= options_for_select({ "A" => "a", "B" => 2 }, ["a", "2"]) %><%= options_for_select({ a: 1 }, 1) %>
+<%= options_for_select(["a", "b"], ["a", nil]) %>|<%= options_for_select(["a", ""], [nil]) %>|<%= options_for_select(["a", ""], nil) %>|<%= options_for_select(["false", "0"], false) %>|<%= options_for_select(["0"], 0) %>
+<%= options_for_select(["a", "b", "c"], { selected: "a", disabled: ["b", :c] }) %>
+<%= options_for_select(["a", "b", "c"], selected: ["a"], disabled: "a") %>
+<%= options_for_select(["a", "b"], disabled: "b") %><%= options_for_select(["a", "b"], ["a", { disabled: "b" }]) %>
+<%= options_for_select(["1", "2"], { "selected" => 2 }) %><%= options_for_select(1..3, 2) %><%= options_for_select("a"..."c") %>
+<%= options_for_select([["A", "a", { class: "x", data: { n: 1 } }], ["B", { disabled: true }, "b"], ["C", { selected: true, value: "z" }]], "a") %>
+<%= options_for_select([["A", "a", { selected: false }], ["B", "b", { disabled: false, title: "<" }]], { selected: "a", disabled: "b" }) %>
+<%= options_for_select([[raw("<b>A</b>"), raw("&amp;\"")]], raw("&amp;\"")) %><%= options_for_select("<option>") %><%= options_for_select(raw("<option>x</option>")) %>

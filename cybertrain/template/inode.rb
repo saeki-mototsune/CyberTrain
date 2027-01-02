@@ -210,6 +210,24 @@ module Cybertrain
       TEXT_TRANSLATION = 2
       TEXT_FORM = 3
       TEXT_NONE = 4
+      # `escape:` of `tag.p`, which Rails reads as a Symbol alone.
+      TEXT_TAG = 5
+      # What link_to and button_to read themselves, LINK_OPTIONS and
+      # BUTTON_OPTIONS.
+      TEXT_LINK = 6
+      TEXT_BUTTON = 7
+      # Where an asset is asked for, ASSET_OPTIONS.
+      TEXT_ASSET = 8
+      # FORM_TAG_OPTIONS.
+      TEXT_FORM_TAG = 9
+      LINK_OPTIONS = %w[method remote].freeze
+      BUTTON_OPTIONS = %w[method remote params form form_class authenticity_token].freeze
+      ASSET_OPTIONS = %w[host protocol].freeze
+      # What form_tag reads itself, as `html:` of form_with does, and what
+      # form_with and form_for read.
+      FORM_TAG_OPTIONS = %w[method multipart remote authenticity_token enforce_utf8 action].freeze
+      FORM_OPTIONS = (FORM_TAG_OPTIONS + %w[model scope url format html local namespace index as
+                                            skip_enforcing_utf8]).freeze
 
       attr_accessor :ikind, :istr, :iint, :iflt, :isym, :ia, :ib, :ic, :ikids, :ikids2, :inames, :ipairs, :iline,
                     :irx, :isplat, :ilater
@@ -431,6 +449,7 @@ module Cybertrain
           t
         when BlockCallNode
           t = unary(INode::K_BLOCK_CALL, convert_node(n.call_expr), n.line)
+          refuse_text_before_block(t.ia)
           t.inames = names_of(n.params)
           t.ib = convert_params(n.params, n.param_list)
           t.ikids = printing(convert(n.body_nodes))
@@ -744,15 +763,26 @@ module Cybertrain
       # included. Their names are reserved, so no application's helper is one.
       URL_CALLS = %w[link_to link_to_if link_to_unless link_to_unless_current button_to url_for current_page?
                      polymorphic_path polymorphic_url edit_polymorphic_path edit_polymorphic_url
-                     new_polymorphic_path new_polymorphic_url].freeze
+                     new_polymorphic_path new_polymorphic_url auto_discovery_link_tag form_tag].freeze
 
       # The helpers that write the keywords they do not know as attributes, or
-      # read their own by any kind of key, as Rails' do.
-      TEXT_KEYWORDS = %w[link_to link_to_if link_to_unless link_to_unless_current button_to mail_to content_tag
-                         time_tag turbo_frame_tag class_names simple_format select_tag label_tag text_field_tag
-                         hidden_field_tag check_box_tag submit_tag image_tag stylesheet_link_tag
-                         javascript_include_tag javascript_tag number_with_delimiter number_with_precision
+      # read their own by any kind of key, as Rails' do. The links and button_to
+      # have link_rule.
+      TEXT_KEYWORDS = %w[mail_to phone_to sms_to tag content_tag
+                         time_tag turbo_frame_tag class_names token_list select_tag label_tag text_field_tag
+                         hidden_field_tag check_box_tag submit_tag email_field_tag password_field_tag search_field_tag
+                         url_field_tag telephone_field_tag phone_field_tag date_field_tag time_field_tag
+                         datetime_field_tag datetime_local_field_tag month_field_tag week_field_tag color_field_tag
+                         checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
+                         number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag image_tag video_tag audio_tag picture_tag
+                         favicon_link_tag preload_link_tag csp_meta_tag javascript_tag number_with_delimiter number_with_precision
                          number_to_human number_to_percentage number_to_currency number_to_human_size].freeze
+
+      # Those that take the address of an asset, beside the names that end as a
+      # route's do.
+      ASSET_CALLS = %w[stylesheet_link_tag javascript_include_tag path_to_asset path_to_image path_to_javascript
+                       path_to_stylesheet path_to_font path_to_audio path_to_video url_to_asset url_to_image
+                       url_to_javascript url_to_stylesheet url_to_font url_to_audio url_to_video].freeze
 
       # Which keys that are text a helper refuses in its `**hash`: text may be a
       # request's, and a Symbol is the template's or the application's own
@@ -762,36 +792,93 @@ module Cybertrain
         case name
         when "url_for" then return INode::TEXT_ADDRESS
         when "t", "translate", "l", "localize" then return INode::TEXT_TRANSLATION
-        when "form_with" then return INode::TEXT_FORM
+        when "form_with", "form_for" then return INode::TEXT_FORM
         # Behind a partial's name they are locals.
         when "render" then return args.empty? || splat?(args) ? INode::TEXT_NONE : INode::TEXT_FREE
+        # Behind its attributes they are options.
+        when "simple_format" then return args.size > 1 || splat?(args) ? INode::TEXT_NONE : INode::TEXT_FREE
         end
         return INode::TEXT_ADDRESS if name.end_with?("_path") || name.end_with?("_url")
+        return INode::TEXT_ASSET if ASSET_CALLS.include?(name)
 
         TEXT_KEYWORDS.include?(name) ? INode::TEXT_FREE : INode::TEXT_NONE
       end
 
+      # The place of the address among the arguments of a link helper or
+      # button_to, -1 for any other helper. With a block link_to and button_to
+      # take no name before it.
+      def self.address_place(name, block)
+        case name
+        when "link_to", "button_to" then block ? 0 : 1
+        when "form_tag" then 0
+        when "link_to_unless_current", "auto_discovery_link_tag" then 1
+        when "link_to_if", "link_to_unless" then 2
+        else -1
+        end
+      end
+
+      # text_rule of a call with its address at `place`: the keywords are the
+      # address themselves when nothing stands there. Behind a `*list` it
+      # cannot be told.
+      def self.link_rule(name, args, place)
+        return INode::TEXT_NONE if splat?(args)
+        return INode::TEXT_ADDRESS if args.size <= place
+
+        case name
+        when "button_to" then INode::TEXT_BUTTON
+        when "form_tag" then INode::TEXT_FORM_TAG
+        when "auto_discovery_link_tag" then INode::TEXT_FREE
+        else INode::TEXT_LINK
+        end
+      end
+
       # Gives the `**hash` among the keywords of t, a helper's K_CALL, its rule, and the
-      # Hash literals in it that are an address theirs.
-      def self.refuse_text(t)
+      # Hash literals in it that are an address theirs. block: whether it has one.
+      def self.refuse_text(t, block)
         name = t.istr
-        t.ikids.each { |arg| option_keys(arg, INode::TEXT_ADDRESS) } if URL_CALLS.include?(name)
+        place = address_place(name, block)
+        at = -1
+        if URL_CALLS.include?(name)
+          t.ikids.each do |arg|
+            at += 1
+            option_keys(arg, place >= 0 && at > place ? link_rule(name, t.ikids, place) : INode::TEXT_ADDRESS)
+          end
+        end
         # Without a partial's name the Hash in braces is the call's own options.
         t.ikids.each { |arg| option_keys(arg, INode::TEXT_NONE) } if name == "render" && t.ikids.size == 1
         rule = -1
         i = -1
         t.ikids2.each do |value|
           i += 1
-          option_keys(value, INode::TEXT_ADDRESS) if name == "form_with" && t.ipairs[i] == "url"
+          option_keys(value, INode::TEXT_ADDRESS) if %w[form_with form_for].include?(name) && t.ipairs[i] == "url"
           next unless value.ikind == INode::K_DSPLAT
 
-          rule = text_rule(name, t.ikids) if rule < 0
+          rule = place < 0 ? text_rule(name, t.ikids) : link_rule(name, t.ikids, place) if rule < 0
           value.iint = rule
           next unless value.ia.ikind == INode::K_MIXED_HASH
 
           # A Symbol made of text is one, for a keyword of the application's.
           value.ia.iint = rule == INode::TEXT_NONE && name != "render" ? INode::TEXT_FREE : rule
         end
+        nil
+      end
+
+      # refuse_text once more for the call of `<%= helper do %>`, which is
+      # converted before its block is known.
+      def self.refuse_text_before_block(t)
+        if t.ikind == INode::K_READING
+          refuse_text_before_block(t.ia)
+          refuse_text_before_block(t.ib)
+        elsif t.ikind == INode::K_CALL && t.ia.ikind == INode::K_NONE
+          refuse_text(t, true)
+        end
+        nil
+      end
+
+      # A Symbol made of text among the keywords of t, a method's call, which
+      # may be one on `tag`; Interpreter#method_kwargs refuses the text itself.
+      def self.refuse_escape(t)
+        t.ikids2.each { |value| option_keys(value.ia, INode::TEXT_TAG) if value.ikind == INode::K_DSPLAT }
         nil
       end
 
@@ -838,7 +925,7 @@ module Cybertrain
         t.ipairs = names_of(n.kwarg_names)
         t.ikids2 = convert(n.kwarg_values)
         t.isplat = splat?(t.ikids) || splat?(t.ikids2)
-        refuse_text(t) if r.nil?
+        r.nil? ? refuse_text(t, !b.nil?) : refuse_escape(t)
         t.iint = n.safe_nav || n.index_only ? 1 : 0
         t.iint |= INode::EARLY if n.index_call && n.early
         return t if b.nil?

@@ -1,0 +1,29 @@
+=== frames/ids
+<turbo-frame id="tray"></turbo-frame>
+<turbo-frame id="tray"><b>in</b></turbo-frame>
+<turbo-frame id="a&quot;b&lt;"></turbo-frame>
+<turbo-frame id="a_b_3"></turbo-frame>
+<turbo-frame id="5_tray"></turbo-frame>
+<turbo-frame id="7"></turbo-frame>
+<turbo-frame id="_x"></turbo-frame>
+<turbo-frame id="post_7"></turbo-frame>
+<turbo-frame id="edit_post_7"></turbo-frame>
+<turbo-frame id="edit_post_7">Ann</turbo-frame>
+<turbo-frame id="new_post"></turbo-frame>
+<turbo-frame id="edit_post"></turbo-frame>
+<turbo-frame id="post_7"></turbo-frame>
+<turbo-frame id="a_post_7"></turbo-frame>
+=== frames/options
+<turbo-frame refresh="morph" id="watch_post_7" src="/posts/7" target="_top"></turbo-frame>
+<turbo-frame loading="lazy" refresh="morph" id="a" src="/posts/7"></turbo-frame>
+<turbo-frame id="a" src="/posts?a=1&amp;b=2"></turbo-frame>
+<turbo-frame id="a" src="/posts/7/posts"></turbo-frame>
+<turbo-frame id="a"></turbo-frame>
+<turbo-frame id="a" src=""></turbo-frame>
+<turbo-frame id="a" src="/?a=1&amp;b=2"></turbo-frame>
+<turbo-frame class="by-system" id="container_post_7">x</turbo-frame>
+<turbo-frame class="b c" style="x: y" role="tree" tabindex="0" id="a"></turbo-frame>
+<turbo-frame data-controller="x" data-turbo-permanent="true" data-ids="[1,2]" data-action="a-&gt;b" aria-label="L" aria-busy="false" id="a"></turbo-frame>
+<turbo-frame autoscroll="true" disabled="disabled" title="a &amp; b" id="a"></turbo-frame>
+<turbo-frame size="L" color="red" id="a"></turbo-frame>
+<turbo-frame data-x="&lt;" id="a" target="other"></turbo-frame>

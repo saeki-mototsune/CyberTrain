@@ -1,0 +1,2 @@
+<%= class_names(raw("a&amp;")) %>|<%= class_names("a&amp; b&lt;", "c&", "a&") %>|<%= class_names("[&>p]:x", "&#39;a": yes) %>
+<%= content_tag :p, "x", class: class_names(raw("a&amp;"), "b&") %>

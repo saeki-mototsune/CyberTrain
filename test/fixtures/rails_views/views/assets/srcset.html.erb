@@ -1,0 +1,10 @@
+<%= image_tag "/a.png", srcset: { "logo.png" => "2x", "/c.png" => "4x" } %>
+<%= image_tag "/a.png", srcset: { "/b.png": "2x" } %>
+<%= image_tag "/a.png", srcset: [["/b.png", "1024w"], ["logo.png", "1980w"]], sizes: "100vw" %>
+<%= image_tag "/a.png", srcset: [["/b.png?x=1&y=2", 2]] %>
+<%= image_tag "/a.png", srcset: ["/b.png", "/c.png"] %>
+<%= image_tag "/a.png", srcset: "b.png 2x, c&d.png 4x" %>
+<%= image_tag "/a.png", srcset: raw("b&amp;c.png 2x") %>
+<%= image_tag "/a.png", srcset: [] %>
+<%= image_tag "/a.png", srcset: {} %>
+<%= image_tag "/a.png", srcset: nil %>

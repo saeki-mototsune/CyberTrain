@@ -1,6 +1,7 @@
 # The same templates in Rails and here (docs/guide/template-language.md):
 # every case of test/fixtures/rails_views is rendered and compared, white
-# space included, with what Rails 8.1 makes of it, which
+# space included but for the order of a tag's attributes
+# (RailsViews.normalized), with what Rails 8.1 makes of it, which
 # script/rails-view-parity wrote to the snapshots beside them.
 # test/support/rails_views.rb says how the files are laid out.
 #
@@ -12,37 +13,87 @@
 require "cybertrain/db"
 require "cybertrain/test"
 require "cybertrain/controller"
+require "cybertrain/cache"
 require_relative "support/rails_views"
 require_relative "fixtures/rails_views/values"
 
+# The record of the values, and its routes, as in script/rails-view-parity.
+class RailsViewPost < Cybertrain::Model
+  def self.make(id, title)
+    post = RailsViewPost.new
+    post.given!(id || 0, title)
+    post
+  end
+
+  # One with more attributes, and errors on those named.
+  def self.full(values, wrong)
+    post = make(3, "Pie & <i>")
+    post.values = values
+    wrong.each { |name| post.errors.add(name, "is invalid") }
+    post
+  end
+
+  attr_writer :values
+
+  def given!(id, title)
+    set_id(id)
+    mark_persisted! if id > 0
+    @title = title
+    nil
+  end
+
+  def model_name = "Post"
+
+  def read_attribute(name)
+    case name
+    when :id then @id
+    when :title then @title
+    else (@values || {})[name]
+    end
+  end
+end
+
+Cybertrain::Views.url_resolver = lambda do |name, args, options|
+  ids = args.map { |arg| Cybertrain::Gen.param(arg) }
+  path = case name
+         when "posts_path" then "/posts"
+         when "post_path" then "/posts/#{ids[0]}"
+         when "post_posts_path" then "/posts/#{ids[0]}/posts"
+         when "admin_posts_path" then "/admin/posts"
+         when "admin_post_path" then "/admin/posts/#{ids[0]}"
+         else raise ArgumentError, "unknown route helper '#{name}'"
+         end
+  Cybertrain::Gen.with_options(path, options)
+end
+
 RAILS_VIEWS_DIFFER = {
-  "blocks/capture" => "no helper `capture` yet",
-  "calls/raw_truncate" => "truncate does not escape the text it answers",
-  "content_for/asking_for_an_empty_one" => "content_for? is true for an empty text",
-  "content_for/flush" => "content_for ignores `flush: true` and appends",
-  "content_for/provide" => "no helper `provide` yet",
-  "content_for/reading" => "content_for with a name alone does not answer the content yet",
   "control/trailing_rescue_of_an_unknown_method" =>
     "on purpose: `rescue` does not hide a method that templates do not have",
-  "hash_keys/group_by" => "no method `odd?` yet",
-  "layout/content_for_with_a_fallback" => "content_for with a name alone does not answer the content yet",
-  "local_assigns/keys_in_a_collection" => "a collection's partial gets no `_iteration`",
-  "options/booleans_and_nils" => "a boolean attribute is written without a value",
-  "options/content_tag_with_a_hash" => "content_tag takes options as keywords only",
-  "options/data_with_lists" => "a Hash under `data:` is refused, not written as JSON",
-  "options/options_as_a_hash" => "truncate ignores options given as a Hash in braces",
-  "output/safe_join_of_nested_lists" => "safe_join does not flatten",
-  "partials/collection_iteration" => "a collection's partial gets no `_iteration`",
-  "partials/object" => "no `object:` of render yet",
-  "partials/partial_and_a_layout" => "render ignores `layout:` of a partial",
-  "partials/with_a_block" => "no `render layout:` with a block yet"
+  "hash_keys/group_by" => "no method `odd?` yet"
 }.freeze
+
+# As Rails without a controller: `cached:` renders each time.
+Cybertrain.config.perform_caching = false
 
 RAILS_VIEWS_SOURCES = RailsViews.sources
 RAILS_VIEWS_CASES = RailsViews.cases(RAILS_VIEWS_SOURCES)
 
 # eager: false: a template that does not parse fails its own case only.
 Cybertrain::Views.configure_embedded(RAILS_VIEWS_SOURCES, eager: false)
+
+# What a name of app/assets is here: the directories below public/ where Rails
+# looks for a file when it has no asset pipeline, as in script/rails-view-parity.
+def rails_views_asset(name)
+  case name
+  when "logo.png", "logo.svg", "favicon.ico" then "/images/#{name}"
+  when "a.js", "b.js", "a.min.js", "sub/a.js" then "/javascripts/#{name}"
+  when "a.css", "b.css" then "/stylesheets/#{name}"
+  when "clip.mp4", "clip.ogv" then "/videos/#{name}"
+  when "song.mp3" then "/audios/#{name}"
+  else ""
+  end
+end
+Cybertrain::Assets.install(->(name) { rails_views_asset(name) }, "{}", Array.new(0) { "" })
 
 def rails_views_render(name)
   subject = RailsViews.subject(name)
@@ -79,16 +130,17 @@ def rails_views_fault(name, rails)
   return "#{name}: no snapshot: run script/rails-view-parity\n" if rails.empty?
 
   ours = rails_views_page(name)
+  same = RailsViews.normalized(ours) == RailsViews.normalized(rails)
   listed = RAILS_VIEWS_DIFFER.key?(name)
   if listed
-    return "#{name}: no longer differs: take it off RAILS_VIEWS_DIFFER\n" if ours == rails
+    return "#{name}: no longer differs: take it off RAILS_VIEWS_DIFFER\n" if same
 
     known = RAILS_VIEWS_OURS[name].to_s
     return "" if ours == known
 
     return "#{name}: still differs, in another way:\n--- Rails\n#{rails}--- before\n#{known}--- CyberTrain\n#{ours}"
   end
-  return "" if ours == rails
+  return "" if same
 
   "#{name}:\n--- Rails\n#{rails}--- CyberTrain\n#{ours}"
 end
@@ -104,6 +156,21 @@ RAILS_VIEWS_CASES.map { |name| RailsViews.subject(name) }.uniq.each do |subject|
     assert_equal 0, faults.size
     assert_equal names, snapshot.keys
   end
+end
+
+test "two pages are compared without what has no meaning in HTML" do
+  assert_equal "a < b <p a=\"1\"  b='>' c>x</p>", RailsViews.normalized("a < b <p c  a=\"1\" b='>'>x</p>")
+  assert_equal "<input a=\"1\" type=\"text\"><br><path d=\"m\" />",
+               RailsViews.normalized("<input type=\"text\" a=\"1\" /><br /><path d=\"m\" />")
+  # One written twice, a value, a space and a text stay as they are.
+  assert_equal "<p a=\"2\" a=\"1\"\n  b=\"x  y\">é</p>\n", RailsViews.normalized("<p b=\"x  y\" a=\"2\"\n  a=\"1\">é</p>\n")
+  refute RailsViews.normalized("<p a=\"1\">") == RailsViews.normalized("<p a=\"1\" a=\"1\">")
+  refute RailsViews.normalized("<p a=\"1\" a=\"2\">") == RailsViews.normalized("<p a=\"2\" a=\"1\">")
+  ["<!-- <p b a> -->", "<script b>x = '<p b a>'</script>", "<STYLE>/* <p b a> */</STYLE>", "<!-- <p b a>", "<script>'<p b a>'"].each do |raw|
+    assert_equal raw, RailsViews.normalized(raw)
+  end
+  assert_equal "<!-- <p b a> --><p a b><script a b></script><p a b>", RailsViews.normalized("<!-- <p b a> --><p b a><script b a></script><p b a>")
+  assert_equal "<p a=\"<", RailsViews.normalized("<p a=\"<")
 end
 
 test "every case listed as different is there, with what it gives" do

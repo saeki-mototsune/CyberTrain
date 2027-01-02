@@ -131,13 +131,13 @@ test "the policy is written per response with a fresh nonce" do
   assert_equal policy_with(two), second.header("Content-Security-Policy").to_s
   assert_nil first.header("Content-Security-Policy-Report-Only")
   # the page carries the header's nonce
-  assert_equal "<meta name=\"csp-nonce\" content=\"#{one}\">\n<script nonce=\"#{one}\">x</script>\n#{one}\n", first.body
-  assert_equal "<meta name=\"csp-nonce\" content=\"#{two}\">\n<script nonce=\"#{two}\">x</script>\n#{two}\n", second.body
+  assert_equal "<meta name=\"csp-nonce\" content=\"#{one}\">\n<script nonce=\"#{one}\">\n//<![CDATA[\nx\n//]]>\n</script>\n#{one}\n", first.body
+  assert_equal "<meta name=\"csp-nonce\" content=\"#{two}\">\n<script nonce=\"#{two}\">\n//<![CDATA[\nx\n//]]>\n</script>\n#{two}\n", second.body
 end
 
 test "a nonce is made for a page that writes none, and for every other response" do
   res = CLIENT.get("/plain")
-  assert_equal "<script>plain</script>\n<script id=\"boot\">y</script>\n", res.body
+  assert_equal "<script>\n//<![CDATA[\nplain\n//]]>\n</script>\n<script id=\"boot\">\n//<![CDATA[\ny\n//]]>\n</script>\n", res.body
   assert_equal 24, nonce_of(res.header("Content-Security-Policy")).size
   # a 404, the health check and HEAD carry the policy too
   missing = CLIENT.get("/nowhere")
@@ -187,7 +187,7 @@ test "report-only, off by default, and a controller's own policy" do
   value = report.header("Content-Security-Policy-Report-Only").to_s
   rn = nonce_of(value)
   assert_equal policy_with(rn), value
-  assert_includes report.body, "<script nonce=\"#{rn}\">x</script>"
+  assert_includes report.body, "<script nonce=\"#{rn}\">\n//<![CDATA[\nx\n//]]>\n</script>"
 
   bare_config = Cybertrain::Config.new
   bare_config.env = "test"
@@ -201,7 +201,7 @@ test "report-only, off by default, and a controller's own policy" do
   Cybertrain.config = CONFIG
   assert_nil bare.header("Content-Security-Policy")
   assert_nil bare.header("Content-Security-Policy-Report-Only")
-  assert_equal "\n<script>x</script>\n\n", bare.body
+  assert_equal "\n<script>\n//<![CDATA[\nx\n//]]>\n</script>\n\n", bare.body
   # the controller declared its policy while the application had one: it keeps it
   assert_includes bare_embed.header("Content-Security-Policy").to_s, "frame-ancestors https://a.example"
 end

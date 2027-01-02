@@ -484,13 +484,14 @@ module Cybertrain
         call
       end
 
-      # Refuses `render "card" do`, whose block the partial would `yield` to.
+      # Refuses `render partial: "card" do`: the block is for the partial that
+      # `layout:` or the first argument names.
       def partial_block!(call, at)
-        return nil unless call.name == "render" && call.recv.nil?
-        return nil if call.kwarg_names.include?("component") || call.kwarg_names.include?("**")
+        return nil unless call.name == "render" && call.recv.nil? && call.args.empty?
+        return nil if call.kwarg_names.include?("component") || !call.kwarg_names.include?("partial")
 
         @fault_at = at
-        error("a block for a partial ('render ... do') is not supported in templates, only one for 'component:'")
+        error("'render partial:' takes no block: write 'render layout: \"name\" do' or 'render \"name\" do'")
       end
 
       # `show n [0], 1` is show(n([0], 1)), but show(n[0], 1) where the partial

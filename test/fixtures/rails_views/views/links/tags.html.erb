@@ -1,0 +1,20 @@
+<%= tag "br" %>
+<%= tag :link, href: "/a", rel: :canonical %>
+<%= tag "input", type: "text", disabled: yes, value: "<" %>
+<%= tag "input", { type: "text", readonly: no } %>
+<%= tag "div", nil, yes %>
+<%= tag :div, { class: ["a", "b"] }, yes %>
+<%= tag :p %>
+<%= tag "img", { src: "a&amp;b" }, no, no %>
+<%= tag "img", { src: "a&amp;b" }, no, yes %>
+<%= tag "br", nil, no %>
+<%= tag :linearGradient, id: "g" %>
+<%= tag "fb:like", href: "/a" %>
+<p <%= tag.attributes class: "a", id: nil, data: { b: [1] }, hidden: yes %>>x</p>
+<p <%= tag.attributes({ title: "<\"", aria: { c: no } }) %>>x</p>
+<p <%= tag.attributes(stock) %>>x</p>
+<p><%= tag.attributes({}) %><%= tag.attributes(id: nil) %></p>
+<%= tag.path d: "M0 0" %><%= tag.path(d: "M0 0") { "x" } %><%= tag.circle %><%= tag.rect "x" %>
+<%= tag.animate_motion dur: "1s" %><%= tag.animate_transform %><%= tag.linearGradient id: "g" %>
+<%= tag.textarea "a\n<" %><%= tag.textarea %><%= tag.textarea(name: "b") do %>
+c<% end %>

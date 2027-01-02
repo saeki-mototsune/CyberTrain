@@ -160,7 +160,7 @@ module Cybertrain
             what = sent.empty? ? "no #{name}[...]" : "#{sent.map { |each| "#{each}[...]" }.join(", ")} alone"
             fixes = [hint("give the form scope: :#{name}, or read what it sends")]
             fixes.unshift(replace(name)) if scope && sent == [form.scope]
-            add("form-missing-scope", form, scope || form.node.src_at, scope ? form.scope : "form_with",
+            add("form-missing-scope", form, scope || form.node.src_at, scope ? form.scope : form.node.name,
                 "#{spec.controller}##{spec.action} requires #{name} (#{line}), and this form sends #{what}: " \
                 "it is answered #{raises ? 500 : 400}",
                 fixes: fixes)

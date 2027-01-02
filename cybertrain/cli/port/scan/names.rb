@@ -36,6 +36,15 @@ module Cybertrain
           end
         end
 
+        # Whether a route may have the name of an asset's address (`image_path`
+        # of `resources :images`): a word of config/routes.rb has it.
+        def asset_route?(name)
+          @route_words ||= @source.files("config/routes.rb", "config/routes/**/*.rb")
+                                  .flat_map { |path| @source.text(path).scan(/[a-z]+/) }.uniq
+          type = name.delete_suffix("_path").delete_suffix("_url")
+          @route_words.include?(type) || @route_words.include?("#{type}s")
+        end
+
         # The methods, columns and associations of the records.
         def own = @own ||= objects.merge(columns, associations)
 

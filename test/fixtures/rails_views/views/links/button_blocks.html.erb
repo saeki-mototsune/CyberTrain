@@ -1,0 +1,6 @@
+<%= button_to "/a?b&c" do %><b><%= title %></b><% end %>
+<%= button_to "/a", method: :delete, class: "btn", form_class: "f", params: { a: 1 }, name: "n", value: "v" do %>
+  <i>x</i>
+<% end %>
+<%= button_to("/a", { method: :put, form: { data: { turbo: no } } }) do %>x<% end %>
+<%= button_to("/a") { title } %>

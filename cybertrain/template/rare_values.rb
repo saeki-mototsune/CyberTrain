@@ -13,15 +13,55 @@ module Cybertrain
                            tld_length trailing_slash script_name original_script_name use_route user password
                            _recall].freeze
       TRANSLATION_OPTIONS = %w[default locale scope raise throw format count].freeze
-      FORM_OPTIONS = %w[model scope url method format multipart].freeze
 
       # Seeded with the kinds of keys and of values.
       MIXED_HASH = { "" => [nil, 0, 0.0, "", true, :a][0], 1 => [nil, 0, 0.0, "", true, :a][0],
                      nil => [nil, 0, 0.0, "", true, :a][0], a: [nil, 0, 0.0, "", true, :a][0] }
       MIXED_HASH.clear
+      MIXED_HASH.freeze
 
       # A Hash that takes keys and values of any kind.
       def self.empty_hash = MIXED_HASH.dup
+
+      # What `how`, a method's name or a lambda, makes of an item of a
+      # collection that a helper was given.
+      # @api private
+      def item_value__forms(item, how)
+        return item if how == :itself || how == "itself"
+
+        case how
+        when Closure then return call_closure(how, list_of(item), @helper_node)
+        when Symbol then return call_method(item, how, "#{how}", @no_args, @no_kwargs, nil, @no_kwargs, @helper_node)
+        when String then return call_method(item, how.to_sym, how, @no_args, @no_kwargs, nil, @no_kwargs, @helper_node)
+        end
+        raise ArgumentError, "a method's name or a lambda is expected, got #{FormBuilder.value_text(how)}"
+      end
+
+      # Whether the block captured last, which printed nothing, gave a text all
+      # the same, `{ "" }` or `<%= "" %>`, and not nil or nothing, `{ }`.
+      # @api private
+      def gave_text__forms?(block)
+        return true if @block_text
+
+        nodes = block.ikids
+        !nodes.empty? && nodes[nodes.size - 1].ikind == INode::K_OUT && !@block_nil
+      end
+
+      # The items of `render collection:` and of `render @posts`; a relation is
+      # loaded.
+      # @api private
+      def list_items__partials(value)
+        case value
+        when nil, Array, Hash, Range then return splat_items(value, @helper_node)
+        when Cybertrain::Errors then return value.objects
+        when Cybertrain::Relation then return value.to_a
+        end
+        raise ArgumentError, "render collection: must be an Array, got #{FormBuilder.value_text(value)}"
+      end
+
+      # What a lambda without a parameter gives.
+      # @api private
+      def lambda_value__forms(closure) = call_closure(closure, @no_args, @helper_node)
 
       private
 
@@ -102,11 +142,12 @@ module Cybertrain
       end
 
       # splat_kwargs of a method's call: those of a form builder and of `tag`
-      # are attributes, those of a subsystem's object options of its own, which
+      # are attributes (but for `escape:`), those of a subsystem's object options of its own, which
       # render a partial too.
       def method_kwargs(recv, n, env)
         case recv
         when HelperObject then return splat_kwargs(n, env, INode::TEXT_NONE)
+        when Html::TagBuilder then return splat_kwargs(n, env, INode::TEXT_TAG)
         end
         splat_kwargs(n, env)
       end
@@ -168,7 +209,12 @@ module Cybertrain
         refused = true
         if rule == INode::TEXT_ADDRESS then refused = ADDRESS_OPTIONS.include?(name)
         elsif rule == INode::TEXT_TRANSLATION then refused = TRANSLATION_OPTIONS.include?(name)
-        elsif rule == INode::TEXT_FORM then refused = FORM_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_FORM then refused = INode::FORM_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_FORM_TAG then refused = INode::FORM_TAG_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_TAG then refused = name == "escape"
+        elsif rule == INode::TEXT_LINK then refused = INode::LINK_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_BUTTON then refused = INode::BUTTON_OPTIONS.include?(name)
+        elsif rule == INode::TEXT_ASSET then refused = INode::ASSET_OPTIONS.include?(name)
         end
         return nil unless refused
 
@@ -306,7 +352,7 @@ module Cybertrain
       # --- lambdas ------------------------------------------------------------------
 
       def make_closure(n, env)
-        closure = Closure.new(n, env, @stack, @name, @digest)
+        closure = Closure.new(n, env, @stack, @name, @digest, @given)
         @stack.stack_closures << closure if closure.open_scopes > 0
         closure
       end

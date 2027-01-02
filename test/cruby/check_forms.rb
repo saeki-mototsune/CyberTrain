@@ -34,6 +34,23 @@ test "a field the action's list does not have" do
   assert_silent app
 end
 
+test "form_for is read as form_with is, and a form whose names or address are not known is not" do
+  head = File.read("examples/blog/#{FORM}")[/form_with\(model: article.*?\) do/]
+  field = "<%= f.text_field :cover_filename %>"
+  message = "this field sends article[cover_filename] to #{BOTH}, and nothing there reads it"
+  { "form_for(article) do" => [message], "form_for(article, as: :article, html: { id: \"x\" }) do" => [message],
+    "form_for(article, index: 1) do" => [], "form_with(model: article, html: { method: :get }) do" => [],
+    "form_with(model: article, html: params) do" => [], "form_with(model: article, url: false) do" => [] }.each do |opening, found|
+    app = CheckApp.of("blog", FORM => ->(text) { text.sub(head, opening).sub(FIELD, "#{FIELD}#{field}\n") })
+    assert_equal [opening, found], [opening, app.report.findings.map(&:message)]
+  end
+end
+
+test "a number field's tag is a field of the form" do
+  app = CheckApp.of("blog", "app/views/articles/index.html.erb" => ["<%= f.label :from", "<%= number_field_tag :size %><%= f.label :from"])
+  assert_equal ["this field sends size to articles#index, and nothing there reads it"], app.report.findings.map(&:message)
+end
+
 test "a field of the first level, of a tag helper and of a search form" do
   app = CheckApp.of("blog", "app/views/passwords/new.html.erb" => ["f.email_field :email_address", "f.email_field :email_adress"],
                             "app/views/articles/index.html.erb" => ["<%= f.label :from", "<%= text_field_tag :author %><%= f.label :from"])
@@ -205,6 +222,23 @@ test "an attribute of its own, a method, a file, and one the controller reads" d
   assert_silent form("<%= f.file_field :sheet %>", "params.require(:article).permit(:title, :body, :sheet)", model)
   assert_silent form("<%= f.text_field :tags %>", "@tags = params.require(:article)[:tags]\n    #{LIST}")
   assert_silent form("<%= f.text_field :tags %>", "@tags = params.require(:article).permit(:tags)[\"tags\"]\n    #{LIST}")
+end
+
+test "a field's own name and its options in Hashes" do
+  sent = ->(line) { form(line).report.findings.map { |found| found.message[/sends (\S+)/, 1] } }
+  { "<%= f.text_field :body, name: \"article[cover_filename]\" %>" => "article[cover_filename]",
+    "<%= f.text_field :body, { name: \"extra\" } %>" => "extra", "<%= f.textarea :cover_filename, rows: 3 %>" => "article[cover_filename]",
+    "<%= f.checkbox :cover_filename, {}, \"a\", \"b\" %>" => "article[cover_filename]",
+    "<%= f.select :cover_filename, [\"a\"], {}, { multiple: true } %>" => "article[cover_filename][]",
+    "<%= f.fields :extra do |g| %><%= g.text_field :a %><% end %>" => "article[extra][a]",
+    "<%= f.button :cover_filename, value: \"1\" %>" => "article[cover_filename]", "<%= f.submit \"Go\", name: \"extra\" %>" => "extra",
+    "<%= f.collection_checkboxes(:cover_filename, [], :id, :name) { |b| b.check_box } %>" => "article[cover_filename][]" }.each do |line, name|
+    assert_equal [line, [name]], [line, sent.call(line)]
+  end
+  ["<%= f.text_field :title, name: \"article[body]\" %>", "<%= f.button \"Go\" %>", "<%= f.text_field :title, index: 1 %>",
+   "<%= f.label :title do |label| %><%= label.translation %><% end %>"].each do |line|
+    assert_equal [line, []], [line, sent.call(line)]
+  end
 end
 
 # --- form-missing-scope --------------------------------------------------------------------

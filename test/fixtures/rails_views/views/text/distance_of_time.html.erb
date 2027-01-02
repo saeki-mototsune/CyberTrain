@@ -1,0 +1,5 @@
+<% [0, 29, 30, 89, 90, 2669, 2670, 5369, 5370, 86369, 86370, 151169, 151170, 2591969, 2591970, 5183969, 5183970, 31_535_969, 31_535_970].each do |s| %><%= s %> <%= distance_of_time_in_words(0, s) %>
+<% end %>
+<% [1, 1.25, 1.75, 2, 3.9, 8, 12.5, 100].each do |years| %><%= distance_of_time_in_words(0, (years * 31_556_952).to_i) %>, <%= distance_of_time_in_words(1_767_323_045, 1_767_323_045 + (years * 31_556_952).to_i) %>
+<% end %>
+<%= distance_of_time_in_words 900 %> <%= distance_of_time_in_words time, 1_767_326_645 %> <%= distance_of_time_in_words 1_767_326_645, time %> <%= distance_of_time_in_words 1.5 %>

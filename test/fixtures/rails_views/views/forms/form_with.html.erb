@@ -1,0 +1,12 @@
+<%= form_with url: "/search?a=1&b=2" do |f| %><%= f.text_field :q %><% end %>
+<%= form_with model: post do |f| %><%= f.text_field :title %><%= f.label :title %><% end %>
+<%= form_with model: draft do |f| %><%= f.text_field :title %><% end %>
+<%= form_with model: post, url: "/x", method: :post, scope: :article do |f| %><%= f.text_field :title %><% end %>
+<%= form_with model: [:admin, post] do |f| %><%= f.text_field :title %><% end %>
+<%= form_with model: [post, draft], format: :json do |f| %><% end %>
+<%= form_with model: post, format: "json", method: "PUT" do |f| %><% end %>
+<%= form_with url: "/s", method: :get, scope: :q do |f| %><%= f.search_field :term %><% end %>
+<%= form_with url: "/s", method: "GET", model: post do |f| %><% end %>
+<%= form_with model: false, url: "/s" do |f| %><%= f.text_field :a %><% end %>
+<%= form_with url: post do %>x<% end %><%= form_with url: [:admin, draft], method: "" do %>x<% end %>
+<%= form_with model: post, scope: "" do |f| %><%= f.text_field :title %><% end %>

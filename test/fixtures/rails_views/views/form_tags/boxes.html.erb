@@ -1,0 +1,7 @@
+<%= check_box_tag :a %><%= checkbox_tag :a %><%= checkbox_tag "a[b]", "yes", true, class: "c" %>
+<%= checkbox_tag :a, "1", false, checked: true %><%= checkbox_tag :a, { class: "c" } %><%= checkbox_tag :a, "x", { id: "i" } %>
+<%= checkbox_tag :a, nil, nil %><%= checkbox_tag :a, "1", 0, { disabled: "disabled" } %>
+<%= radio_button_tag :size, "L" %><%= radio_button_tag "post[size]", "extra large", true %>
+<%= radio_button_tag :size, 1.5, false, class: "r" %><%= radio_button_tag :size, nil %><%= radio_button_tag :size, "é", { id: "x" } %>
+<%= radio_button_tag :size, true, nil, { checked: true, data: { a: 1 } } %><%= radio_button_tag :size, "L", "x", checked: false %>
+<%= radio_button_tag "a[]", raw("x&amp;y]") %>

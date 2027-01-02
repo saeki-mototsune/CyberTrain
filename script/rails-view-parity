@@ -9,10 +9,12 @@
 #   script/rails-view-parity --check          compare them, and write nothing
 #   script/rails-view-parity --print CASE...  print what Rails renders, e.g. blocks/destructuring
 #
-# It needs Ruby 3.2 or newer and Action View 8.1, which are installed by hand;
+# It needs Ruby 3.2 or newer, Action View 8.1, the MIME types of Action Pack and
+# turbo-rails for its one helper, which are installed by hand;
 # nothing in the gate or CI runs it:
 #
-#   gem install --no-document --install-dir DIR actionview -v 8.1.1
+#   gem install --no-document --install-dir DIR actionpack -v 8.1.1
+#   gem install --no-document --install-dir DIR --ignore-dependencies turbo-rails -v 2.0.23
 #   GEM_HOME=DIR GEM_PATH=DIR script/rails-view-parity
 #
 # Exit status 1 when --check finds a difference or a template raises in Rails.
@@ -26,10 +28,15 @@ begin
 rescue Gem::MissingSpecError
   abort "Action View #{RAILS} is not installed: see the top of script/rails-view-parity"
 end
+# Only a file of it is read, as the gem asks for the whole of Rails.
+TURBO = Gem::Specification.find_all_by_name("turbo-rails", "~> 2.0.0").max_by(&:version)
+abort "turbo-rails 2.0 is not installed: see the top of script/rails-view-parity" if TURBO.nil?
 require "logger"
 require "active_support/all"
 require "action_view"
 require "action_view/testing/resolvers"
+require "action_dispatch/http/mime_type"
+require "action_controller"
 require_relative "../test/support/rails_views"
 require_relative "../test/fixtures/rails_views/values"
 
@@ -37,6 +44,7 @@ require_relative "../test/fixtures/rails_views/values"
 ActionView::Base # loads the helpers
 ActionView.render_tracker = :ruby
 ActionView::Template.frozen_string_literal = nil
+ActionView::Template.mime_types_implementation = Mime # as Action Dispatch does
 ActionView::Base.remove_hidden_field_autocomplete = true
 ActionView::Helpers::FormHelper.form_with_generates_remote_forms = false
 ActionView::Helpers::FormHelper.form_with_generates_ids = true
@@ -49,9 +57,59 @@ ActionView::Helpers::SanitizeHelper.sanitizer_vendor = Rails::HTML::Sanitizer.be
 ActiveSupport::JSON::Encoding.escape_js_separators_in_json = false
 Time.zone = "UTC"
 
+# What a controller without a policy gives its views.
+module NoPolicy
+  def content_security_policy? = false
+  def content_security_policy_nonce = nil
+end
+
+# The record of the values, and the routes it has.
+class RailsViewPost
+  # What Active Model answers, which Action Pack does not install.
+  Name = Struct.new(:name, :param_key, :singular, :route_key, :singular_route_key, :i18n_key, :human)
+
+  attr_reader :id, :title, :errors, :body, :status, :rating, :live, :tag_ids, :shade, :at, :file
+
+  def self.make(id, title) = new.tap { |post| post.instance_exec { @id, @title, @errors = id, title, {} } }
+  # One with more attributes, and errors on those named.
+  def self.full(values, wrong)
+    errors = wrong.to_h { |name| [name.to_s, ["is invalid"]] }
+    make(3, "Pie & <i>").tap do |post|
+      post.instance_exec do
+        @errors = errors
+        values.each { |name, value| instance_variable_set("@#{name}", value) }
+      end
+    end
+  end
+  def self.human_attribute_name(name) = name.split(".").last.humanize
+  def self.model_name = Name.new("Post", "post", "post", "posts", "post", :post, "Post")
+  def model_name = self.class.model_name
+  def to_model = self
+  def persisted? = !id.nil?
+  def to_key = id && [id]
+  def to_param = id&.to_s
+  def to_partial_path = "posts/post"
+  def cover = nil
+end
+
+ROUTES = ActionDispatch::Routing::RouteSet.new
+ROUTES.draw do
+  resources(:posts) { resources :posts }
+  namespace(:admin) { resources :posts }
+end
+module Turbo; end
+load "#{TURBO.full_gem_path}/app/helpers/turbo/frames_helper.rb"
+# As the railties put them together.
+VIEW = Class.new(ActionView::Base.with_empty_template_cache) do
+  include Turbo::FramesHelper
+  include ROUTES.url_helpers
+  include ActionView::RoutingUrlFor
+end
+
 def render_case(name, sources)
   # A view of its own for each case, as a request has one.
-  view = ActionView::Base.with_empty_template_cache.with_view_paths([ActionView::FixtureResolver.new(sources)])
+  view = VIEW.with_empty_template_cache.with_view_paths([ActionView::FixtureResolver.new(sources)])
+  view.extend(NoPolicy)
   # Where `render "item"` looks: the directory of the controller's views.
   view.lookup_context.prefixes = [RailsViews.subject(name)]
   view.assign(RailsViewValues.assigns)

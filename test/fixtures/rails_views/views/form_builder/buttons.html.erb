@@ -1,0 +1,22 @@
+<%= form_with(model: entry) do |f| %><%= f.button %><%= f.button "Go <", class: "b", type: "button" %><%= f.button(class: "b") do %>X<% end %><%= f.button do |t| %><b><%= t %></b><% end %><%= f.button :draft %><%= f.button "D", formmethod: :delete %><%= f.submit %><%= f.submit "S", class: "x", name: "go" %><%= f.submit class: "x" %><%= f.submit nil, disabled: true %><% end %>
+<%= form_with(model: draft) do |f| %><%= f.submit %><%= f.text_field :title %><%= f.button %><% end %>
+<%= form_with(model: entry) do |f| %><%= f.button(:draft, value: 1, class: "x") { "B" } %><%= f.button "D", formmethod: "GET" %><%= f.button "D", formmethod: :patch, name: "k" %><%= f.submit "S", data: { disable_with: "W" } %><%= f.submit "S", data: { disable_with: false } %><%= f.submit({ class: "h" }) %><%= f.button({ class: "h" }) %><% end %>
+<%= form_with model: entry do |f| %><%= f.button { } %><%= f.button do %><% end %><%= f.button("t") { } %><%= f.button { "b" } %><%= f.button(:go) { } %><%= f.button { nil } %><% end %>
+<%= form_with model: entry do |f| %><%= f.button({ class: "x" }) { } %><%= f.button("t", class: "y") do %> <% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { raw("") } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { "" } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { nil } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { 5 } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { false } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { :sym } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { |t| t } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") do %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") do %><%= "" %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") do %><% x = 1 %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") do %><%= nil %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { title if no } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") do %><% if no %>x<% end %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { b = content_tag(:b) { "q" }; b if no } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { content_for(:button_slot) { "a" } } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.button("T") { content_tag(:b) { nil } } %><%= f.button("T") { x = capture { nil }; "" } %><% end %>

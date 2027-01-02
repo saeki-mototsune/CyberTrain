@@ -1,0 +1,4 @@
+<%= raw strip_links("<<a>script>x<</a>/script>") %> <%= raw strip_links("<<a b='>'>i>q<</a>/i>") %> <%= strip_links("<<a>b>") %>
+<%= raw strip_links("a < b > c <") %> <%= raw strip_links("1<2 3<b") %>|<%= raw strip_links("x<b foo") %>|<%= raw strip_links("x<a href='y'") %>|
+<%= raw strip_links("x <!-- <a>c</a> --> y") %> <%= raw strip_links("<b title=\"a b & c\">d</b>") %> <%= raw strip_links("<a title='x>y' href=z>t</a>") %>
+<%= raw strip_links("<script>1 < 2 && 3</script> <abbr>k</abbr> <a\nhref=x>n</a\n>") %>

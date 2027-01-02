@@ -165,7 +165,7 @@ test "the keywords of an application's helper and of form_with come from Symbols
   assert_equal "badge u", hashes_render("<% k = \"title\" %><%= badge(\"\#{k}\": \"u\") %>")
   assert_equal from_text("title"), hashes_error("<% o = { \"title\" => \"t\" } %><%= badge(**o) %>")
   assert_equal from_text("url"), hashes_error("<% o = { \"url\" => \"//evil.example\" } %><%= form_with(**o) do |f| %><% end %>")
-  assert_equal "<form action=\"/x\" method=\"post\" class=\"c\"></form>",
+  assert_equal "<form class=\"c\" action=\"/x\" accept-charset=\"UTF-8\" method=\"post\"></form>",
                hashes_render("<% o = { \"class\" => \"c\" } %><%= form_with(url: \"/x\", **o) do |f| %><% end %>")
 end
 
@@ -187,7 +187,7 @@ test "a record within a list or a Hash shows its class and its id alone" do
   assert_equal "{#{one} =&gt; {a: [#{one}]}}", hashes_render("<%= { records[0] => { a: [records[0]] } } %>")
   assert_equal "<p>{a: #{one}}</p><p>[[#{one}]]</p>", hashes_render("<%= tag.p({ a: records[0] }) %><%= content_tag :p, [[records[0]]] %>")
   assert_equal "<a href=\"/\">{a: #{one}}</a>{a: #{one}}", hashes_render("<%= link_to({ a: records[0] }, \"/\") %><%= h({ a: records[0] }) %>")
-  assert_equal "[{a: #{one}}]", hashes_render("<%= safe_join([[{ a: records[0] }]]) %>")
+  assert_equal "{a: #{one}}{1 =&gt; [#{one}]}", hashes_render("<%= safe_join([[{ a: records[0] }, [{ 1 => [records[0]] }]]]) %>")
   assert_equal "{&quot;k&quot; =&gt; &quot;k&quot;, &quot;a b&quot;: 1}", hashes_render("<%= { safe => safe, \"a b\": 1 } %>")
 end
 

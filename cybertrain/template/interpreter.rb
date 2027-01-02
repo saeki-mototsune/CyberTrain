@@ -56,6 +56,14 @@ module Cybertrain
         raise RuntimeError, message
       end
 
+      # Around the block of a partial that a component's template renders: the
+      # names in it are the component's again.
+      # @api private
+      def enter_block__partials = nil
+
+      # @api private
+      def leave_block__partials = nil
+
       # Whether helper_call answers the name, found out without calling it.
       def helper_defined?(name, interp, env)
         false
@@ -108,6 +116,10 @@ module Cybertrain
         # Renders currently open on this interpreter (typed Integer counter).
         @depth = 0
         @last_error = ""
+        # The call of the helper that runs (item_value__forms).
+        @helper_node = INode::LEAF
+        # What `yield` prints in the template that renders now.
+        @given = Yielded::NONE
         # Whether <%= %> escapes: false while a `.text.erb` template
         # renders (a mail's text part, docs/design.md D98), as Rails leaves
         # text/plain unescaped.
@@ -123,6 +135,12 @@ module Cybertrain
         # (control.rb).
         @flow = 0
         @flow_value = nil
+        # What the block that runs gave, and the one that ended last, for
+        # gave_text__forms? (rare_values.rb).
+        @gave_text = false
+        @printed_nil = false
+        @block_text = false
+        @block_nil = false
         # The output buffer lives in an ivar rather than being passed down:
         # Spinel strings are immutable C strings that `<<` replaces, and a
         # String parameter appended to inside a nested block call is not
@@ -136,6 +154,8 @@ module Cybertrain
         @no_kwargs = {}
         @no_kwargs[""] = @no_args
         @no_kwargs.clear
+        @no_args.freeze
+        @no_kwargs.freeze
       end
 
       # Renders template into a fresh String. Re-entrant: a helper rendering
@@ -144,7 +164,8 @@ module Cybertrain
       # partials, components, mailer views), so this is where the telemetry
       # sink is told of them (docs/design.md D220): one question to it when
       # it observes none.
-      def render(template, env)
+      # given: what its `yield` prints, in a partial with a block or a layout.
+      def render(template, env, given = Yielded::NONE)
         # A `break` left the block that a helper still renders for.
         return String.new if @flow != 0
 
@@ -161,6 +182,8 @@ module Cybertrain
         saved_escape = @escape
         saved_tracks = @tracks
         saved_stack = @stack
+        saved_given = @given
+        @given = given
         @tracks = template.tracks_blocks?
         @stack = BlockStack.new if @tracks
         note_given(template.later_names, env) unless template.later_names.empty?
@@ -188,6 +211,7 @@ module Cybertrain
           @escape = saved_escape
           @tracks = saved_tracks
           @stack = saved_stack
+          @given = saved_given
         end
         result
       end
@@ -213,7 +237,8 @@ module Cybertrain
       # Renders a helper block's body, binding its first block parameter
       # (`|f|`) to arg; the environment is restored afterwards, also when the
       # body raises, as a `rescue` may go on from there.
-      def capture(block, env, arg = nil)
+      # list: all the arguments, for a block that takes more than one.
+      def capture(block, env, arg = nil, list = nil)
         return String.new if @flow != 0
 
         names = block.inames
@@ -223,8 +248,13 @@ module Cybertrain
         depth = @tracks ? open_scope(hidden, fresh, saved) : -1
         saved_out = @out
         @out = String.new
+        noted_text = @gave_text
+        noted_nil = @printed_nil
+        @gave_text = false
+        @printed_nil = false
         begin
-          if block.ib.ikind == INode::K_PARAMS || names.size > 1
+          if !list.nil? then bind_arguments(block, env, list)
+          elsif block.ib.ikind == INode::K_PARAMS || names.size > 1
             # Without one a lambda (`&f`) is called with none.
             args = []
             args << arg unless arg.nil?
@@ -235,8 +265,12 @@ module Cybertrain
           exec_nodes(block.ikids, env)
           print_value(end_flow) if @flow == INode::JUMP_NEXT
           result = @out
+          @block_text = @gave_text
+          @block_nil = @printed_nil
         ensure
           @out = saved_out
+          @gave_text = noted_text
+          @printed_nil = noted_nil
           end_block(env, depth, hidden, fresh, saved)
         end
         result
@@ -268,7 +302,9 @@ module Cybertrain
       # escaped (not in a `.text.erb` template: @escape).
       def to_output(v)
         case v
-        when nil then ""
+        when nil
+          @printed_nil = true
+          ""
         when SafeString then v.to_s
         when Cybertrain::Model
           # A RichText prints its sanitized HTML (D168).
@@ -489,6 +525,7 @@ module Cybertrain
       # it raises relocated to this template's line.
       def object_method(recv, name_sym, name_str, args, kwargs, block, env, node)
         result = nil
+        @helper_node = node
         begin
           result = @helpers.call_object_method(recv, name_sym, name_str, args, kwargs, block, self, env)
         rescue Cybertrain::Template::CallSyntaxError => e
@@ -555,7 +592,9 @@ module Cybertrain
 
         @out = String.new
         case v
-        when SafeString, String then @out << to_output(v)
+        when SafeString, String
+          @gave_text = true
+          @out << to_output(v)
         end
         nil
       end
@@ -813,9 +852,14 @@ module Cybertrain
       end
 
       # A method call with keywords. Of the values with a table here only an
-      # Integer reads any, `1.step(by: 2, to: 9)`; the others must not lose them.
+      # Integer reads any, `1.step(by: 2, to: 9)`, and a list's to_sentence; the
+      # others must not lose them.
       def keyword_call(recv, n, env)
         kwargs = n.isplat ? method_kwargs(recv, n, env) : eval_kwargs(n, env)
+        if n.isym == :to_sentence && recv.is_a?(Array) && n.ikids.empty?
+          return @helpers.list_sentence__text(recv, kwargs)
+        end
+
         v = call_method(recv, n.isym, n.istr, eval_args(n, env), kwargs, call_block_of(n, env), env, n)
         return end_flow if @flow != 0
         return v if kwargs.empty?
@@ -852,12 +896,8 @@ module Cybertrain
       end
 
       def eval_helper_call(n, env)
-        if n.istr == "yield"
-          key = n.ikids.empty? ? "__content" : "__content_#{to_s_value(eval_expr(n.ikids[0], env))}"
-          content = env[key]
-          # As Rails: a slot that nothing filled is an empty text, not nil.
-          return content.nil? ? SafeString.of("") : content
-        end
+        return eval_yield(n, env) if n.istr == "yield"
+
         block = n.ib.ikind == INode::K_NONE ? nil : call_block_of(n, env)
         v = call_helper(n.istr, eval_args(n, env), eval_kwargs(n, env), block, n, env)
         @flow == 0 ? v : end_flow
@@ -865,6 +905,7 @@ module Cybertrain
 
       def call_helper(name, args, kwargs, block, node, env)
         result = nil
+        @helper_node = node
         begin
           result = @helpers.helper_call(name, args, kwargs, block, self, env)
         rescue Cybertrain::Template::CallSyntaxError => e
@@ -1166,6 +1207,11 @@ module Cybertrain
           args = []
           args << key
           return call_closure(recv, args, node)
+        # `request.headers["Accept"]`.
+        when HelperObject
+          args = []
+          args << key
+          return object_method(recv, :[], "[]", args, @no_kwargs, nil, Cast.empty_hash, node)
         when nil then undefined(node, "[]", "nil")
         else undefined(node, "[]", type_name(recv))
         end
@@ -1314,7 +1360,7 @@ module Cybertrain
         unless args.empty?
           case sym
           when :size, :length, :count, :empty?, :any?, :none?, :reverse, :to_a, :to_s, :sum, :min, :max, :sort, :uniq,
-            :compact, :flatten, :reverse_each, :each, :find_each, :each_with_index, :to_h, :tally
+            :compact, :flatten, :to_sentence, :reverse_each, :each, :find_each, :each_with_index, :to_h, :tally
             no_args(args, node, name)
           when :include?, :join, :with_index, :zip then most_args(args, 1, node, name)
           end
@@ -1343,6 +1389,7 @@ module Cybertrain
           found
         when :join
           join_list(a, args.empty? ? "" : string_arg(args, 0, node, name), @no_args, node)
+        when :to_sentence then @helpers.list_sentence__text(a, @no_kwargs)
         when :to_a then a
         when :to_s then to_s_value(a)
         when :sum then sum_values(a, node)
@@ -1962,6 +2009,7 @@ module Cybertrain
 end
 
 require "cybertrain/template/rare_values"
+require "cybertrain/template/yielded"
 require "cybertrain/template/value_methods"
 require "cybertrain/template/control"
 require "cybertrain/template/pattern_methods"

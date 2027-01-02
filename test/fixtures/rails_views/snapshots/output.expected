@@ -6,6 +6,22 @@
 [nil, true, :a, 1.5, &quot;q\&quot;q&quot;]
 [[&quot;a&quot;, 1], [&quot;b&quot;, 2]]
 []
+=== output/capture
+<b>Ann</b>true
+<i>Ann3</i> x&lt; true 2
+<b> true 1
+[(deep)]
+in <p>p</p>
+=== output/concat
+a&lt;<b>5[&quot;apple&quot;, &quot;&lt;fig&gt;&quot;, &quot;cherry&quot;]
+in&lt;<b>x</b>-
+<p>apple&lt;fig&gt;cherry</p>
+only<i>two</i>|<ul><li>apple</li><li>&lt;fig&gt;</li><li>cherry</li></ul>
+[c]
+=== output/concat_in_a_partial
+(p&lt;[q])
+|x|(p&lt;[q])
+
 === output/escaped_arrays
 ["apple", "<fig>", "cherry"]
 apple<br><fig><br>cherry
@@ -32,6 +48,8 @@ apple, &lt;fig&gt;, cherry
 apple<br>&lt;fig&gt;<br>cherry
 <b>|&lt;i&gt;|1|
 <b>apple</b><b>&lt;fig&gt;</b><b>cherry</b>
+=== output/safe_join_flattens
+a,&lt;,<i> 123 12 | a&lt;b a1b
 === output/safe_join_of_nested_lists
 <b>|&lt;i&gt;|1|
 === output/safe_text

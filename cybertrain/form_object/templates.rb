@@ -27,7 +27,7 @@ module Cybertrain
       out = Array.new(0) { FormBuilder.new(nil, "") }
       return out if model.nil?
 
-      base = field_name("#{name}_attributes")
+      base = inner_name("#{name}_attributes")
       kept = model.nested_records__nested(name)
       given = args.size > 1 ? args[1] : kept
       listed = false
@@ -38,8 +38,10 @@ module Cybertrain
       when nil then return out
       when Array
         given.each_with_index { |item, i| out << nested_builder__form(item, "#{base}[#{i}]") }
+        listed = true
       else out << nested_builder__form(given, listed ? "#{base}[0]" : base)
       end
+      out.each { |builder| builder.listed_in!(base) } if listed
       out
     end
 
@@ -47,11 +49,11 @@ module Cybertrain
     def nested_builder__form(item, scope)
       case item
       when Cybertrain::Model
-        builder = FormBuilder.new(item, scope)
+        builder = child__form(item, scope)
         builder.nested_record_id!(item.id.to_s) if item.persisted?
         builder
       when FormObject
-        builder = FormBuilder.new(item, scope)
+        builder = child__form(item, scope)
         if item.persisted?
           id = (item.to_key || [0])[0]
           case id
@@ -72,9 +74,7 @@ module Cybertrain
       when nil then nil
       # Its public methods alone, whatever a class above it shows.
       when FormObject then model.call_view_method(sym)
-      else
-        value = model.read_attribute(sym)
-        value.nil? ? model.call_view_method(sym) : value
+      else stored_value__form(model, sym)
       end
     end
   end

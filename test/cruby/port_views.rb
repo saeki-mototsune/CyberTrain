@@ -30,6 +30,9 @@ end
 # path => the ids of its rules, sorted.
 def rules_of(findings) = findings.group_by(&:path).transform_values { |found| found.map { |f| f.rule.id }.sort }
 
+# The texts of the findings of one rule.
+def texts_of(findings, rule) = findings.select { |found| found.rule.id == rule }.map(&:text)
+
 # Lines a template holds as they are.
 AS_IS = <<~'ERB'.lines(chomp: true)
   <%= @article.title %>
@@ -45,12 +48,28 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= link_to("Show", @article) %>
   <%= link_to "All", { action: :index } %><%= url_for(action: "index", page: 2) %><%= url_for(page: 2) %>
   <%= button_to "Delete", @article, method: :delete, data: { turbo_confirm: "Sure?" } %>
-  <%= image_tag "a.png", alt: "A", size: 20 %>
+  <%= link_to @article, class: "x" do %>y<% end %><%= link_to "x", @article, target: "_blank", rel: "nofollow", method: :delete %>
+  <%= link_to "x", :back %><%= link_to "x", action: "index" %><%= link_to "x", @article, { class: "y" } %><%= link_to @article %>
+  <%= button_to @article, form: { class: "x" }, params: { a: 1 } do %>y<% end %><%= button_to "x", { action: :index }, class: "y" %>
+  <%= link_to_if @open, "x", @article, { class: "y" } %><%= link_to_unless(@open, "x", @article) { "y" } %>
+  <%= current_page?(action: "index") %><%= current_page?("/x", check_parameters: true, method: :post) %>
+  <%= tag(:meta, name: "x") %><%= tag("p", { class: "x" }, true) %><p <%= tag.attributes(id: 1) %>>x</p>
+  <%= tag.div data: { ids: [1, 2], x: { a: 1 } } %><%= content_tag :p, "x", data: { a: [1] } %><%= t("x", scope: "y") %>
+  <%= submit_tag "x" do %>y<% end %><%= mail_to "a@b" do %>y<% end %><%= time_tag @article.starts_at do %>y<% end %>
+  <%= form_with model: @article do |article| %><%= article.submit %><% end %><% @articles.each do |article| %><%= article.title %><% end %>
+  <%= image_tag "a.png", alt: "A", size: 20, aria: { hidden: true } %>
+  <%= javascript_include_tag "a", "b", defer: true %>
+  <%= image_url("a.png") %>
+  <%= image_url "a.png", host: "cdn.test" %><%= stylesheet_link_tag "a", integrity: "sha384-x", nopush: true %>
+  <%= stylesheet_link_tag "a", preload_links_header: false %><%= image_tag "a.png", integrity: true, host: "a%d" %>
+  <%= auto_discovery_link_tag :atom, { action: "feed" }, { title: "News" } %>
+  <%= auto_discovery_link_tag :rss, action: "feed", page: 2 %>
+  <%= video_tag "a.mp4", "a.ogv", controls: true %>
   <%= tag.a "x", href: "/", target: "_blank", data: { a: "b" } %>
   <%= tag.div class: "x" do %>y<% end %>
   <%= content_tag :p, "x", data: { a: "b" } %>
   <%= stylesheet_link_tag "application" %>
-  <%= turbo_frame_tag dom_id(@article) do %>x<% end %>
+  <%= turbo_frame_tag dom_id(@article) do %>x<% end %><%= turbo_frame_tag @article, :edit, loading: :lazy, role: "x" do %>x<% end %>
   <%= turbo_stream_from @article %><%= turbo_stream_from @article, :comments, id: "feed", channel: "Turbo::StreamsChannel" %>
   <%= turbo_stream.replace([@article, :meta], partial: "article", locals: { article: @article }, method: :morph) %>
   <%= turbo_stream.append "list", partial: "article", collection: @articles, as: :article %>
@@ -62,11 +81,21 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= truncate @article.title, length: 20 %>
   <%= render "form", article: @article %>
   <%= render partial: "article", collection: @articles, as: :article %>
+  <%= render "box", a: 1 do %>x<% end %><%= render layout: "t/box", locals: { a: 1 } do |b| %><%= b %><% end %>
+  <%= render partial: "a", collection: @a, cached: true, layout: "t/box", spacer_template: "b" %>
+  <%= render partial: "a", object: @a, as: :b, formats: [:html] %><%= render @articles, cached: true %>
   <%= render component: "card", title: "x" do %>y<% end %>
   <% content_for :title, "x" %><%= yield(:title) %>
   <%= form_with model: @article do |f| %><%= f.text_field :title, class: "x" %><% end %>
   <%= form_with model: @article do |f| %><%= f.check_box :open, id: nil %><% end %>
   <%= form_with url: "/search" do |f| %><%= f.text_field :q, value: params[:q] %><% end %>
+  <%= form_with model: @article do |f| %><%= f.text_field :title, { class: "x" } %><%= f.textarea :body, id: "y", name: "z" %><% end %>
+  <%= form_with model: @article do |f| %><%= f.checkbox :open, {}, "a", "b" %><%= f.month_field :on %><%= f.object.title %><% end %>
+  <%= form_with model: @article do |f| %><%= f.select :state, @states, { prompt: true }, { class: "x" } %><%= f.button "x", class: "y" %><% end %>
+  <%= form_with model: @article do |f| %><%= f.select :state do %><option>x</option><% end %><%= f.field_id :title, :hint %><% end %>
+  <%= form_with model: @article do |f| %><%= f.label :title do |l| %><%= l.translation %><% end %><%= f.select(*@given) %><% end %>
+  <%= form_with model: @article do |f| %><%= f.fields :author, model: @author do |g| %><%= g.text_field :name %><% end %><%= f.collection_check_boxes :ids, @all, :id, :name, {}, { object: 1 } %><% end %>
+  <%= form_with model: @article do |f| %><%= f.rich_text_area :body, placeholder: "x" %><%= f.submit "x", object: 1 %><% end %>
   <%= form_with model: @article, multipart: true do |f| %><%= f.file_field :image %><% end %>
   <%= @article.errors.full_messages.join %><%= flash[:notice] %><%= params[:q] %>
   <%= @articles.first.title %><%= @articles.take(2).size %>
@@ -95,6 +124,10 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= @articles.first(4).size %><%= @articles.last(2).size %><%= "%.1f" % @x %><%= "-" * 3 %><%= [1] * 3 %>
   <%= @articles.index_by(&:title).size %><%= @pairs.to_h.size %><%= @articles.map(&:title).tally.size %>
   <% while x > 1 %><% x -= 1 %><% end %><% for a in @articles %>x<% end %><%= defined?(@a) %><%= @a.to_i rescue 0 %>
+  <%= label_tag :a, class: "l" do %>x<% end %><%= button_tag type: "button" do %>x<% end %><%= email_field_tag :a, "x", class: "y" %>
+  <%= number_field_tag :a, 1, in: 1..9 %><%= radio_button_tag :a, 1, true, id: "x" %><%= fieldset_tag "x" do %>y<% end %>
+  <%= select_tag :a, grouped_options_for_select(@groups, 1, prompt: "x"), { include_blank: true } %>
+  <%= text_area_tag :a, "x", size: "1x2" %><%= options_from_collection_for_select(@articles, :id, :title, disabled: ->(a) { a }) %>
   <%# locals: (title:, size: 1, **options) %><%= title %><%= tag.p(**options) %>
 ERB
 
@@ -123,53 +156,26 @@ HITS = {
   "views.return" => "<% return if @a.nil? %>x",
   "views.syntax" => "<% @a.title = \"x\" %>",
   "views.kernel_method" => "<%= format(\"%.1f\", @x) %>",
-  "views.link_block" => "<%= link_to @article do %>x<% end %>",
-  "views.link_options" => "<%= link_to \"x\", @article, target: \"y\" %>",
-  "views.link_method" => "<%= link_to \"x\", @article, method: :delete %>",
-  "views.button_options" => "<%= button_to \"x\", @article, params: { a: 1 } %>",
-  "views.form_options" => "<%= form_with model: @article, id: \"x\" do |f| %>x<% end %>",
-  "views.multipart" => "<%= form_with model: @article do |f| %><%= f.file_field :image %><% end %>",
-  "views.form_for" => "<%= form_for @article do |f| %>x<% end %>",
-  "views.url_options" => "<%= link_to \"x\", action: \"index\" %>",
-  "views.image_options" => "<%= image_tag \"a.svg\", aria: { hidden: \"true\" } %>",
+  "views.form_options" => "<%= form_with model: @article, builder: @b do |f| %>x<% end %>",
   "views.stylesheet" => "<%= stylesheet_link_tag :app %>",
-  "views.script_options" => "<%= javascript_include_tag \"a\", \"b\" %>",
-  "views.frame" => "<%= turbo_frame_tag @article, :edit do %>x<% end %>",
-  "views.duration" => "<%= distance_of_time_in_words(@seconds) %>",
+  "views.frame" => "<%= turbo_frame_tag \"a\", { class: \"x\" } do %>x<% end %>",
   "views.helper_options" => "<%= sanitize @article.body, scrubber: @scrubber %>",
-  "views.dropped_options" => "<%= truncate @article.title, separator: \" \" %>",
-  "views.dropped_block" => "<%= label_tag \"x\" do %>y<% end %>",
-  "views.translate_scope" => "<%= t(\"x\", scope: \"y\") %>",
-  "views.tag_call" => "<%= tag(:meta, name: \"x\") %>",
-  "views.tag_attributes" => "<p <%= tag.attributes(id: 1) %>>x</p>",
-  "views.data_array" => "<%= tag.div data: { ids: [1, 2] } %>",
-  "views.content_for_read" => "<%= content_for(:title) %>",
-  "views.provide" => "<% provide :title, \"x\" %>",
-  "views.capture" => "<% x = capture do %>y<% end %>",
-  "views.request_objects" => "<%= request.path %>",
-  "views.field_tag" => "<%= button_tag \"x\" %>",
-  "views.asset_url" => "<%= image_url(\"a.png\") %>",
-  "views.media_tag" => "<%= video_tag \"a.mp4\" %>",
+  "views.dropped_options" => "<%= rails_blob_path @article.image, as: \"x\" %>",
+  "views.dropped_block" => "<%= t(\"x\") do |text| %>y<% end %>",
+  "views.request_objects" => "<%= session[:a] %>",
   "views.turbo_tag" => "<%= turbo_include_tags %>",
-  "views.missing_helper" => "<%= token_list(\"a\", b: true) %>",
+  "views.missing_helper" => "<%= cdata_section(\"a\") %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",
   "views.paginate" => "<%= paginate @articles, articles_path, param_name: :p %>",
-  "views.render_layout" => "<%= render layout: \"t/box\", locals: { a: 1 } do %>x<% end %>",
-  "views.render_block" => "<%= render \"box\" do %>x<% end %>",
-  "views.render_options" => "<%= render partial: \"a\", collection: @a, cached: true %>",
+  "views.render_block" => "<%= render partial: \"box\" do %>x<% end %>",
+  "views.render_options" => "<%= render partial: \"a\", variants: [:phone] %>",
   "views.render_other" => "<%= render template: \"a/b\" %>",
   "views.component_render" => "<%= render CardComponent.new(title: \"x\") %>",
-  "views.form_textarea" => "<%= form_with model: @a do |f| %><%= f.textarea :body %><% end %>",
-  "views.form_checkbox" => "<%= form_with model: @a do |f| %><%= f.checkbox :open %><% end %>",
-  "views.form_button" => "<%= form_with model: @a do |f| %><%= f.button \"x\" %><% end %>",
-  "views.form_method" => "<%= form_with model: @a do |f| %><%= f.month_field :x %><% end %>",
-  "views.form_block" => "<%= form_with model: @a do |f| %><%= f.label :x do %>y<% end %><% end %>",
-  "views.form_attribute" => "<%= form_with model: @a do |f| %><%= f.text_field :x, id: \"y\" %><% end %>",
-  "views.form_positional" => "<%= form_with model: @a do |f| %><%= f.text_field :x, { class: \"y\" } %><% end %>",
-  "views.check_box_values" => "<%= form_with model: @a do |f| %><%= f.check_box :x, {}, \"a\", \"b\" %><% end %>",
-  "views.select_options" => "<%= form_with model: @a do |f| %><%= f.select :x, @xs, {}, { class: \"y\" } %><% end %>",
+  "views.form_method" => "<%= form_with model: @a do |f| %><%= f.weekday_select :x %><% end %>",
+  "views.form_block" => "<%= form_with model: @a do |f| %><%= f.text_field :x do %>y<% end %><% end %>",
+  "views.form_arguments" => "<%= form_with model: @a do |f| %><%= f.select :x %><% end %>",
+  "views.field_options" => "<%= form_with model: @a do |f| %><%= f.date_select :x, { year_format: 1 }, { class: \"y\" } %><% end %>",
   "views.rich_text_editor" => "<%= form_with model: @a do |f| %><%= f.rich_text_area :x do %>y<% end %><% end %>",
-  "views.rich_text_options" => "<%= form_with model: @a do |f| %><%= f.rich_text_area :x, rows: 3 %><% end %>",
   "views.errors_each" => "<% @article.errors.each do |attr, message| %>x<% end %>",
   "views.errors_method" => "<%= @article.errors.as_json %>",
   "views.params_method" => "<%= params.permit(:q) %>",
@@ -407,6 +413,48 @@ test "every rule of views, helpers and assets is found, but the one for routed p
   assert_equal %w[views.pwa], ids - FOUND.map { |finding| finding.rule.id }
 end
 
+test "what an asset helper refuses when it renders" do
+  {
+    "stylesheet_link_tag \"a\", :app" => "views.stylesheet", "stylesheet_link_tag :all, media: \"all\"" => "views.stylesheet",
+    "javascript_include_tag \"a\", :all" => "views.stylesheet",
+    "stylesheet_link_tag \"a\", preload_links_header: true" => "views.helper_options",
+    "javascript_include_tag \"a\", { preload_links_header: true }" => "views.helper_options",
+    "javascript_include_tag \"a\", host: \"a%d.test\"" => "views.helper_options",
+    "asset_path \"a\", host: \"a%d.test\"" => "views.helper_options",
+    "image_url \"a\", host: \"a%d.test\"" => "views.helper_options",
+    "path_to_image \"a\", host: \"a%d.\#{x}\"" => "views.helper_options",
+    "stylesheet_link_tag \"a\", integrity: true" => "views.helper_options",
+    "preload_link_tag \"a.js\", integrity: true" => "views.helper_options",
+    "javascript_include_tag \"a\", \"Integrity\" => true" => "views.helper_options",
+    "auto_discovery_link_tag :rss, \"/f\", hreflang: \"en\"" => "views.helper_options",
+    "auto_discovery_link_tag :rss, \"/f\", { class: \"a\" }" => "views.helper_options",
+    "auto_discovery_link_tag :xml, \"/f\"" => "views.helper_options"
+  }.each do |call, rule|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, [rule]], [call, found.map { |finding| finding.rule.id }]
+  end
+  # A file of that name is one in Rails too.
+  found, = scan("app/views/a/b.html.erb" => "<%= javascript_include_tag :app %>", "app/assets/javascripts/app.js" => "")
+  assert_equal [], found.map { |finding| finding.rule.id }
+end
+
+test "an asset's address that app/helpers asks for, unless a route may have the name" do
+  calls = %w[image_path image_url asset_url audio_path path_to_image]
+  calls.each do |name|
+    helper = "module AHelper\n  def icon(x) = #{name}(x)\nend\n"
+    found, = scan("app/helpers/a_helper.rb" => helper)
+    assert_equal [name, ["helpers.template_helper"]], [name, found.map { |finding| finding.rule.id }]
+  end
+  drawn = { "app/helpers/a_helper.rb" => "module AHelper\n  def icon(x) = image_path(x) + asset_path(x)\nend\n" }
+  ["resources :images", "get \"x\", as: :image", "get \"/image\" => \"a#b\""].each do |line|
+    found, = scan(drawn.merge("config/routes.rb" => "Rails.application.routes.draw do\n  #{line}\nend\n"))
+    assert_equal [line, []], [line, found.map { |finding| finding.rule.id }]
+  end
+  found, = scan(drawn.merge("app/views/a/b.html.erb" => "<%= image_path x, host: \"a%d\" %>",
+                            "config/routes/a.rb" => "resource :image\n"))
+  assert_equal [], found.map { |finding| finding.rule.id }
+end
+
 test "pwa templates that a route draws are to be moved" do
   routes = "Rails.application.routes.draw do\n  get \"manifest\" => \"rails/pwa#manifest\"\nend\n"
   found, = scan("config/routes.rb" => routes, "app/views/pwa/manifest.json.erb" => "{}")
@@ -430,9 +478,55 @@ test "the columns come from schema.rb, structure.sql or the migrations; without 
   assert_equal [], scan(view).first
 end
 
+test "a form builder is the name of its own block, and a record's column is no method of it" do
+  schema = { "db/schema.rb" => "create_table(\"a\") { |t| t.string \"title\" }" }
+  found, = scan(schema.merge("app/views/a/b.html.erb" => "<%= fields_for :x do |x| %><%= x.label :a %><%= x.nope %><% end %>" \
+                                                         "<% @xs.each do |x| %><%= x.title %><% end %>",
+                             "app/views/a/_c.html.erb" => "<%= form.title %><%= form.text_field :a %><%= form.nope %>"))
+  assert_equal %w[form.nope x.nope], texts_of(found, "views.form_method").sort
+  assert_equal 2, found.size
+end
+
+test "a Hash for an attribute that is no list of names" do
+  { "tag.p(style: { color: \"red\" })" => 1, "link_to(\"x\", \"/\", style: { color: \"red\" })" => 1,
+    "button_to(\"x\", \"/\", params: { a: 1 }, style: { a: 1 })" => 1, "button_to(\"x\", \"/\", params: { a: 1 })" => 0,
+    "select_tag(:a, @b, html: { required: true })" => 1, "text_field_tag(:a, 1, { style: {} })" => 1,
+    "tag.p(data: { a: 1 }, aria: { b: 2 }, class: { c: true })" => 0, "select_tag(:a, @b, class: { c: true })" => 0 }.each do |call, count|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, ["views.helper_options"] * count], [call, found.map { |finding| finding.rule.id }]
+  end
+end
+
+test "a block's tag is no builder of elements" do
+  found, = scan("app/views/a/b.html.erb" => "<% @tags.each do |tag| %><%= tag.name(1, 2) %><% end %><%= tag.name(1, 2) %>")
+  assert_equal %w[views.method_arguments views.helper_options], found.map { |finding| finding.rule.id }
+end
+
+test "a block that Rails uses and a helper here does not" do
+  { "t(\"a\") { |text| text }" => "views.dropped_block", "translate(:a) { 1 }" => "views.dropped_block",
+    "highlight(@a, \"b\") { |found| found }" => "views.helper_options" }.each do |call, rule|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, [rule]], [call, found.map { |finding| finding.rule.id }]
+  end
+end
+
+test "helpers that answer after the application's own" do
+  { "to_sentence(@xs, last_word_connector: \" or \")" => 0, "to_sentence(@xs, conector: 1)" => 1, "escape_once(@a)" => 0,
+    "dom_class(@a, :edit)" => 0, "dom_target(@a, :x)" => 0, "field_id(:a, :b, index: 1)" => 0, "field_name(:a)" => 1,
+    "@xs.to_sentence(words_connector: \", \")" => 0 }.each do |call, count|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, ["views.helper_options"] * count], [call, found.map { |finding| finding.rule.id }]
+  end
+end
+
+test "a missing helper that is called by its bare name" do
+  found, = scan("app/views/a/b.html.erb" => "<%= select_tag :zone, time_zone_options_for_select %>")
+  assert_equal [["views.missing_helper", "time_zone_options_for_select"]], found.map { |finding| [finding.rule.id, finding.text] }
+end
+
 test "the line and the text of a finding are the template's own" do
-  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @x.y = [1,\n2] %>\n<%= x %>\n<%= link_to \"x\",\n  request.path %>")
-  assert_equal [["views.syntax", 3, "@x.y = [1,"], ["views.request_objects", 7, "request"]],
+  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @x.y = [1,\n2] %>\n<%= x %>\n<%= link_to \"x\",\n  session[:a] %>")
+  assert_equal [["views.syntax", 3, "@x.y = [1,"], ["views.request_objects", 7, "session"]],
                found.map { |finding| [finding.rule.id, finding.line, finding.text] }
 end
 
@@ -450,11 +544,64 @@ test "notice and alert are read from the flash" do
   assert_equal 0, facts[:names_to_check][:bare]
 end
 
-test "a file field in a partial needs multipart: on the form that renders it" do
-  found, = scan("app/views/a/new.html.erb" => "<%= form_with model: @a do |form| %>\n<%= render \"image\", form: form %>\n<% end %>",
-                "app/views/a/_image.html.erb" => "<%= form.file_field :image %>")
-  assert_equal [["views.multipart", "app/views/a/new.html.erb", 1]],
-               found.map { |finding| [finding.rule.id, finding.path, finding.line] }
+test "the names of a request are read, and a method they do not have is reported" do
+  found, facts, = scan("app/views/a/b.html.erb" => "<%= request.path %><%= request.format.html? %><%= controller_name %>" \
+                                                   "<%= request.headers[\"X\"] %><%= controller.action_name %>" \
+                                                   "<%= request.cookie_jar %><%= controller.helpers %><%= response.body %>" \
+                                                   "<%= request.format.to_s %><%= request.format.symbol %><%= request.format.nil? %>" \
+                                                   "<%= request.format.size %><%= request.format.to_s.upcase %>",
+                       "app/views/a/_row.html.erb" => "<%= request.title %>",
+                       "app/views/a/c.html.erb" => "<%= render \"row\", request: @request %>")
+  assert_equal ["request.cookie_jar", "controller.helpers", "response.body", "request.format.size"], texts_of(found, "views.request_objects")
+  assert_equal 1, facts[:names_to_check][:bare]
+end
+
+test "the names of a request in a mail, and in app/helpers" do
+  found, = scan("app/mailers/a_mailer.rb" => "class AMailer < ApplicationMailer\nend\n",
+                "app/views/a_mailer/b.html.erb" => "<%= request.host %><%= controller_name %>",
+                "app/helpers/a_helper.rb" => "module AHelper\n  def here = request.path\n  def name = controller_name\nend\n")
+  assert_equal %w[request controller_name], texts_of(found, "views.mail_url")
+  assert_equal %w[request controller_name], texts_of(found, "helpers.request_objects")
+end
+
+test "the methods of a request's names are those they answer" do
+  source = File.read("cybertrain/template/request_object.rb")
+  { "request" => "RequestObject", "response" => "ResponseObject", "controller" => "ControllerObject" }.each do |name, type|
+    arms = source[/class #{type} .*?\n    end\n/m].scan(/when ((?::\w+\??(?:, )?)+) then/).flat_map { |(names)| names.scan(/\w+\??/) }
+    assert_equal [name, arms.sort], [name, TABLES::REQUEST_METHODS.fetch(name).sort]
+  end
+end
+
+test "the options of the text and time helpers" do
+  known = "<%= truncate @a, length: 5, separator: \" \", escape: false %><%= truncate @a, { omission: \"-\" } %>" \
+          "<%= pluralize 2, \"ox\", plural: \"oxen\" %><%= pluralize 2, \"ox\", \"oxen\" %><%= time_tag @a, rel: \"x\" %>" \
+          "<%= distance_of_time_in_words @a, include_seconds: true %><% content_for :a, \"x\", { flush: true } %>" \
+          "<%= content_for :a %><% provide :a, \"x\" %><% x = capture do %>y<% end %><% concat x %><%= j x %>" \
+          "<%= simple_format @a, class: \"x\" %><%= simple_format @a, {}, wrapper_tag: \"div\" %>" \
+          "<%= simple_format @a, { id: 1 }, { sanitize: false } %><%= simple_format @a, {}, **@b %>"
+  assert_equal [], scan("app/views/a/b.html.erb" => known).first.map(&:text)
+  refused = ["truncate @a, size: 5", "truncate @a, { size: 5 }", "pluralize 2", "strip_tags @a, 1", "j", "provide :a, 1, 2",
+             "distance_of_time_in_words 1, 2, 3", "simple_format @a, wrapper_tag: \"div\"", "simple_format @a, { sanitize: false }",
+             "simple_format @a, {}, id: 1", "simple_format @a, {}, { id: 1 }", "content_for :a, \"x\", flash: true"]
+  refused.each do |call|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, ["views.helper_options"]], [call, found.map { |finding| finding.rule.id }]
+  end
+end
+
+test "form_with, form_for and form_tag take Rails' options, and the two of a builder are reported" do
+  known = ["form_with(model: @a, id: 1, html: { class: 1 }, namespace: :x) { |f| }", "form_with(model: [:b, @a], url: false)",
+           "form_for(@a, as: :b, html: { multipart: true }, index: 1) { |f| }", "form_tag(\"/x\", method: :get, class: 1) { }",
+           "form_tag({ action: :index }, { id: 1 })", "fields_for(:a, @a, index: 1) { |f| }", "fields(model: @a) { |f| }"]
+  known.each { |call| assert_equal [call, []], [call, scan("app/views/a/b.html.erb" => "<%= #{call} %>").first.map(&:text)] }
+  refused = ["form_with(model: @a, builder: B) { |f| }", "form_with(model: nil) { |f| }", "form_with(action: :index) { |f| }",
+             "form_for(@a, { builder: B }) { |f| }", "form_with(url: \"/\", as: :a) { |f| }", "form_with(url: \"/\", remote: true) { |f| }",
+             "form_for(@a, scope: :b) { |f| }", "form_for(:b, model: @a) { |f| }", "form_for(@a, local: false) { |f| }",
+             "form_for(@a, class: \"c\") { |f| }", "form_for(@a, { id: \"i\" }) { |f| }"]
+  refused.each do |call|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, ["views.form_options"]], [call, found.map { |finding| finding.rule.id }.grep(/form/)]
+  end
 end
 
 test "names whose types the views do not show are counted" do
@@ -465,7 +612,7 @@ end
 test "a file that cannot be read is named, and the others are scanned" do
   assert_equal({}, UNREAD)
   found, _, unread = scan("app/views/a/bad.html.erb" => "<% if %>", "app/views/a/latin.html.erb" => "caf\xE9".b,
-                          "app/views/a/good.html.erb" => "<%= request.path %>", "app/helpers/bad.rb" => "def (",
+                          "app/views/a/good.html.erb" => "<%= cookies[:a] %>", "app/helpers/bad.rb" => "def (",
                           "config/locales/en.yml" => "en: [", "package.json" => "{")
   assert_equal %w[app/helpers/bad.rb app/views/a/bad.html.erb app/views/a/latin.html.erb config/locales/en.yml
                   package.json], unread.keys.sort
@@ -507,7 +654,7 @@ end
 test "tags that only a method or a loop can hold are read, whatever Prism says" do
   found, _, unread = scan("app/views/layouts/a.html.erb" => "<head><%= csrf_meta_tags %></head>\n<%= yield %>\n" \
                                                             "<%= yield :b %>\n<% next if @a %>\n<% break %>\n" \
-                                                            "<%= yield # c %>\n<%= @a.each { it } %>\n<%= request.path %>\n")
+                                                            "<%= yield # c %>\n<%= @a.each { it } %>\n<%= cookies[:a] %>\n")
   assert_equal({}, unread)
   places = found.map { |finding| [finding.line, finding.rule.id] }.reject { |line, _| line == 7 }
   # The parser stops at the first tag it refuses.
@@ -526,7 +673,7 @@ end
 # file; the bound is far above what they take.
 test "large files take time in proportion" do
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  found, _, unread = scan("app/views/a/b.html.erb" => "\u00E9 <%= request.path %>\n" * 20_000,
+  found, _, unread = scan("app/views/a/b.html.erb" => "\u00E9 <%= cookies[:a] %>\n" * 20_000,
                           "app/javascript/a.js" => "import a from \"lexxy\" // \u00E9\n" * 20_000,
                           "config/locales/en.yml" => "en:\n#{(1..20_000).map { |n| "  k#{n}: v\n" }.join}  k7: w\n")
   assert_equal({}, unread)
@@ -558,10 +705,11 @@ end
 
 # The Turbo Streams' helpers and builder are held to these tables by the
 # package cybertrain-hotwire, which has their sources.
-SOURCE = %w[helpers cache_helpers form_builder interpreter rare_values].to_h do |name|
+SOURCE = %w[helpers render_helpers asset_helpers text_helpers form_tags form_helpers cache_helpers form_builder form_builder/calls form_builder/dates
+            interpreter rare_values].to_h do |name|
   [name, File.read("cybertrain/template/#{name}.rb")]
 end
-HELPER_CALLS = SOURCE.values_at("helpers", "cache_helpers")
+HELPER_CALLS = SOURCE.values_at("helpers", "render_helpers", "asset_helpers", "text_helpers", "form_tags", "form_helpers", "cache_helpers")
                      .flat_map { |text| Ast.calls(Prism.parse(text).value) }
 
 # The literal calls `check!("helper", ...)`: name => its arguments.
@@ -574,33 +722,27 @@ end
 def names_in(node)
   return node.elements.map { |element| Ast.literal(element) } if node.is_a?(Prism::ArrayNode)
 
-  list = SOURCE["helpers"][/^\s*#{node.slice} = (%w\[.*?\]|\[.*?\])/m, 1]
+  list = SOURCE.values_at("helpers", "text_helpers", "form_tags", "form_helpers", "form_builder").join[/^\s*#{node.slice[/\w+\z/]} = (%w\[.*?\]|\[.*?\])/m, 1]
   Prism.parse(list).value.statements.body.first.elements.map { |element| Ast.literal(element) }
 end
 
 test "the helpers' numbers of arguments are those they check" do
   checks(:helper_arity!).each do |name, (_, _, least, most)|
-    next if name == "render"
+    # Two at most only where the first is a record.
+    next if %w[render turbo_frame_tag].include?(name) || TABLES::AFTER_OWN.include?(name)
 
     limits = [least, most].map { |node| node.slice[/\d+\z/] || node.slice }
     # `block.nil? ? 1 : 0`: the table has the one without a block.
     limits[1] = most.slice[/\? (\d+) :/, 1] if most.is_a?(Prism::IfNode)
-    assert_equal [name, *limits.map(&:to_i)], [name, *TABLES::BUILT_IN.fetch(name).first(2)]
+    assert_equal [name, *limits.map(&:to_i)], [name, *(TABLES::BUILT_IN[name] || TABLES::AFTER_OWN.fetch(name)).first(2)]
   end
 end
 
 test "the helpers' keywords are those they check" do
   checks(:helper_keywords!).each do |name, (_, _, known)|
-    assert_equal [name, names_in(known).sort], [name, TABLES::BUILT_IN.fetch(name)[2].sort]
-  end
-end
-
-test "the keywords of the helpers that check none are those they read" do
-  { "link_to" => %w[method], "button_to" => [], "form_with" => %w[local], "truncate" => [] }.each do |name, special|
-    body = SOURCE["helpers"][/^      def #{name}\(.*?^      end/m]
-    read = body.scan(/kwargs\["(\w+)"\]|kwarg_attr\(kwargs, "(\w+)"/).flatten.compact.uniq
-    known = TABLES::BUILT_IN.fetch(name)[2]
-    assert_equal [name, (read | special).sort], [name, (known | special).sort]
+    # simple_format's keywords are attributes but behind those.
+    table = name == "simple_format" ? TABLES::FORMAT_OPTIONS : (TABLES::BUILT_IN[name] || TABLES::AFTER_OWN.fetch(name))[2]
+    assert_equal [name, names_in(known).sort], [name, table.sort]
   end
 end
 
@@ -612,8 +754,38 @@ test "the helpers' names are the generator's reserved ones" do
 end
 
 test "the form builder's methods are those it answers" do
-  body = SOURCE["form_builder"][/^    def call_method\(.*?^    end/m]
-  assert_equal body.scan(/when (:.*?) then/).flat_map { |(names)| names.scan(/\w+/) }.sort, TABLES::FORM.keys.sort
+  body = SOURCE["form_builder"][/^    def call_method\(.*?^    end/m] +
+         SOURCE["form_builder/calls"][/^      def builder_call__forms\(.*?^      end/m]
+  answered = body.scan(/when (:\w+(?:, :\w+)*)/).flat_map { |(names)| names.scan(/\w+/) }
+  assert_equal answered.uniq.sort, TABLES::FORM.keys.sort
+end
+
+test "what the block of a label or of a collection's boxes gets answers a few methods" do
+  found, = scan("app/views/a/b.html.erb" => "<%= form_with model: @a do |f| %><%= f.collection_check_boxes :ids, @all, :id, :name do |b| %>" \
+                                            "<%= b.label(class: \"x\") { b.check_box(class: \"y\") } %><%= b.text %><%= b.object.title %><%= b.radio_button %>" \
+                                            "<% end %><%= f.label(:x) { |l| l.translation } %><%= f.label(:x) { |l| l.text } %><% end %>")
+  assert_equal %w[b.radio_button l.text], texts_of(found, "views.form_method")
+  calls = SOURCE["form_builder/calls"]
+  answered = %w[choice_call__forms label_call__forms].flat_map do |name|
+    calls[/^      def #{name}\(.*?^      end/m].scan(/when (:\w+(?:, :\w+)*)/).flat_map { |(names)| names.scan(/\w+/) }
+  end
+  assert_equal answered.uniq.sort, TABLES::FORM_PARTS.values.flatten.uniq.sort
+end
+
+test "a field of f.fields is one of a form builder" do
+  found, = scan("app/views/a/b.html.erb" => "<%= form_with model: @a do |f| %><%= f.fields :b do |g| %><%= g.weekday_select :c %><% end %><% end %>" \
+                                            "<%= fields :b do |h| %><%= h.weekday_select :c %><% end %>")
+  assert_equal ["g.weekday_select :c", "h.weekday_select :c"], texts_of(found, "views.form_method")
+end
+
+test "the options a field refuses are those that raise" do
+  listed = ->(file, name) { SOURCE[file][/^    #{name} = %w\[(.*?)\]/m, 1].split }
+  assert_equal listed.call("form_builder", "REFUSED_KEYS"), TABLES::FIELD_REFUSED
+  assert_equal listed.call("form_builder/dates", "DATE_REFUSED_KEYS"), TABLES::DATE_REFUSED
+end
+
+test "the options of render partial: are those it takes" do
+  assert_equal SOURCE["render_helpers"][/RENDER_OPTIONS = %w\[(.*?)\]/m, 1].split.sort, TABLES::RENDER_OPTIONS.sort
 end
 
 test "the values' methods are those the interpreter answers" do
@@ -625,7 +797,7 @@ test "the values' methods are those the interpreter answers" do
 end
 
 test "the helpers that need a request are those that ask for one" do
-  bound = SOURCE["helpers"].scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
+  bound = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags", "form_helpers").join.scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
   assert_equal bound.sort, TABLES::REQUEST_BOUND.sort
 end
 

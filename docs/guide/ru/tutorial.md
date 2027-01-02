@@ -1,5 +1,5 @@
 ---
-source_sha256: c9264e291153ef56731bc51fc2db973ce3fb1cf16b5be598f7cfc4c2e3d2c865
+source_sha256: bd69991057e6e2a02ff3e6a256f7df67b23790a0dd3ccb9672a28984e1ce0dd8
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -613,7 +613,7 @@ end
 > В Spinel нет `eval`, поэтому шаблоны интерпретируются: грамматика — от Ruby,
 > а методы, которые можно вызвать у значения, —
 > [список](template-language.md#per-type-method-table). Констант вроде
-> `Time.now` в нём нет. У `link_to` нет опции `method:`; используйте
+> `Time.now` в нём нет. Для удаления `link_to` нужен JavaScript; используйте
 > `button_to`. Как и в Rails, партиал видит переменные экземпляра и переданные
 > ему локальные переменные, поэтому `comments/_form` читает `@article`, а
 > `comment` ему передают.

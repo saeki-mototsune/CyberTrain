@@ -1,0 +1,20 @@
+<%= preload_link_tag "/a.css" %>
+<%= preload_link_tag "/a.js" %>
+<%= preload_link_tag "/a.vtt" %>
+<%= preload_link_tag "/a.mp4", as: "video", type: "video/webm" %>
+<%= preload_link_tag "/a.woff2" %>
+<%= preload_link_tag "/a.TTF" %>
+<%= preload_link_tag "/a.woff", crossorigin: "use-credentials" %>
+<%= preload_link_tag "/a.woff", crossorigin: false %>
+<%= preload_link_tag "/a.woff", crossorigin: "" %>
+<%= preload_link_tag "/a.bin", as: "font" %>
+<%= preload_link_tag "/a.bin", as: :font %>
+<%= preload_link_tag "/a.json", as: "fetch", crossorigin: true %>
+<%= preload_link_tag "/a.mjs", type: "module", as: "script" %>
+<%= preload_link_tag "/a.png", fetchpriority: "high", integrity: "sha256-x", nopush: true, media: "print" %>
+<%= preload_link_tag "/a.ico" %>
+<%= preload_link_tag "/a.pdf" %>
+<%= preload_link_tag "/a.css?v=1" %>
+<%= preload_link_tag "https://x.test/a.js" %>
+<%= preload_link_tag "badge.js", skip_pipeline: true %>
+<%= preload_link_tag "/a.css", { rel: "prefetch", "href" => "/b.css", data: { a: 1 } } %>

@@ -12,7 +12,7 @@ Rails 8.1.4.1, SQLite, 1 table, 9 routes and `/up`, 7 tests.
 | --- | --: | --: | --: | --: |
 | Models (2 files, 5 lines) | 2 | 0 | 0 | 0 |
 | Controllers (2, 77) | 0 | 2 | 0 | 0 |
-| Views (14, 183) | 7 | 7 | 0 | 0 |
+| Views (14, 183) | 8 | 6 | 0 | 0 |
 | Helpers (2, 4) | 2 | 0 | 0 | 0 |
 | Jobs (1, 7) | 1 | 0 | 0 | 0 |
 | Mailers (1, 4) | 1 | 0 | 0 | 0 |
@@ -44,9 +44,7 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | --- | --- | --- | --- |
 | `import "@hotwired/turbo-rails"` | app/javascript/application.js:2 | `import "@hotwired/turbo"`. **Silent**: the browser stops at this line | S |
 | jbuilder ×3 | app/views/articles/_article.json.jbuilder:1; app/views/articles/index.json.jbuilder:1; app/views/articles/show.json.jbuilder:1 | `respond_to` in the action and `render json: @article.as_json(only: [...])`, which prints times as JSON does | M |
-| `form.textarea` | app/views/articles/_form.html.erb:21 | `form.text_area` | S |
-| `content_for(:title)` read | app/views/layouts/application.html.erb:4 | `yield(:title)`; with a default, `content_for?(:title)` in an `if` around it | S |
-| `stylesheet_link_tag` with `:app` or several names | app/views/layouts/application.html.erb:22 | `stylesheet_link_tag "application"`, one per file | S |
+| `:app` or `:all` in `stylesheet_link_tag`, or in `javascript_include_tag` with no such file | app/views/layouts/application.html.erb:22 | `stylesheet_link_tag "application", "print"`, each by its name | S |
 | `pwa/` templates ×2 | app/views/pwa/manifest.json.erb:1; app/views/pwa/service-worker.js:1 | delete: no route draws them | S |
 | import map pins to files of a gem ×3 | config/importmap.rb:4, 5, 6 | `cybertrain importmap pin NAME`, which needs the network, or the gem's file in vendor/javascript; `stimulus-loading.js` is in the stimulus-rails gem only | S |
 
@@ -75,12 +73,12 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-20 edits in 14 files: 15 S, 5 M, 0 L.
+18 edits in 13 files: 13 S, 5 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
-| 1 | shared | 14 | 11 | 6 | 8 | 0 | 0 | 0 |  |
-| 2 | articles | 15 | 9 | 9 | 6 | 0 | 0 | 9 |  |
+| 1 | shared | 14 | 10 | 6 | 8 | 0 | 0 | 0 |  |
+| 2 | articles | 15 | 8 | 10 | 5 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.
 

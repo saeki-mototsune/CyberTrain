@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: a1767a5072fd21896b268f2756ee6ff3ee9f1eef415c75bc4c4fb72534e25597
+source_sha256: e866709c1f1d9937c92bf7e6023c7eeb962390d9d1b7d565c8bc1e29b392c13f
 ---
 # Mise à jour
 
@@ -862,6 +862,69 @@ Les templates acceptent maintenant presque toute la grammaire de Ruby, avec le s
 - Comparez le HTML d’une page dont les lignes vides comptent, comme un e-mail en texte brut ou un `<pre>`.
 - gen refuse un de vos helpers qui s’appelle `loop` ou `local_assigns`&nbsp;: ces noms sont maintenant ceux du framework.
 - `render` d’une collection vide répond `nil`, et non plus un texte vide&nbsp;: `render(@posts) || "None yet"` affiche le texte de remplacement.
+
+### Depuis 0.6.1&nbsp;: helpers de vue
+
+Les helpers intégrés prennent les arguments de Rails 8.1 et écrivent son HTML ([Liens et boutons](template-language.md#links-and-buttons)). Les tests qui comparent le HTML comme du texte demandent le nouveau texte.
+
+| Dans un template | 0.6.1 | Maintenant, comme dans Rails |
+| --- | --- | --- |
+| une option inconnue de `link_to`, `button_to` ou `form_with` | omise | un attribut&nbsp;: retirez ce que le HTML ne doit pas contenir. Rails ignore celle de `form_with` |
+| une option inconnue de `truncate`, `h` ou `strip_tags` | ignorée | une erreur qui la nomme&nbsp;: corrigez-la ou retirez-la |
+| `button_to "x", @post` | envoie POST | envoie PATCH pour un enregistrement sauvegardé&nbsp;: écrivez `method: :post` pour garder POST |
+| `link_to "x", @post, method: :delete` | une erreur | un lien GET avec `data-method="delete"`, qui demande du JavaScript&nbsp;: utilisez `button_to` |
+| `button_to "x", @post, data_confirm: "Sure?"` | omis | `data-confirm="Sure?"` sur le bouton |
+| `t("title", scope: "posts")` | remplissait `%{scope}` | le texte de `posts.title`&nbsp;: donnez un autre nom à la valeur |
+| `t("title") do ... end` | le bloc était omis | une erreur, contrairement à Rails&nbsp;: écrivez dans le template ce qui entoure le texte |
+| l’adresse d’un enregistrement non sauvegardé | `/posts/0` | `/posts` |
+| `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`, du JSON&nbsp;: lisez-le avec `JSON.parse`, ou écrivez `ids.join(" ")` |
+| `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
+| `tag.p "x", title: false` | aucun attribut | `title="false"`&nbsp;: donnez nil pour l’omettre |
+| `time_tag(t)` | `Fri, 02 Jan 2026 03:04:05 +0000` | `January 02, 2026 03:04`&nbsp;: écrivez `format: :default` pour l’ancien texte |
+| `truncate` | du texte brut | du HTML échappé, dans un gabarit texte aussi&nbsp;: écrivez-y `escape: false` |
+| `simple_format text, wrapper_tag: "div"` | l’option était prise | une erreur&nbsp;: écrivez `simple_format text, {}, wrapper_tag: "div"` |
+| `pluralize(1.5, "person")` | `1.5 person` | `1.5 people` |
+| `content_for?(:x)` | vrai pour un texte blanc | faux pour un texte blanc |
+| `render partial: "x", post: @post` | `post` était ignoré | une erreur&nbsp;: écrivez `locals: { post: @post }`, ou `render "x", post: @post` |
+| `integrity: true` | `integrity="integrity"` | une erreur, contrairement à Rails&nbsp;: écrivez l’empreinte |
+
+<!-- list: points -->
+- gen refuse un helper à vous qui porte le nom d’un nouveau helper intégré&nbsp;; renommez-le. Les nouveaux noms sont `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, les balises de média (`video_tag`, `favicon_link_tag`), les `*_field_tag` et `path_to_*` / `url_to_*`.
+- `javascript_tag` entoure son texte de commentaires CDATA. Écrivez du JSON avec `tag.script raw(json), type: "application/json"`.
+- `safe_join` aplatit les listes dans la liste. `strip_links` échappe `&`, `<` et `>`. `mail_to` encode l’adresse en pourcentage. `excerpt` n’écrit pas de `separator:` à côté d’un côté vide. `distance_of_time_in_words` compte les jours bissextiles.
+- Un attribut donné comme texte HTML sûr garde ses entités, et `tag.path` se ferme lui-même&nbsp;: `<path d="M0 0" />`.
+- `csrf_meta_tags` ne prend pas d’argument. Une route de l’application qui porte le nom d’un helper d’asset l’emporte sur lui.
+- `layout:`, `object:`, `formats:`, `cached:` et un bloc fonctionnent maintenant dans `render`. `cached:` demande `require "cybertrain/cache"`. Dans le partiel d’une collection, `<as>_iteration` est aussi dans `local_assigns`, et le séparateur reçoit les `locals:`.
+
+### Depuis 0.6.1&nbsp;: formulaires
+
+Les formulaires et leurs builders écrivent eux aussi le HTML de Rails ([Formulaires](template-language.md#forms)). Chaque formulaire porte `accept-charset="UTF-8"`, et certains attributs ont changé d’ordre.
+
+| Dans un template | 0.6.1 | Maintenant, comme dans Rails |
+| --- | --- | --- |
+| un champ avec une erreur | la classe `field_with_errors` sur le champ | le champ et son label chacun dans `<div class="field_with_errors">`&nbsp;: en CSS écrivez `.field_with_errors input` |
+| un formulaire vers un autre site | envoyait le jeton CSRF de votre session | n’en envoie pas, contrairement à Rails&nbsp;: donnez le jeton que ce site demande par `authenticity_token: "text"` |
+| `form_with` sans `model:` ni `url:` | une erreur | envoie à la page où il se trouve |
+| `form_with model: nil, url: "/x"` | un formulaire sans enregistrement | une erreur&nbsp;: n’écrivez pas `model:` |
+| `f.submit` | sans `data-disable-with` | `data-disable-with` avec le texte du bouton&nbsp;: `data: { disable_with: false }` l’omet |
+| `f.submit` avec `scope: :post` et sans enregistrement | `Save changes` | `Save Post` |
+| `f.check_box :done` | coché aussi pour `"t"` et `"true"` | coché pour true et pour la valeur cochée, `"1"`&nbsp;: donnez `checked:` pour les autres |
+| `f.text_field :title, data_foo: 1` | `data-foo="1"` | `data_foo="1"`&nbsp;: écrivez `data: { foo: 1 }`&nbsp;; `data_confirm:` de même |
+| `select_tag "a", o, prompt: true` | `Please select` | `true`&nbsp;: écrivez le texte |
+| `options_for_select([["A", ["1", "2"]]])` | un `optgroup` | une seule option&nbsp;: utilisez `grouped_options_for_select` |
+| `f.fields_for :x, foo: 1` | `foo:` était ignoré | une erreur&nbsp;: retirez-le |
+
+<!-- list: points -->
+- Là où le `<div>` casse une mise en page, `.field_with_errors { display: contents; }` en retire la boîte.
+- `id:`, `name:`, `value:` et `for:` prennent la place de ce qu’écrit le builder. Auparavant, les deux étaient écrits.
+- Un champ de fichier rend son formulaire multipart, et ne lève plus d’erreur sans `multipart: true`.
+- Un formulaire qui n’a qu’un nom, comme `scope: :post`, montre les valeurs de `@post` s’il existe.
+- Un `select` avec `required: true` reçoit une option vide, et lève une erreur avec `include_blank: false`. `include_blank: ""` n’a pas de libellé.
+- `f.color_field` d’une valeur vide écrit `#000000`. `f.radio_button :x, ""` n’est pas coché pour nil. L’id d’un nouvel enregistrement est une valeur vide, et non plus `0`.
+- Une sélection de date a une fin de ligne après chaque `<select>`, et ne sélectionne rien pour nil avec `include_blank:` ou `prompt:`.
+- `f.rich_text_area class: "x"` prend la place de `trix-content`&nbsp;: écrivez `class: "trix-content x"`. L’id de son input finit par l’id de l’enregistrement.
+- Les textes sous `helpers.label` et `helpers.placeholder` sont cherchés par le nom imbriqué complet du champ. Un id a un `_` pour chaque caractère non ASCII.
+- `local: false` écrit `data-remote="true"`. Sans bloc, `form_with` écrit la balise ouvrante.
 
 ### Depuis 0.6.1&nbsp;: e-mails
 

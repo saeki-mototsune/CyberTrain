@@ -1,0 +1,6 @@
+ok   the names in a page, its partial and its layout
+ok   request's address, kind and headers, escaped
+ok   a local and a helper of the application by that name come first
+ok   what they do not have names itself
+ok   outside a request each says that it needs one
+5 tests, 22 assertions, 0 failures

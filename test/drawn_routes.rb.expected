@@ -83,13 +83,15 @@ http://www.example.com/drawn_articles/9
 <a href="/en/drawn_articles/4">in English</a>
 <a href="/ja/drawn_articles">all</a>
 <a href="http://www.example.com/ja/drawn_articles/4">url</a>
-<form action="/ja/drawn_articles/4" method="post"><input type="hidden" name="_method" value="patch"></form>
+<form action="/ja/drawn_articles/4" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch"></form>
+true false false
 200 <a href="/drawn_articles/4">one</a>
 <a href="/drawn_articles/4">path</a>
 <a href="/en/drawn_articles/4">in English</a>
 <a href="/drawn_articles">all</a>
 <a href="http://www.example.com/drawn_articles/4">url</a>
-<form action="/drawn_articles/4" method="post"><input type="hidden" name="_method" value="patch"></form>
+<form action="/drawn_articles/4" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch"></form>
+true false false
 ok   a part of the path that the request's own page fills
 /@x/9.png?size=big
 /list

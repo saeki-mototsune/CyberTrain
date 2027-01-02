@@ -18,4 +18,4 @@ ok   silent, and counted: a lazy key whose action is not known
 ok   a lazy key with several scopes is missing only when every one misses it
 ok   silent: a t or an I18n that is not the framework's
 ok   the available locales: those of config/app.rb, or every dictionary's when it does not say
-20 tests, 106 assertions, 0 failures
+20 tests, 108 assertions, 0 failures

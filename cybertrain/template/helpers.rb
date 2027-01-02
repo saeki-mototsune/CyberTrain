@@ -26,6 +26,7 @@ require "cybertrain/feature"
 require "cybertrain/template/engine"
 require "cybertrain/template/form_builder"
 require "cybertrain/template/helper_object"
+require "cybertrain/template/helper_options"
 require "cybertrain/template/helper_owner"
 require "cybertrain/strftime"
 require "cybertrain/text_helper"
@@ -40,21 +41,12 @@ module Cybertrain
       # number.human.storage_units.units.* after the byte, as
       # NumberHelper::SIZE_UNITS lists them.
       STORAGE_UNIT_KEYS = ["kb", "mb", "gb", "tb", "pb", "eb"].freeze
-      MINUTES_IN_YEAR = 525_600
-      MINUTES_IN_QUARTER_YEAR = 131_400
-      MINUTES_IN_THREE_QUARTERS_YEAR = 394_200
-      # The keywords turbo_frame_tag and time_tag take.
-      TURBO_FRAME_KEYWORDS = %w[src loading target class data]
-      TIME_TAG_KEYWORDS = %w[format zone class id title data]
-      # The keywords the asset tag helpers write themselves (docs/design.md
-      # D63); stylesheet_link_tag and javascript_include_tag write any other
-      # as an attribute.
-      STYLESHEET_KEYWORDS = %w[media nonce]
-      JAVASCRIPT_INCLUDE_KEYWORDS = %w[nonce]
-      IMAGE_TAG_KEYWORDS = %w[alt size class]
-      JS_HEX = "0123456789abcdef"
+      # The elements of SVG that `tag.path` and the like close at once when
+      # they have no content, as Action View's TagBuilder does.
+      SELF_CLOSING = %w[animate animateMotion animateTransform circle ellipse line path polygon polyline rect set stop
+                        use view].freeze
       # The options of a url_for that has none, typed empty.
-      NO_ROUTE_OPTIONS = Cast.empty_hash
+      NO_ROUTE_OPTIONS = Cast.empty_hash.freeze
 
       def initialize(controller)
         @controller = controller
@@ -141,14 +133,16 @@ module Cybertrain
         end
         out = +""
         base = partial_env(env)
+        turn = one ? PartialIteration::NONE : PartialIteration.new(records.size)
         i = 0
         while i < records.size
           record = records[i]
           out << between if i > 0
           name = "#{record_name__render(record)}#{extension}"
           local = as_name.empty? ? record_partial_local(record) : as_name
-          html = render_item(name, local, record, one ? -1 : i, locals, interp, base)
+          html = render_item(name, local, record, turn, locals, "", interp, base)
           out << html.to_s
+          turn.next_turn
           i += 1
         end
         out
@@ -165,10 +159,15 @@ module Cybertrain
         nil
       end
 
+      # Takes off what render_partial_scope put on the stack, and puts it back.
+      def enter_block__partials = component_pop
+
+      def leave_block__partials = component_push(Component.new)
+
       # The names #helper_call answers itself (script/check-reserved-names holds
       # the list to its `when`s).
       BUILT_IN = %w[
-        link_to button_to form_with select_tag options_for_select options_from_collection_for_select
+        link_to button_to form_with form_for form_tag select_tag options_for_select options_from_collection_for_select
         label_tag text_field_tag hidden_field_tag check_box_tag submit_tag render h escape raw pluralize
         truncate number_with_delimiter number_with_precision number_to_human number_to_percentage
         number_to_currency number_to_human_size time_ago_in_words distance_of_time_in_words content_for
@@ -176,11 +175,31 @@ module Cybertrain
         asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags flash
         params local_assigns request_path url_for polymorphic_path edit_polymorphic_path
         new_polymorphic_path polymorphic_url edit_polymorphic_url new_polymorphic_url rails_blob_path
-        rails_blob_url paginate tag content_tag safe_join class_names dom_id turbo_frame_tag time_tag t
+        rails_blob_url paginate tag content_tag safe_join class_names token_list dom_id turbo_frame_tag time_tag t
         translate l localize current_page? sanitize strip_tags strip_links simple_format highlight
-        excerpt word_wrap mail_to cycle current_cycle reset_cycle link_to_if link_to_unless
-        link_to_unless_current fields_for
+        excerpt word_wrap mail_to phone_to sms_to cycle current_cycle reset_cycle link_to_if link_to_unless
+        link_to_unless_current fields_for csrf_meta_tag video_tag audio_tag picture_tag favicon_link_tag
+        preload_link_tag auto_discovery_link_tag path_to_asset path_to_image path_to_javascript
+        path_to_stylesheet path_to_font path_to_audio path_to_video url_to_asset url_to_image
+        url_to_javascript url_to_stylesheet url_to_font url_to_audio url_to_video html_escape
+        distance_of_time_in_words_to_now capture concat provide j escape_javascript u url_encode
+        email_field_tag password_field_tag search_field_tag url_field_tag telephone_field_tag phone_field_tag
+        date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag month_field_tag week_field_tag
+        color_field_tag checkbox_tag button_tag radio_button_tag text_area_tag textarea_tag file_field_tag
+        number_field_tag range_field_tag field_set_tag fieldset_tag image_submit_tag grouped_options_for_select
+        option_groups_from_collection_for_select
       ].freeze
+
+      # Whether an address of an asset is the answer to the name, unless a
+      # route, a component or a controller has one for it.
+      def self.asset_address?(name)
+        case "#{name}"
+        when "image_path", "asset_url", "image_url", "javascript_path", "javascript_url", "stylesheet_path",
+             "stylesheet_url", "font_path", "font_url", "audio_path", "audio_url", "video_path", "video_url"
+          true
+        else false
+        end
+      end
 
       # Whether a template has a helper of the name, for `defined?(name)`. None
       # is run to find out: those of the application are asked through the
@@ -188,7 +207,7 @@ module Cybertrain
       # refuses before it calls one. A route's address is worked out, and not
       # used.
       def helper_defined?(name, interp, env)
-        return true if BUILT_IN.include?(name) || Features.helper_index(name) >= 0
+        return true if BUILT_IN.include?(name) || Helpers.asset_address?(name) || Features.helper_index(name) >= 0
 
         depth = @components.size
         if depth > 0
@@ -202,7 +221,7 @@ module Cybertrain
         100.times { surplus << nil }
         missing = HelperBase.undefined_helper(name, env)
         begin
-          if name.end_with?("_path") || name.end_with?("_url")
+          if name != "controller_path" && (name.end_with?("_path") || name.end_with?("_url"))
             missing = "unknown route helper '#{name}'"
             route(name, surplus, Cast.empty_hash)
           else
@@ -221,55 +240,61 @@ module Cybertrain
         # makes each of these some seventy `when`s a boxed comparison, a
         # third of rendering a page (docs/performance-next.md).
         case "#{name}"
-        when "link_to" then link_to(args, kwargs)
-        when "button_to" then button_to(args, kwargs)
-        when "form_with" then form_with(kwargs, block, interp, env)
-        when "select_tag" then select_tag(args, kwargs)
-        when "options_for_select" then options_for_select(args, kwargs)
-        when "options_from_collection_for_select" then options_from_collection_for_select(args, kwargs)
-        when "label_tag" then label_tag(args, kwargs)
-        when "text_field_tag" then text_field_tag(args, kwargs)
-        when "hidden_field_tag" then hidden_field_tag(args, kwargs)
-        when "check_box_tag" then check_box_tag(args, kwargs)
-        when "submit_tag" then submit_tag(args, kwargs)
+        when "link_to" then link_to(args, kwargs, block, interp, env)
+        when "button_to" then button_to(args, kwargs, block, interp, env)
+        when "form_with" then form_with__forms(args, kwargs, block, interp, env)
+        when "form_for" then form_for__forms(args, kwargs, block, interp, env)
+        when "form_tag" then form_tag__forms(args, kwargs, block, interp, env)
+        when "select_tag" then select_tag__forms(args, kwargs)
+        when "options_for_select" then options_for_select__forms(args, kwargs)
+        when "options_from_collection_for_select" then options_from_collection__forms(args, kwargs, interp)
+        when "label_tag" then label_tag__forms(args, kwargs, block, interp, env)
+        when "text_field_tag", "hidden_field_tag", "email_field_tag", "password_field_tag", "search_field_tag",
+             "url_field_tag", "telephone_field_tag", "phone_field_tag", "date_field_tag", "time_field_tag",
+             "datetime_field_tag", "datetime_local_field_tag", "month_field_tag", "week_field_tag", "color_field_tag"
+          input_tag__forms(name, args, kwargs)
+        when "check_box_tag", "checkbox_tag" then check_box_tag__forms(name, args, kwargs)
+        when "submit_tag" then submit_tag__forms(args, kwargs)
         when "render"
           render_given(args, kwargs, block, interp, env)
-        when "h", "escape"
+        when "h", "escape", "html_escape"
           helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
           SafeString.of(html_arg(args, 0, name))
         when "raw"
           helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
           SafeString.of(text_arg(args, 0, name))
-        when "pluralize" then pluralize(args)
-        when "truncate" then truncate(args, kwargs)
+        when "pluralize" then pluralize(args, kwargs)
+        when "truncate" then truncate(args, kwargs, block, interp, env)
         when "number_with_delimiter" then number_with_delimiter(args, kwargs)
         when "number_with_precision" then number_with_precision(args, kwargs)
         when "number_to_human" then number_to_human(args, kwargs)
         when "number_to_percentage" then number_to_percentage(args, kwargs)
         when "number_to_currency" then number_to_currency(args, kwargs)
         when "number_to_human_size" then number_to_human_size(args, kwargs)
-        when "time_ago_in_words" then distance_of_time_in_words(time_arg(args, 0, name), Clock.now)
-        when "distance_of_time_in_words"
-          helper_arity!(name, args, 2, 2)
+        when "time_ago_in_words", "distance_of_time_in_words_to_now"
+          distance_helper__text(name, args, kwargs, true)
+        when "distance_of_time_in_words" then distance_helper__text(name, args, kwargs, false)
+        when "content_for" then content_for(args, kwargs, block, interp, env)
+        when "content_for?"
+          helper_arity!("content_for?", args, 1, 1)
+          helper_no_keywords!("content_for?", kwargs)
+          !slot__text(slot_key__text(args[0]), env).nil?
+        when "csrf_meta_tags", "csrf_meta_tag"
+          helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
-          distance_of_time_in_words(time_arg(args, 0, name), time_arg(args, 1, name))
-        when "content_for" then content_for(args, block, interp, env)
-        when "content_for?" then !env["__content_#{text_arg(args, 0, name)}"].nil?
-        when "csrf_meta_tags" then csrf_meta_tags
+          csrf_meta_tags
         when "csrf_token" then csrf_token
         when "csp_meta_tag"
           helper_arity!(name, args, 0, 0)
-          helper_no_keywords!(name, kwargs)
-          csp_meta_tag
+          csp_meta_tag__assets(kwargs)
         when "content_security_policy_nonce"
           helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
           content_security_policy_nonce
         when "javascript_tag" then javascript_tag(args, kwargs, block, interp, env)
-        when "asset_path"
-          helper_arity!(name, args, 1, 1)
-          helper_no_keywords!(name, kwargs)
-          asset_path(text_arg(args, 0, name))
+        when "asset_path" then asset_or_route__assets(name, args, kwargs, env)
         when "stylesheet_link_tag" then stylesheet_link_tag(args, kwargs)
         when "javascript_include_tag" then javascript_include_tag(args, kwargs)
         when "image_tag" then image_tag(args, kwargs)
@@ -299,39 +324,73 @@ module Cybertrain
           name.start_with?("new_") ? new_polymorphic_url(args[0], options) : polymorphic_url(args[0], options)
         when "rails_blob_path", "rails_blob_url" then blob_path(name, args, kwargs)
         when "paginate" then paginate(args, kwargs)
-        when "tag" then Html::TAG_BUILDER
+        when "tag" then args.empty? && kwargs.empty? ? Html::TAG_BUILDER : open_tag__links(args, kwargs)
         when "content_tag" then content_tag(args, kwargs, block, interp, env)
         when "safe_join"
           no_kwargs(kwargs, name)
           safe_join(args)
-        when "class_names" then class_names(args, kwargs)
+        when "class_names", "token_list" then class_names(args, kwargs)
         when "dom_id"
           no_kwargs(kwargs, name)
           dom_id(args)
         when "turbo_frame_tag" then turbo_frame_tag(args, kwargs, block, interp, env)
         when "time_tag" then time_tag(args, kwargs, block, interp, env)
-        when "t", "translate" then translate_helper(args, kwargs, interp)
+        when "t", "translate" then translate_helper(name, args, kwargs, block, interp)
         when "l", "localize" then localize_helper(args, kwargs)
         when "current_page?" then current_page?(args, kwargs)
         when "sanitize" then sanitize_helper(args, kwargs)
         when "strip_tags"
-          helper_arity!(name, args, 1, 1)
-          SafeString.of(TextHelper.strip_tags(FormBuilder.value_text(args[0])))
+          helper_arity!("strip_tags", args, 1, 1)
+          helper_no_keywords!("strip_tags", kwargs)
+          strip_tags__text(args[0])
         when "strip_links"
-          helper_arity!(name, args, 1, 1)
+          helper_arity!("strip_links", args, 1, 1)
+          helper_no_keywords!("strip_links", kwargs)
           TextHelper.strip_links(FormBuilder.value_text(args[0]))
         when "simple_format" then simple_format_helper(args, kwargs)
-        when "highlight" then highlight_helper(args, kwargs)
+        when "highlight" then highlight_helper(args, kwargs, block)
         when "excerpt" then excerpt_helper(args, kwargs)
         when "word_wrap" then word_wrap_helper(args, kwargs)
-        when "mail_to" then mail_to_helper(args, kwargs)
+        when "mail_to" then mail_to_helper(args, kwargs, block, interp, env)
+        when "phone_to" then phone_to__links(args, kwargs, block, interp, env)
+        when "sms_to" then sms_to__links(args, kwargs, block, interp, env)
         when "cycle" then cycle_helper(args, kwargs)
-        when "current_cycle" then current_cycle_helper(args)
-        when "reset_cycle" then reset_cycle_helper(args)
-        when "link_to_if" then link_to_condition(name, args, kwargs, true)
-        when "link_to_unless" then link_to_condition(name, args, kwargs, false)
-        when "link_to_unless_current" then link_to_unless_current(args, kwargs)
-        when "fields_for" then fields_for_helper(args, block, interp, env)
+        when "current_cycle" then current_cycle_helper(args, kwargs)
+        when "reset_cycle" then reset_cycle_helper(args, kwargs)
+        when "link_to_if" then link_to_condition(name, args, kwargs, true, block, interp, env)
+        when "link_to_unless" then link_to_condition(name, args, kwargs, false, block, interp, env)
+        when "link_to_unless_current" then link_to_unless_current(args, kwargs, block, interp, env)
+        when "fields_for" then fields_for__forms(args, kwargs, block, interp, env)
+        when "video_tag" then media_tag__assets("video", args, kwargs)
+        when "audio_tag" then media_tag__assets("audio", args, kwargs)
+        when "picture_tag" then picture_tag__assets(args, kwargs, block, interp, env)
+        when "favicon_link_tag" then favicon_link_tag__assets(args, kwargs)
+        when "preload_link_tag" then preload_link_tag__assets(args, kwargs)
+        when "auto_discovery_link_tag" then auto_discovery_link_tag__assets(args, kwargs)
+        when "path_to_asset", "path_to_image", "path_to_javascript", "path_to_stylesheet", "path_to_font",
+             "path_to_audio", "path_to_video", "url_to_asset", "url_to_image", "url_to_javascript",
+             "url_to_stylesheet", "url_to_font", "url_to_audio", "url_to_video"
+          asset_address__assets(name, args, kwargs)
+        when "capture" then capture__text(args, kwargs, block, interp, env)
+        when "concat" then concat__text(args, kwargs, interp)
+        when "provide" then provide__text(args, kwargs, block, interp, env)
+        when "j", "escape_javascript"
+          helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
+          escape_javascript__text(args[0])
+        when "u", "url_encode"
+          helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
+          TextHelper.url_encode(FormBuilder.value_text(args[0]))
+        when "button_tag" then button_tag__forms(args, kwargs, block, interp, env)
+        when "radio_button_tag" then radio_button_tag__forms(args, kwargs)
+        when "text_area_tag", "textarea_tag" then text_area_tag__forms(name, args, kwargs)
+        when "file_field_tag" then file_field_tag__forms(args, kwargs)
+        when "number_field_tag", "range_field_tag" then number_tag__forms(name, args, kwargs)
+        when "field_set_tag", "fieldset_tag" then field_set_tag__forms(name, args, kwargs, block, interp, env)
+        when "image_submit_tag" then image_submit_tag__forms(args, kwargs)
+        when "grouped_options_for_select" then grouped_options__forms(args, kwargs)
+        when "option_groups_from_collection_for_select" then option_groups__forms(args, kwargs, interp)
         else
           # A loaded subsystem's helpers (Feature#feature_helper: with
           # cybertrain-hotwire, turbo_stream_from, turbo_stream,
@@ -363,7 +422,12 @@ module Cybertrain
 
           # A `*_url` needs no request either: it starts with
           # Cybertrain.url_root, so a mail's view can write one.
-          return route_or_hint(name, args, kwargs, env) if name.end_with?("_path") || name.end_with?("_url")
+          if name.end_with?("_path") || name.end_with?("_url")
+            return app_helper_call(name, args, kwargs, block, interp, env) if name == "controller_path"
+            return asset_or_route__assets(name, args, kwargs, env) if Helpers.asset_address?(name)
+
+            return route_or_hint(name, args, kwargs, env)
+          end
 
           app_helper_call(name, args, kwargs, block, interp, env)
         end
@@ -374,14 +438,34 @@ module Cybertrain
       # scanned and calls super for the rest, which ends here.
       #
       # `notice` and `alert`, Rails' names of `flash[:notice]` and
-      # `flash[:alert]`, come last, so that a helper of the application by
-      # that name goes on answering.
+      # `flash[:alert]`, come last, as do `request`, `controller_name`, `fields`,
+      # `to_sentence` and the like, so that a helper of the application by that name goes on
+      # answering.
       def app_helper_call(name, args, kwargs, block, interp, env)
         case "#{name}"
         when "notice", "alert"
           helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
           return flash_messages["#{name}"]
+        when "request", "response", "controller", "controller_name", "controller_path", "action_name"
+          helper_arity!(name, args, 0, 0)
+          helper_no_keywords!(name, kwargs)
+          return request_name__text("#{name}")
+        when "fields" then return fields__forms(args, kwargs, block, interp, env)
+        when "to_sentence" then return to_sentence__text(args, kwargs)
+        when "escape_once"
+          helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
+          return SafeString.of(Html.escape_once(FormBuilder.value_text(args[0])))
+        when "field_id" then return field_id__forms(args, kwargs)
+        when "field_name" then return field_name__forms(args, kwargs)
+        when "dom_class"
+          helper_arity!(name, args, 1, 2)
+          helper_no_keywords!(name, kwargs)
+          return dom_class__forms(args[0], args.size > 1 ? FormBuilder.value_text(args[1]) : "")
+        when "dom_target"
+          helper_no_keywords!(name, kwargs)
+          return dom_target__forms(args)
         end
         controller = @controller
         if !controller.nil? && controller.flash_type__redirect?("#{name}")
@@ -455,17 +539,19 @@ module Cybertrain
 
       # link_to for Ruby helpers: `link_to_path("Edit", edit_article_path(a),
       # class: "btn")`. The text is escaped unless it is a SafeString; attrs
-      # takes class:, id:, title:, data_confirm: and data: as link_to does.
+      # are link_to's: `method:`, `remote:`, and any attribute.
       # @api public
       def link_to_path(text, path, attrs = {})
-        link_to([text, path], string_keys_of(attrs))
+        # A Hash for the locals, not nil: with one nil the locals of every
+        # template are untyped in the whole interpreter.
+        link_to([text, path], HelperOptions.named(attrs), nil, nil, Cast.empty_hash)
       end
 
       # button_to for Ruby helpers: `button_to_path("Delete", article_path(a),
-      # method: "delete", class: "danger")`.
+      # method: "delete", class: "danger")`, with button_to's options.
       # @api public
       def button_to_path(text, path, attrs = {})
-        button_to([text, path], string_keys_of(attrs))
+        button_to([text, path], HelperOptions.named(attrs), nil, nil, Cast.empty_hash)
       end
 
       # The record methods a template calls with arguments: an attachment's
@@ -515,23 +601,11 @@ module Cybertrain
       end
 
       # `f.label :title` and the other FormBuilder methods, `@page.next?`
-      # (neither takes a block), and the `tag` builder.
+      # (which takes no block), and the `tag` builder.
       def call_object_method(recv, name_sym, name_str, args, kwargs, block, interp, env)
         case recv
         when FormBuilder
-          if name_sym == :fields_for
-            raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)" if block.nil?
-
-            out = +""
-            recv.fields_for_builders(args).each do |builder|
-              out << interp.capture(block, env, builder)
-              out << builder.nested_id_html
-            end
-            return SafeString.of(out)
-          end
-          raise CallSyntaxError, "FormBuilder##{name_str} takes no block" unless block.nil?
-
-          recv.call_method(name_sym, args, kwargs)
+          builder_call__forms(recv, name_sym, name_str, args, kwargs, block, interp, env)
         when Cybertrain::Page
           raise CallSyntaxError, "Page##{name_str} takes no block" unless block.nil?
 
@@ -546,6 +620,13 @@ module Cybertrain
           helper_arity!(name_str, args, 0, 0)
           helper_no_keywords!(name_str, kwargs)
           value
+        when FormChoice then choice_call__forms(recv, name_sym, name_str, args, kwargs, block, interp, env)
+        when FormLabel
+          raise CallSyntaxError, "#{name_str} takes no block" unless block.nil?
+
+          helper_arity!(name_str, args, 0, 0)
+          helper_no_keywords!(name_str, kwargs)
+          label_call__forms(recv, name_sym, name_str)
         when Html::TagBuilder then tag_builder_call(name_str, args, kwargs, block, interp, env)
         when Cybertrain::Model
           # `user.avatar.variant(resize_to_limit: [100, 100])` (model_call?):
@@ -562,40 +643,14 @@ module Cybertrain
 
           content = interp.capture(block, env)
           recv.helper_object_call_with_block(name_sym, args, kwargs, content)
+        when MimeType
+          raise CallSyntaxError, "#{name_str} takes no block" unless block.nil?
+
+          helper_arity!(name_str, args, 0, 0)
+          helper_no_keywords!(name_str, kwargs)
+          Helpers.format_reader__text(recv, name_sym)
         else super(recv, name_sym, name_str, args, kwargs, block, interp, env)
         end
-      end
-
-      # Rails' distance_of_time_in_words without seconds (and without the
-      # leap-year correction for spans of years), in the current locale:
-      # datetime.distance_in_words.<key> with count: ("2 minutes").
-      def distance_of_time_in_words(from, to)
-        seconds = (to - from).abs
-        minutes = (seconds / 60.0).round
-        if minutes < 1 then Helpers.distance_words("less_than_x_minutes", 1)
-        elsif minutes < 45 then Helpers.distance_words("x_minutes", minutes)
-        elsif minutes < 90 then Helpers.distance_words("about_x_hours", 1)
-        elsif minutes < 1440 then Helpers.distance_words("about_x_hours", (minutes / 60.0).round)
-        elsif minutes < 2520 then Helpers.distance_words("x_days", 1)
-        elsif minutes < 43_200 then Helpers.distance_words("x_days", (minutes / 1440.0).round)
-        elsif minutes < 86_400 then Helpers.distance_words("about_x_months", 1)
-        elsif minutes < MINUTES_IN_YEAR then Helpers.distance_words("x_months", (minutes / 43_200.0).round)
-        else
-          years = minutes / MINUTES_IN_YEAR
-          rest = minutes % MINUTES_IN_YEAR
-          if rest < MINUTES_IN_QUARTER_YEAR then Helpers.distance_words("about_x_years", years)
-          elsif rest < MINUTES_IN_THREE_QUARTERS_YEAR then Helpers.distance_words("over_x_years", years)
-          else Helpers.distance_words("almost_x_years", years + 1)
-          end
-        end
-      end
-
-      # datetime.distance_in_words.<key> with count: n.
-      # @param key [String]
-      # @param n [Integer]
-      # @return [String]
-      def self.distance_words(key, n)
-        I18n.t("datetime.distance_in_words.#{key}", { count: n })
       end
 
       # Refuses a local that would be an instance variable, or a name of the
@@ -708,92 +763,7 @@ module Cybertrain
 
       private
 
-      # `class: "c"` from Ruby comes with Symbol keys; the template-facing
-      # helpers look keywords up by String (typed Hash, rule 71).
-      def string_keys_of(attrs)
-        out = Cast.empty_hash
-        attrs.each_key { |key| out[Key.string_of(key)] = attrs[key] }
-        out
-      end
-
-      # --- links and forms ---------------------------------------------------
-
-      # link_to "Show", post_path(post), class: "btn", title: "..."; the href may also be a
-      # record (`link_to post.title, post`). method: needs a form, so it is
-      # refused rather than faked with JavaScript.
-      def link_to(args, kwargs)
-        text = html_arg(args, 0, "link_to")
-        href = url_for(arg(args, 1, "link_to"))
-        unless kwargs["method"].nil?
-          raise ArgumentError, "link_to does not support method: (use button_to '#{text}', path, method: :#{FormBuilder.value_text(kwargs["method"])})"
-        end
-
-        # One interpolation (see button_to); the optional attributes are ""
-        # when absent (see kwarg_attr).
-        css = kwarg_attr(kwargs, "class", "class")
-        id = kwarg_attr(kwargs, "id", "id")
-        title = kwarg_attr(kwargs, "title", "title")
-        confirm = kwarg_attr(kwargs, "data_confirm", "data-confirm")
-        data = kwargs["data"].nil? ? "" : data_attrs(kwargs["data"])
-        SafeString.of("<a href=\"#{Html.escape(href)}\"#{css}#{id}#{title}#{confirm}#{data}>#{text}</a>")
-      end
-
-      # A one-button form: POST (with a hidden _method for delete/patch/put)
-      # plus the CSRF token, or a plain GET form.
-      def button_to(args, kwargs)
-        text = html_arg(args, 0, "button_to")
-        action = url_for(arg(args, 1, "button_to"))
-        verb = kwargs["method"].nil? ? "post" : lower_text(kwargs["method"])
-        # One interpolation, allocated once at its final size: a `+""`
-        # buffer costs a copy of the literal, a String object, and a copy
-        # of the result when it is returned. The optional parts are "" (a
-        # static literal) when absent (see kwarg_attr).
-        css = kwarg_attr(kwargs, "class", "class")
-        data = kwargs["data"].nil? ? "" : data_attrs(kwargs["data"])
-        SafeString.of("<form class=\"button_to\" method=\"#{verb == "get" ? "get" : "post"}\" action=\"#{Html.escape(action)}\">#{hidden_fields(verb)}<button#{css}#{data} type=\"submit\">#{text}</button></form>")
-      end
-
-      # form_with(model: post) do |f| ... end, form_with(model: [post, comment]),
-      # form_with(url: "/search", method: :get). A new record posts to the
-      # collection route, a saved one patches its member route.
-      # `multipart: true` adds enctype="multipart/form-data" (needed for
-      # f.file_field); it raises ArgumentError on a GET form.
-      # `scope: :q` prefixes the field names (q[term]); with model: it
-      # replaces the model's prefix. `model: [:admin, article]` posts to the
-      # namespaced route (admin_article_path) with fields named after the
-      # last record. `data: { turbo_frame: "x" }` writes data- attributes;
-      # `local:` is accepted and changes nothing (every form submits as
-      # Turbo or the browser decides).
-      def form_with(kwargs, block, interp, env)
-        raise ArgumentError, "form_with needs a block (form_with(...) do |f| ... end)" if block.nil?
-
-        model = kwargs["model"]
-        record = form_record(model)
-        scope = kwargs["scope"].nil? ? "" : FormBuilder.value_text(kwargs["scope"])
-        action = kwargs["url"].nil? ? form_record_url(model) : url_for(kwargs["url"])
-        verb = "post"
-        if !kwargs["method"].nil?
-          verb = lower_text(kwargs["method"])
-        elsif !record.nil? && record.persisted?
-          verb = "patch"
-        end
-        # No auto-detect from a file_field inside: the <form> tag is built
-        # before the block runs, so the caller says so up front.
-        multipart = kwargs["multipart"] == true
-        raise ArgumentError, "form_with multipart: true needs a non-GET method" if multipart && verb == "get"
-
-        buf = +"<form"
-        buf << " action=\"" << Html.escape(action) << "\""
-        buf << " method=\"" << (verb == "get" ? "get" : "post") << "\""
-        buf << " enctype=\"multipart/form-data\"" if multipart
-        buf << " class=\"" << Html.escape(FormBuilder.value_text(kwargs["class"])) << "\"" unless kwargs["class"].nil?
-        buf << FormBuilder.attr_html("data", kwargs["data"]) unless kwargs["data"].nil?
-        buf << ">"
-        buf << hidden_fields(verb)
-        buf << interp.capture(block, env, FormBuilder.new(record, scope))
-        buf << "</form>"
-        SafeString.of(buf)
-      end
+      # --- forms ---------------------------------------------------------------
 
       # The record the fields read from: the model itself, or the last of a
       # nested [parent, child] pair.
@@ -833,160 +803,6 @@ module Cybertrain
       def self.route_key(singular)
         plural = Inflector.pluralize(singular)
         plural == singular ? "#{plural}_index" : plural
-      end
-
-      # posts_path / post_path(post); nested: post_comments_path(post).
-      def form_record_url(model)
-        case model
-        when Cybertrain::Model
-          return url_for(model) if model.persisted?
-
-          resolved = Cybertrain::Gen.resolved_route(model_key__routes(model))
-          return named_path__routes("#{resolved}_path", [model], Cybertrain::Gen::NO_OPTIONS) unless resolved.empty?
-
-          # Bound step by step (see I18n.humanize_attribute).
-          named_path__routes("#{route_key_of(model_key__routes(model))}_path", [], Cybertrain::Gen::NO_OPTIONS)
-        when Array then url_for(model)
-        else
-          path = path_of__form(model, Cybertrain::Gen::NO_OPTIONS)
-          return path unless path.empty?
-
-          raise ArgumentError, "form_with needs model: or url:"
-        end
-      end
-
-      # _method for verbs HTML forms cannot send, then the CSRF token for
-      # anything but GET (omitted without a session to take it from, and
-      # where config/app.rb sets `csrf` to false). Tag
-      # builders append what these return rather than passing their buffer
-      # down: a method that appends to a String it was given (`buf << ...`
-      # on a parameter) makes Spinel run the GC write barrier on the
-      # caller's stack slot, which later crashes a minor collection.
-      # Interpolations, not a `+""` buffer (see button_to).
-      def hidden_fields(verb)
-        return "" if verb == "get"
-
-        method_field = verb == "post" ? "" : "<input type=\"hidden\" name=\"_method\" value=\"#{Html.escape(verb)}\">"
-        token = Cybertrain.config.csrf_declined? ? "" : session_csrf_token
-        return method_field if token.empty?
-
-        "#{method_field}<input type=\"hidden\" name=\"authenticity_token\" value=\"#{Html.escape(token)}\">"
-      end
-
-      # class: "btn" -> ` class="btn"` (attr_name: the HTML spelling, as
-      # data-confirm for data_confirm:), or "" (a static literal, nothing
-      # allocated) when the keyword is absent, so that link_to and button_to
-      # still build their tag in one interpolation.
-      def kwarg_attr(kwargs, key, attr_name)
-        return "" if kwargs[key].nil?
-
-        FormBuilder.text_attr(attr_name, kwargs[key])
-      end
-
-      # data: { turbo_confirm: "Sure?" } -> data-turbo-confirm="Sure?",
-      # through FormBuilder.attr_html, so a key that is not a valid
-      # attribute name raises as it does for every other data: Hash; a nil
-      # value is dropped.
-      def data_attrs(data)
-        case data
-        when Hash then FormBuilder.attr_html("data", data)
-        else ""
-        end
-      end
-
-      # --- form tags without a model -------------------------------------------
-      #
-      # Rails' standalone tag helpers. Other keywords become attributes in
-      # the order given (FormBuilder.attrs_html). Ids come from the name as
-      # Rails' sanitize_to_id ("q[term]" -> "q_term").
-
-      # select_tag "order", options_for_select(...), include_blank:, prompt:,
-      # multiple: (which names order[]). option_tags is HTML: a SafeString
-      # (the options_* helpers) goes in as it is, a String is escaped.
-      def select_tag(args, kwargs)
-        helper_arity!("select_tag", args, 1, 2)
-        name = text_arg(args, 0, "select_tag")
-        html_name = kwargs["multiple"] == true && !name.end_with?("[]") ? "#{name}[]" : name
-        prefix = FormBuilder.select_prefix(kwargs, true, "")
-        options = args.size > 1 ? FormBuilder.html_text(args[1]) : ""
-        SafeString.of("<select name=\"#{Html.escape(html_name)}\" id=\"#{Html.escape(FormBuilder.tag_id(name))}\"#{FormBuilder.attrs_html(kwargs, FormBuilder::TAG_SELECT_KEYS, "")}>#{prefix}#{options}</select>")
-      end
-
-      # options_for_select(container, selected = nil): container as f.select's
-      # choices; selected a value or an Array of them, compared as Strings.
-      def options_for_select(args, kwargs)
-        helper_arity!("options_for_select", args, 1, 2)
-        helper_no_keywords!("options_for_select", kwargs)
-        selected = FormBuilder.text_list(args.size > 1 ? args[1] : nil)
-        SafeString.of(FormBuilder.options_html(args[0], selected, FormBuilder::NO_KEYS))
-      end
-
-      # options_from_collection_for_select(authors, :id, :name, selected = nil):
-      # each record's value and text read as f.collection_select reads them.
-      def options_from_collection_for_select(args, kwargs)
-        helper_arity!("options_from_collection_for_select", args, 3, 4)
-        helper_no_keywords!("options_from_collection_for_select", kwargs)
-        selected = FormBuilder.text_list(args.size > 3 ? args[3] : nil)
-        value_sym = FormBuilder.method_sym(args[1])
-        text_sym = FormBuilder.method_sym(args[2])
-        SafeString.of(FormBuilder.collection_options(args[0], value_sym, text_sym, selected, FormBuilder::NO_KEYS, "options_from_collection_for_select"))
-      end
-
-      # label_tag(:term) -> <label for="term">Term</label>; explicit text is
-      # escaped unless it is a SafeString.
-      def label_tag(args, kwargs)
-        helper_arity!("label_tag", args, 1, 2)
-        name = text_arg(args, 0, "label_tag")
-        text = if args.size > 1 && !args[1].nil?
-                 FormBuilder.html_text(args[1])
-               else
-                 Html.escape(I18n.humanize_attribute(name))
-               end
-        SafeString.of("<label for=\"#{Html.escape(FormBuilder.tag_id(name))}\"#{FormBuilder.attrs_html(kwargs, FormBuilder::NO_KEYS, "")}>#{text}</label>")
-      end
-
-      # text_field_tag(:term, value = nil, placeholder: ...); id: replaces
-      # the id taken from the name.
-      def text_field_tag(args, kwargs)
-        helper_arity!("text_field_tag", args, 1, 2)
-        name = text_arg(args, 0, "text_field_tag")
-        SafeString.of(FormBuilder.input_tag("text", name, args.size > 1 ? args[1] : nil, kwargs, ""))
-      end
-
-      # hidden_field_tag(:token, value = nil), with autocomplete="off" as
-      # Rails writes it (a browser restoring the page does not refill
-      # it from its form cache).
-      def hidden_field_tag(args, kwargs)
-        helper_arity!("hidden_field_tag", args, 1, 2)
-        name = text_arg(args, 0, "hidden_field_tag")
-        SafeString.of(FormBuilder.input_tag("hidden", name, args.size > 1 ? args[1] : nil, kwargs, " autocomplete=\"off\""))
-      end
-
-      # check_box_tag(:remember_me, value = "1", checked = false), as Rails
-      # writes it: a box alone, no hidden field (f.check_box adds one), so an
-      # unchecked box sends nothing; a nil value writes no value attribute.
-      # Other keywords are attributes (id: replaces the id taken from the
-      # name); any truthy `checked` adds checked="checked" after them all,
-      # in Rails' order.
-      def check_box_tag(args, kwargs)
-        helper_arity!("check_box_tag", args, 1, 3)
-        name = text_arg(args, 0, "check_box_tag")
-        html = if args.size > 1
-                 FormBuilder.input_tag("checkbox", name, args[1], kwargs, "")
-               else
-                 FormBuilder.input_tag("checkbox", name, "1", kwargs, "")
-               end
-        return SafeString.of(html) unless args.size > 2 && args[2]
-
-        SafeString.of("#{html[0, html.size - 1]} checked=\"checked\">")
-      end
-
-      # submit_tag(value = "Save changes"), named commit as f.submit is; the
-      # default is cybertrain.helpers.submit.no_model in the locale.
-      def submit_tag(args, kwargs)
-        helper_arity!("submit_tag", args, 0, 1)
-        text = args.empty? ? Html.escape(I18n.t("cybertrain.helpers.submit.no_model")) : FormBuilder.attr_text(args[0])
-        SafeString.of("<input type=\"submit\" name=\"commit\" value=\"#{text}\"#{FormBuilder.attrs_html(kwargs, FormBuilder::NO_KEYS, "")}>")
       end
 
       # --- routes ------------------------------------------------------------
@@ -1053,7 +869,8 @@ module Cybertrain
       end
 
       # A String is already a URL; a record maps to its member route
-      # ("post_path"), a [parent, child] pair to the nested one
+      # ("post_path"), or without a row to its collection ("posts_path"), a
+      # [parent, child] pair to the nested one
       # ("post_comment_path", or "post_comments_path" for a new child).
       # options (`format:`, `anchor:`, query keys) are appended as a path
       # helper appends them (`url_for("/x", format: :csv)` is "/x.csv").
@@ -1064,14 +881,24 @@ module Cybertrain
       # URL. In a Hash that a template reads from a variable, or a key written
       # as text (`"host" => h`), `host`, `protocol` and `port` are parameters
       # of the query, since they may be a request's.
+      #
+      # nil is the action of this request. `:back` is the page the visitor
+      # came from, or a script that goes back when the browser did not say.
       def url_for(target, options = Cybertrain::Gen::NO_OPTIONS)
         case target
-        when Params then raise ArgumentError, "url_for takes no parameters of the request: name the ones to keep"
+        when nil then return action_path__routes(options)
+        when Params
+          unless target.permitted?
+            raise ArgumentError, "url_for takes no parameters of the request: name the ones to keep with permit"
+          end
+
+          return url_for(target.to_h)
         when Hash
           path = action_path__routes(target)
           return path unless whole_url__routes?(target)
 
           return Cybertrain::Gen.full_url__routes(request_base__routes, path, target)
+        when :back then return back_url__links
         when Symbol then return named_path__routes("#{target.name}_path", [], options)
         when SafeString then string_url(target.to_s, options)
         when String then string_url(target, options)
@@ -1080,7 +907,14 @@ module Cybertrain
           blob = target.blob_path__storage("")
           return blob unless blob.empty?
 
-          named_path__routes("#{record_route(target)}_path", [target], options)
+          return named_path__routes("#{record_route(target)}_path", [target], options) if target.persisted?
+
+          # One without a row has no page: its collection, as in Rails.
+          key = model_key__routes(target)
+          resolved = Cybertrain::Gen.resolved_route(key)
+          return named_path__routes("#{resolved}_path", [target], options) unless resolved.empty?
+
+          named_path__routes("#{route_key_of(key)}_path", [], options)
         when Array then nested_url(target, options)
         else
           path = path_of__form(target, options)
@@ -1088,6 +922,16 @@ module Cybertrain
 
           raise ArgumentError, "url_for cannot build a URL from #{FormBuilder.value_text(target)}"
         end
+      end
+
+      # The Referer when it is a web address (the client writes the header),
+      # else the script that Rails writes.
+      def back_url__links
+        controller = @controller
+        from = controller.nil? ? "" : controller.request.referer.to_s
+        return "javascript:history.back()" if RedirectTarget.host_start(from) < 7 || RedirectTarget.misread?(from)
+
+        from
       end
 
       # Whether url_for's Hash asks for more than the path: Rails' view adds
@@ -1178,8 +1022,12 @@ module Cybertrain
           name << "_"
           case item
           when Cybertrain::Model
-            name << model_key__routes(item)
-            route_args << item unless i == items.size - 1 && (action == "new" || item.new_record?)
+            key = model_key__routes(item)
+            last = i == items.size - 1
+            # Rails has no page to edit what is not saved: it asks for
+            # edit_posts_path, which no route has.
+            name << (last && item.new_record? && action != "new" ? route_key_of(key) : key)
+            route_args << item unless last && (action == "new" || item.new_record?)
           when Symbol then name << FormBuilder.value_text(item)
           else raise ArgumentError, "a polymorphic path takes records and Symbols"
           end
@@ -1202,7 +1050,7 @@ module Cybertrain
 
       # url_for's Array case: the route named after the records in items,
       # in order ("post_comment_path"), called with those records. A last
-      # record that is new names the collection route instead
+      # record without a row names the collection route instead
       # ("post_comments_path") and is left out of the arguments. A Symbol
       # is a namespace (`[:admin, article]`: "admin_article_path").
       # Raises ArgumentError when an item of the general case is neither.
@@ -1216,7 +1064,7 @@ module Cybertrain
             case child
             when Cybertrain::Model
               parent_key = model_key__routes(parent)
-              if child.new_record?
+              unless child.persisted?
                 child_key = route_key_of(model_key__routes(child))
                 return named_path__routes("#{parent_key}_#{child_key}_path", [parent], options)
               end
@@ -1236,7 +1084,7 @@ module Cybertrain
           case item
           when Cybertrain::Model
             last = i == items.size - 1
-            if last && item.new_record?
+            if last && !item.persisted?
               name << route_key_of(model_key__routes(item))
             else
               name << model_key__routes(item)
@@ -1283,8 +1131,10 @@ module Cybertrain
       # text view (`format` "text", Views.render_mailer_view) it is
       # "_comment.text.erb", with no fallback to the HTML partial (a missing
       # one is the render's Template::RuntimeError, as any missing partial).
+      # Another format (`render formats: :svg`) has that fallback.
       def partial_file(dir, name, format = "")
-        key = format == "text" ? "#{dir}\ttext" : dir
+        html = format.empty? || format == "html"
+        key = html ? dir : "#{dir}\t#{format}"
         by_name = @partial_files[key]
         if by_name.nil?
           by_name = { "" => "" }
@@ -1295,8 +1145,13 @@ module Cybertrain
         return file unless file.nil?
 
         path = Helpers.partial_path(dir, name)
-        extension = format == "text" ? ".text.erb" : ".html.erb"
-        file = path.end_with?(".erb") ? path : "#{path}#{extension}"
+        file = path
+        unless path.end_with?(".erb")
+          file = "#{path}.#{html ? "html" : format}.erb"
+          unless html || format == "text" || Views.configured_engine.exists?(file)
+            file = "#{path}.html.erb"
+          end
+        end
         by_name[name] = file
         file
       end
@@ -1439,34 +1294,104 @@ module Cybertrain
         end
       end
 
-      # --- tag, content_tag, safe_join, dom_id --------------------------------
+      # --- tag, content_tag, dom_id --------------------------------
 
       # tag.div(class: "c"), tag.span("text"), tag.my_widget (<my-widget>),
       # tag.div do ... end: the method name is the element, the keyword
       # arguments its attributes (Html.tag's rules), the one positional
-      # argument or the block's output its content.
-      def tag_builder_call(name_str, args, kwargs, block, interp, env)
+      # argument or the block's output its content. With `escape: false` the
+      # content and the attributes are HTML already. `tag.attributes(...)` is
+      # a Hash as the attributes of a tag written by hand.
+      def tag_builder_call(name_str, args, given, block, interp, env)
         raise ArgumentError, "tag.#{name_str} takes at most one positional argument (the content)" if args.size > 1
+        return attributes_alone__links(args, given) if name_str == "attributes"
 
-        element = name_str.tr("_", "-")
+        element = Helpers.element_named(name_str)
+        kwargs = given
+        escape = true
+        if given.key?("escape")
+          escape = !(given["escape"].nil? || given["escape"] == false)
+          kwargs = HelperOptions.named(given)
+          kwargs.delete("escape")
+          kwargs = Html.unescaped(kwargs) unless escape
+        end
         if block.nil?
-          return Html.build_tag(element, kwargs, "", false) if args.empty? || args[0].nil?
+          if args.empty? || args[0].nil?
+            return SafeString.of("<#{element}#{Html.tag_attributes(kwargs)} />") if SELF_CLOSING.include?(element)
+
+            return Html.build_tag(element, kwargs, "", false)
+          end
+          return Html.build_tag(element, kwargs, FormBuilder.value_text(args[0]), true) unless escape
 
           return Html.build_tag(element, kwargs, Html.content_html(args[0]), true)
         end
         Html.build_tag(element, kwargs, interp.capture(block, env), true)
       end
 
+      # The element of `tag.name_str`: its `_` are `-`, but for two of SVG's.
+      def self.element_named(name_str)
+        return "animateMotion" if name_str == "animate_motion"
+        return "animateTransform" if name_str == "animate_transform"
+
+        name_str.tr("_", "-")
+      end
+
+      # tag.attributes(class: "a") is `class="a"`, for a tag in the template.
+      def attributes_alone__links(args, given)
+        attrs = HelperOptions.merged(args, given, 0)
+        raise ArgumentError, "tag.attributes takes a Hash" unless HelperOptions.positional(args, given, 0).empty?
+
+        SafeString.of(Html.tag_attributes(attrs).delete_prefix(" "))
+      end
+
+      # tag(name, options = nil, open = false, escape = true), Rails' older
+      # form: a tag without content, `<br>` or `<path />`, or an opening one.
+      def open_tag__links(args, kwargs)
+        size = args.size + (kwargs.empty? ? 0 : 1)
+        if args.empty? || size > 4 || (args.size > 1 && !kwargs.empty?)
+          raise ArgumentError, "tag takes a name, its attributes, open and escape"
+        end
+
+        name = text_arg(args, 0, "tag")
+        attrs = args.size == 1 ? kwargs : link_options__links("tag", args, kwargs, 1, FormBuilder::NO_KEYS)
+        attrs = Html.unescaped(attrs) unless args.size < 4 || Helpers.truthy?(args[3])
+        raise ArgumentError, "invalid element name '#{name}'" unless Html.element_name?(name)
+
+        open = (args.size > 2 && Helpers.truthy?(args[2])) || Html.void_element?(name)
+        SafeString.of("<#{name}#{Html.tag_attributes(attrs)}#{open ? ">" : " />"}")
+      end
+
       # content_tag "p", "text", class: "x" / content_tag :p, class: "x" do ... end
-      def content_tag(args, kwargs, block, interp, env)
+      # (content_tag :p, "text", { class: "x" } too). A fourth argument that is
+      # nil or false says that the content and the attributes are HTML already.
+      def content_tag(given, keywords, block, interp, env)
+        if given.size > 4 || (given.size > 2 && !keywords.empty?)
+          raise ArgumentError, "content_tag takes a name, a content, its attributes and escape"
+        end
+
+        escape = given.size < 4 || Helpers.truthy?(given[3])
+        first = given.size < 4 ? given : given[0, 3]
+        kwargs = HelperOptions.merged(first, keywords, 2)
+        args = HelperOptions.positional(first, keywords, 2)
         element = text_arg(args, 0, "content_tag")
-        raise ArgumentError, "content_tag takes a name and at most one content argument" if args.size > 2
+        raise ArgumentError, "content_tag takes its attributes as a Hash" if args.size > 2
 
         if block.nil?
+          kwargs = Html.unescaped(kwargs) unless escape
           return Html.build_tag(element, kwargs, "", false) if args.size < 2 || args[1].nil?
 
-          return Html.build_tag(element, kwargs, Html.content_html(args[1]), true)
+          content = escape ? Html.content_html(args[1]) : FormBuilder.value_text(args[1])
+          return Html.build_tag(element, kwargs, content, true)
         end
+        # With a block, a Hash where the content would be is the options, and
+        # it alone: Rails does not look at any after it.
+        if args.size > 1
+          content = args[1]
+          case content
+          when Hash then kwargs = HelperOptions.named(content)
+          end
+        end
+        kwargs = Html.unescaped(kwargs) unless escape
         Html.build_tag(element, kwargs, interp.capture(block, env), true)
       end
 
@@ -1489,16 +1414,6 @@ module Cybertrain
         raise CallSyntaxError, "#{name} takes no keyword arguments (got #{given.join(", ")})"
       end
 
-      # safe_join(items, sep = ""): Html.safe_join.
-      def safe_join(args)
-        items = arg(args, 0, "safe_join")
-        sep = args.size > 1 ? args[1] : ""
-        case items
-        when Array then return Html.safe_join(items, sep)
-        end
-        raise ArgumentError, "safe_join expects an Array, got #{FormBuilder.value_text(items)}"
-      end
-
       # dom_id(record) / dom_id(record, "edit"): Html.dom_id.
       def dom_id(args)
         record = arg(args, 0, "dom_id")
@@ -1514,327 +1429,96 @@ module Cybertrain
         raise ArgumentError, "dom_id expects a record, got #{FormBuilder.value_text(record)}"
       end
 
-      # --- partials and content_for ----------------------------------------
-
-      # `render` in any of its forms.
-      def render_given(args, kwargs, block, interp, env)
-        if args.size == 1 && kwargs.empty?
-          first = args[0]
-          case first
-          when Hash
-            args = []
-            kwargs = render_keywords(first)
-          end
-        end
-        return render_component_helper(kwargs, block, interp, env) if args.empty? && !kwargs["component"].nil?
-
-        render_helper(args, kwargs, interp, env)
-      end
-
-      # `render(options)`: its keywords in a Hash, none of them from text, which
-      # may be a request's (docs/design.md D271).
-      def render_keywords(given)
-        out = Cast.empty_hash
-        given.each_key do |key|
-          name = Key.string_of(key)
-          unless key.is_a?(Symbol)
-            raise ArgumentError, "the option #{name} must not come from text: write '#{name}: value', with a Symbol"
-          end
-
-          out[name] = given[key]
-        end
-        out
-      end
-
-      # render "form", post: @post  /  render partial: "form", locals: { post: @post }
-      # The partial sees the instance variables and the locals it is given
-      # (partial_env), not its caller's; the instance variables it sets and
-      # what it adds with content_for reach the caller. Not named render_partial:
-      # Controller#render_partial returns nil, and two same-named methods
-      # with different return types emptied `kwargs` here once both were in
-      # one program (spikes/NOTES.md rules 34 and 41).
-      #
-      # With collection: (an Array), the partial once per item, as the local
-      # named by as: (the partial's own name by default) with
-      # `<as>_counter` from 0 (to a partial with strict locals only when it
-      # declares it), locals: given to each, and spacer_template: (a
-      # partial) between items; an empty collection gives nil, so that `render(...)
-      # || "none"` says what to show instead. `render
-      # @comments` renders each record's comments/_comment the same way, and
-      # `render @comment` one record.
-      def render_helper(args, kwargs, interp, env)
-        locals = kwargs
-        name = ""
-        if args.empty?
-          name = FormBuilder.value_text(kwargs["partial"])
-          raise ArgumentError, "render needs a partial name" if name.empty?
-
-          given = kwargs["locals"]
-          case given
-          when Hash then locals = string_keys_of(given)
-          when nil then locals = Cast.empty_hash
-          else raise ArgumentError, "render locals: must be a Hash"
-          end
-          return render_collection(name, kwargs, locals, interp, env) if kwargs.key?("collection")
-        else
-          first = args[0]
-          case first
-          when Array, Cybertrain::Model
-            helper_arity!("render", args, 1, 1)
-            helper_no_keywords!("render", kwargs)
-            return render_records(first, interp, env)
-          end
-          name = text_arg(args, 0, "render")
-          if args.size > 1
-            helper_arity!("render", args, 1, 2)
-            helper_no_keywords!("render", kwargs)
-            second = args[1]
-            case second
-            when Hash then locals = string_keys_of(second)
-            else raise ArgumentError, "render takes a Hash of locals behind the partial's name"
-            end
-          end
-        end
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
-                                                                 FormBuilder.value_text(env["__template_format"])))
-        scope = partial_env(env)
-        names = Array.new(0) { "" }
-        locals.each_key do |key|
-          next if args.empty? && (key == "partial" || key == "locals")
-
-          names << key
-          scope[key] = locals[key]
-        end
-        render_partial_scope(template, names, interp, scope, env)
-      end
-
-      # render partial:, collection:, as:, spacer_template:, locals:.
-      def render_collection(name, kwargs, locals, interp, env)
-        items = kwargs["collection"]
-        case items
-        when Array
-          return nil if items.empty?
-
-          slash = name.rindex("/")
-          as_name = slash.nil? ? name : name[slash + 1, name.size - slash - 1].to_s
-          as_name = FormBuilder.value_text(kwargs["as"]) if kwargs.key?("as")
-          spacer = ""
-          if kwargs.key?("spacer_template")
-            no_locals = Cast.empty_hash
-            spacer = partial_html(FormBuilder.value_text(kwargs["spacer_template"]), no_locals, interp, env).to_s
-          end
-          return render_items(name, as_name, items, locals, spacer, interp, env)
-        end
-        msg = "render collection: must be an Array, got #{FormBuilder.value_text(items)}"
-        raise ArgumentError, msg
-      end
-
-      # `render @comments` (each record's <route key>/_<singular>) and
-      # `render @comment`.
-      def render_records(value, interp, env)
-        case value
-        when Array then return nil if value.empty?
-        end
-        out = +""
-        no_locals = Cast.empty_hash
-        base = partial_env(env)
-        begin
-          case value
-          when Cybertrain::Model
-            key = record_partial_local(value)
-            # One object: no counter, as in Rails.
-            html = render_item(record_partial(value, key), key, value, -1, no_locals, interp, base)
-            out << html.to_s
-          when Array
-            i = 0
-            while i < value.size
-              record = value[i]
-              case record
-              when Cybertrain::Model
-                key = record_partial_local(record)
-                # One item at a time: the records may be of different models.
-                html = render_item(record_partial(record, key), key, record, i, no_locals, interp, base)
-                out << html.to_s
-              else record_expected!(record)
-              end
-              i += 1
-            end
-          end
-        ensure
-          interp.share_view_state(base, env)
-        end
-        SafeString.of(out)
-      end
-
-      def record_expected!(value)
-        msg = "render expects records in a collection, got #{FormBuilder.value_text(value)}"
-        raise ArgumentError, msg
-      end
-
-      # "comment" for a Comment, "note" for an Admin::Note.
-      def record_partial_local(record)
-        key = model_key(record)
-        slash = key.rindex("/")
-        slash.nil? ? key : key[slash + 1, key.size - slash - 1].to_s
-      end
-
-      # "comments/comment" for a Comment, "admin/notes/note" for an
-      # Admin::Note (ActiveModel's to_partial_path).
-      def record_partial(record, local)
-        key = model_key(record)
-        slash = key.rindex("/")
-        plural = Inflector.pluralize(local)
-        return "#{plural}/#{local}" if slash.nil?
-
-        "#{key[0, slash]}/#{plural}/#{local}"
-      end
-
-      # The partial once per item, spacer between.
-      def render_items(name, as_name, items, locals, spacer, interp, env)
-        out = +""
-        base = partial_env(env)
-        begin
-          i = 0
-          while i < items.size
-            out << spacer if i > 0
-            html = render_item(name, as_name, items[i], i, locals, interp, base)
-            out << html.to_s
-            i += 1
-          end
-        ensure
-          interp.share_view_state(base, env)
-        end
-        SafeString.of(out)
-      end
-
-      # One item: locals, then the item as `as_name`, then `<as_name>_counter`
-      # (index; none when it is -1) unless the partial's strict locals leave
-      # it out. base: the collection's partial_env, made once; what an item
-      # leaves for the rest of the view is in it for the next.
-      def render_item(name, as_name, item, index, locals, interp, base)
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(base["__template_dir"]), name,
-                                                                 FormBuilder.value_text(base["__template_format"])))
-        counter = "#{as_name}_counter"
-        scope = base.dup
-        names = Array.new(0) { "" }
-        locals.each_key do |key|
-          names << key
-          scope[key] = locals[key]
-        end
-        names << as_name unless names.include?(as_name)
-        scope[as_name] = item
-        if index >= 0 && template.strict.takes?(counter)
-          names << counter unless names.include?(counter)
-          scope[counter] = index
-        end
-        render_partial_scope(template, names, interp, scope, base)
-      end
-
-      # What a partial sees of its caller's env, in a Hash of its own: the
-      # instance variables, the framework's names ("__template_dir") and the
-      # page's `flash` and `params`, not the caller's local of that name.
-      def partial_env(env)
-        scope = Cast.empty_hash
-        env.each_key do |key|
-          scope[key] = env[key] if key.start_with?("@") || key.start_with?("__")
-        end
-        scope["flash"] = env["__flash"] if env.key?("__flash")
-        scope["params"] = env["__params"] if env.key?("__params")
-        scope
-      end
-
-      # The partial template in scope, a partial_env of the caller's that holds
-      # the locals it is given too (`names`); env: where what it leaves for
-      # the rest of the view goes.
-      def render_partial_scope(template, names, interp, scope, env)
-        Helpers.settle_locals(template, names, scope)
-        html = ""
-        inner = !@components.empty?
-        # A partial rendered from a component's template is not the
-        # component's: a base Component (no view methods) on top of the
-        # stack keeps the component's methods out of its names.
-        component_push(Component.new) if inner
-        begin
-          html = interp.render(template, scope)
-        ensure
-          component_pop if inner
-          # Also of a partial that raised, as a template may rescue it.
-          interp.share_view_state(scope, env)
-        end
-        SafeString.of(html)
-      end
-
-      # render component: "card", title: "x" [do ... end]: the component the
-      # app's Gen::Components.build makes from the other keywords (through
-      # Views.component_builder), rendered with the block's output as its
-      # content.
-      def render_component_helper(kwargs, block, interp, env)
-        name = FormBuilder.value_text(kwargs["component"])
-        attrs = Cast.empty_hash
-        kwargs.each_key { |key| attrs[key] = kwargs[key] unless key == "component" }
-        built = Views.component_builder.call(name, attrs)
-        content = block.nil? ? "" : interp.capture(block, env)
-        # The case types the builder's result (a lambda's value is
-        # polymorphic) before the method call.
-        case built
-        when Cybertrain::Component then built.render_with(self, content, interp)
-        else raise Component::Unknown, "component_builder returned no component for '#{name}'"
-        end
-      end
-
-      # content_for :title do ... end  or  content_for :title, "text";
-      # the layout reads it back with <%= yield :title %>.
-      def content_for(args, block, interp, env)
-        key = "__content_#{text_arg(args, 0, "content_for")}"
-        piece = ""
-        if block.nil?
-          piece = to_html(arg(args, 1, "content_for"))
-        else
-          piece = interp.capture(block, env)
-          return "" if interp.left_block?
-        end
-        before = env[key]
-        env[key] = SafeString.of(before.nil? ? piece : "#{FormBuilder.value_text(before)}#{piece}")
-        ""
-      end
-
       # --- i18n (docs/design.md D79) -----------------------------------------
 
       # t(key, **options), as Rails' view helper: I18n.t, with a key
       # starting with "." looked up under the rendering template's name
       # (lazy lookup: "posts/_form.html.erb" ->
       # "posts.form.title"). A key ending in `_html` or `.html` answers
-      # its text as HTML, every interpolated value and a `default:`
-      # text escaped (a SafeString as it is); any other text is escaped. A
+      # its text as HTML, every interpolated value escaped (a SafeString as
+      # it is); any other text is escaped. The Symbols that `default:` begins
+      # with are keys as well, each by its own ending, and its text is escaped
+      # unless it is a SafeString; `default: nil` answers nil. A
       # missing key answers
       # `<span class="translation_missing" title="translation missing:
       # en.posts.index.subtitle">Subtitle</span>` (development and test),
       # or the humanised last segment (production), or raises
-      # (I18n.raise_on_missing).
-      # @return [SafeString]
-      def translate_helper(args, kwargs, interp)
-        helper_arity!("t", args, 1, 1)
-        key = text_arg(args, 0, "t")
-        if key.start_with?(".")
-          scope = Helpers.remembered_scope(@lazy_scopes, interp.current_template_name)
-          if scope.empty?
-            msg = "t: the lazy key #{key.inspect} needs a template name"
-            raise ArgumentError, msg
-          end
-          key = "#{scope}#{key}"
+      # (I18n.raise_on_missing). Rails gives a block the text and its key;
+      # here it raises.
+      # @return [SafeString, nil]
+      def translate_helper(name, args, kwargs, block, interp)
+        unless block.nil?
+          raise ArgumentError, "#{name} takes no block: write what goes around the text in the template"
         end
-        options = kwargs.empty? ? @no_t_options : Helpers.symbol_options(kwargs)
-        html = I18n.html_key?(key)
-        if html
-          options = Helpers.escaped_interpolations(options)
-          options[:default] = Helpers.escaped_default(options[:default]) if options.key?(:default)
-        end
-        found = I18n.find_translation(key, options)
-        unless found.nil?
-          return SafeString.of(found) if html
 
-          return SafeString.of(Html.escape(found))
+        helper_arity!("t", args, 1, 1)
+        key = full_key__i18n(text_arg(args, 0, "t"), interp)
+        options = kwargs.empty? ? @no_t_options : Helpers.symbol_options(kwargs)
+        return translate_or__i18n(key, options, interp) if options.key?(:default)
+
+        found = translated__i18n(key, options)
+        found.nil? ? missing_text__i18n(key, options) : found
+      end
+
+      # A key as it is, one that starts with "." below the template's name.
+      def full_key__i18n(key, interp)
+        return key unless key.start_with?(".")
+
+        scope = Helpers.remembered_scope(@lazy_scopes, interp.current_template_name)
+        raise ArgumentError, "t: the lazy key #{key.inspect} needs a template name" if scope.empty?
+
+        "#{scope}#{key}"
+      end
+
+      # The text of a key as HTML, nil when no dictionary holds it.
+      def translated__i18n(key, options)
+        html = I18n.html_key?(key)
+        found = I18n.find_translation(key, html ? Helpers.escaped_interpolations(options) : options)
+        return nil if found.nil?
+
+        SafeString.of(html ? found : Html.escape(found))
+      end
+
+      # {#translate_helper} with a `default:`.
+      def translate_or__i18n(key, given, interp)
+        options = Helpers.empty_options
+        given.each { |name, value| options[name] = value unless name == :default }
+        defaults = Helpers.default_list(given[:default])
+        asked = key
+        i = 0
+        while true
+          found = translated__i18n(asked, options)
+          return found unless found.nil?
+          break if i == defaults.size
+
+          item = defaults[i]
+          case item
+          when Symbol then asked = full_key__i18n("#{item.name}", interp)
+          when nil then return nil
+          when SafeString
+            vars = I18n.interpolation_vars(Helpers.escaped_interpolations(options))
+            return SafeString.of(I18n.interpolate_vars(item.to_s, vars))
+          else
+            options[:default] = defaults.drop(i)
+            return SafeString.of(Html.escape(I18n.default_translation(options)))
+          end
+          i += 1
         end
+        missing_text__i18n(key, options)
+      end
+
+      # A `default:` as a list: nil alone stays, those of a list go.
+      def self.default_list(given)
+        list = []
+        case given
+        when Array then given.each { |item| list << item unless item.nil? }
+        else list << given
+        end
+        list
+      end
+
+      def missing_text__i18n(asked, options)
+        key = I18n.scoped_key(asked, options[:scope])
         text = I18n.missing_answer(I18n.option_locale(options), key)
         return SafeString.of(Html.escape(text)) unless I18n.mark_missing?
 
@@ -1876,14 +1560,14 @@ module Cybertrain
 
       # The options of an `_html` key's lookup, as Rails' html-safe
       # translation escapes them: every interpolation value escaped (a
-      # SafeString as it is), I18n's own `default:` and `locale:` and an
-      # Integer `count:` untouched. Shared with Controller#t.
+      # SafeString as it is), I18n's own `default:`, `locale:` and `scope:` and
+      # an Integer `count:` untouched. Shared with Controller#t.
       # @param options [Hash{Symbol => Object}]
       # @return [Hash{Symbol => Object}]
       def self.escaped_interpolations(options)
         out = Helpers.empty_options
         options.each do |name, value|
-          if name == :default || name == :locale || (name == :count && value.is_a?(Integer))
+          if name == :default || name == :locale || name == :scope || (name == :count && value.is_a?(Integer))
             out[name] = value
           else
             case value
@@ -1893,16 +1577,6 @@ module Cybertrain
           end
         end
         out
-      end
-
-      # The `default:` of an `_html` key, as Rails' view helper prints it:
-      # escaped, unless it is marked safe or names another key. An
-      # application may give it a value of its data.
-      def self.escaped_default(value)
-        case value
-        when nil, Symbol then value
-        else Html.out(value)
-        end
       end
 
       # Helpers.lazy_scope of name, remembered in memo (a Helpers' own, for
@@ -1947,38 +1621,7 @@ module Cybertrain
         out.join(" ")
       end
 
-      # --- text --------------------------------------------------------------
-
-      # pluralize(2, "post") -> "2 posts" in English; the word as it is
-      # outside English; a third argument is the plural.
-      def pluralize(args)
-        count = arg(args, 0, "pluralize")
-        word = text_arg(args, 1, "pluralize")
-        n = 0
-        case count
-        when Integer then n = count
-        else n = int_text(count)
-        end
-        return "#{n} #{word}" if n == 1
-        return "#{n} #{text_arg(args, 2, "pluralize")}" if args.size > 2
-        # The English inflector only in English; Rails has no rules
-        # for other languages either, so the word stays as it is.
-        return "#{n} #{word}" unless I18n.base_language(I18n.locale.name) == "en"
-
-        "#{n} #{Inflector.pluralize(word)}"
-      end
-
-      # truncate(text, length: 30, omission: "...").
-      def truncate(args, kwargs)
-        text = text_arg(args, 0, "truncate")
-        length = kwargs["length"].nil? ? 30 : int_text(kwargs["length"])
-        omission = kwargs["omission"].nil? ? "..." : FormBuilder.value_text(kwargs["omission"])
-        return text if text.length <= length
-
-        keep = length - omission.length
-        keep = 0 if keep < 0
-        "#{text[0, keep]}#{omission}"
-      end
+      # --- numbers -----------------------------------------------------------
 
       # The number helpers are Cybertrain::NumberHelper's, with Rails'
       # keywords: 1234567 -> "1,234,567"; 1234.5 -> "1,234.5". A keyword not
@@ -2026,7 +1669,7 @@ module Cybertrain
       # other names are number.human.decimal_units.units.*.
       def number_to_human(args, kwargs)
         helper_arity!("number_to_human", args, 1, 1)
-        helper_keywords!("number_to_human", kwargs, ["precision", "units", "minor_units"], 0)
+        helper_keywords!("number_to_human", kwargs, ["precision", "units", "format", "delimiter", "separator", "minor_units"], 0)
         return "" if args[0].nil?
 
         precision = Helpers.number_precision(kwargs, "human", 3)
@@ -2040,7 +1683,7 @@ module Cybertrain
         end
         case given
         when Hash
-          own = string_keys_of(given)
+          own = HelperOptions.named(given)
           i = 0
           while i < NumberHelper::UNIT_KEYS.length
             key = NumberHelper::UNIT_KEYS[i].name
@@ -2051,35 +1694,37 @@ module Cybertrain
         else raise ArgumentError, "number_to_human units: must be a Hash"
         end
         format = Helpers.number_text("number.human.decimal_units.format", false, 0)
-        delimiter = Helpers.number_setting("human", "delimiter")
-        separator = Helpers.number_setting("human", "separator")
+        format = FormBuilder.value_text(kwargs["format"]) unless kwargs["format"].nil?
+        delimiter = Helpers.number_keyword(kwargs, "delimiter", "human")
+        separator = Helpers.number_keyword(kwargs, "separator", "human")
         NumberHelper.human_text(args[0], precision, names, format, delimiter, separator,
                                 Helpers.number_minor_units(kwargs))
       end
 
       def number_to_percentage(args, kwargs)
         helper_arity!("number_to_percentage", args, 1, 1)
-        helper_keywords!("number_to_percentage", kwargs, ["precision"], 0)
+        helper_keywords!("number_to_percentage", kwargs, ["precision", "format", "delimiter", "separator"], 0)
         return "" if args[0].nil?
 
         precision = Helpers.number_precision(kwargs, "percentage", 3)
-        format = Helpers.number_setting("percentage", "format")
-        delimiter = Helpers.number_setting("percentage", "delimiter")
-        separator = Helpers.number_setting("percentage", "separator")
+        format = Helpers.number_keyword(kwargs, "format", "percentage")
+        delimiter = Helpers.number_keyword(kwargs, "delimiter", "percentage")
+        separator = Helpers.number_keyword(kwargs, "separator", "percentage")
         NumberHelper.number_to_percentage(args[0], precision: precision, format: format, delimiter: delimiter,
                                           separator: separator)
       end
 
       def number_to_currency(args, kwargs)
         helper_arity!("number_to_currency", args, 1, 1)
-        helper_keywords!("number_to_currency", kwargs, ["unit", "precision", "format", "minor_units"], 0)
+        helper_keywords!("number_to_currency", kwargs,
+                         ["unit", "precision", "format", "delimiter", "separator", "minor_units"], 0)
         return "" if args[0].nil?
 
         unit = Helpers.number_keyword(kwargs, "unit", "currency")
         precision = Helpers.number_precision(kwargs, "currency", 2)
         fmt = Helpers.number_keyword(kwargs, "format", "currency")
-        delimiter = Helpers.number_setting("currency", "delimiter")
-        separator = Helpers.number_setting("currency", "separator")
+        delimiter = Helpers.number_keyword(kwargs, "delimiter", "currency")
+        separator = Helpers.number_keyword(kwargs, "separator", "currency")
         NumberHelper.number_to_currency(args[0], unit: unit, precision: precision, format: fmt, delimiter: delimiter,
                                         separator: separator, minor_units: Helpers.number_minor_units(kwargs))
       end
@@ -2088,7 +1733,7 @@ module Cybertrain
       # (en "1 Byte" / "2 Bytes").
       def number_to_human_size(args, kwargs)
         helper_arity!("number_to_human_size", args, 1, 1)
-        helper_no_keywords!("number_to_human_size", kwargs)
+        helper_keywords!("number_to_human_size", kwargs, ["precision", "delimiter", "separator"], 0)
         return "" if args[0].nil?
 
         bytes = NumberHelper.byte_count(args[0])
@@ -2099,8 +1744,9 @@ module Cybertrain
         end
         precision = Helpers.number_precision(kwargs, "human", 3)
         format = Helpers.number_text("number.human.storage_units.format", false, 0)
-        separator = Helpers.number_setting("human", "separator")
-        NumberHelper.human_size_text(args[0], precision, names, format, separator)
+        delimiter = Helpers.number_keyword(kwargs, "delimiter", "human")
+        separator = Helpers.number_keyword(kwargs, "separator", "human")
+        NumberHelper.human_size_text(args[0], precision, names, format, delimiter, separator)
       end
 
       # A number helper's keyword when the template gives it, else the
@@ -2187,156 +1833,42 @@ module Cybertrain
         FormBuilder.html_text(v)
       end
 
-      # turbo_frame_tag @article, src: article_path(@article), loading: "lazy",
-      # target: "_top" do ... end: `<turbo-frame id="article_3" src="..."
-      # loading="lazy" target="_top">...</turbo-frame>`. The id is a String
-      # or a record's dom_id; each attribute is written only when given
-      # (class: and data: too), escaped once (a SafeString as it is).
-      def turbo_frame_tag(args, kwargs, block, interp, env)
-        helper_arity!("turbo_frame_tag", args, 1, 1)
-        helper_keywords!("turbo_frame_tag", kwargs, TURBO_FRAME_KEYWORDS, 0)
-        target = args[0]
-        out = +"<turbo-frame"
-        case target
-        when Cybertrain::Model
-          out << FormBuilder.attr_html("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
-        else
-          id = dom_id_of__form(target, "")
-          out << (id.empty? ? FormBuilder.attr_html("id", target) : FormBuilder.attr_html("id", id))
-        end
-        kwargs.each_key { |key| out << FormBuilder.attr_html(key, kwargs[key]) }
-        out << ">"
-        out << interp.capture(block, env) unless block.nil?
-        out << "</turbo-frame>"
-        SafeString.of(out)
-      end
-
-      # time_tag(time, text = nil, format: nil): `<time datetime="...">text
-      # </time>`. A Time's datetime is its xmlschema
-      # (`2026-11-10T12:00:00Z`), a Date's `2026-11-10`. The text is `text`
-      # (escaped unless a SafeString), else the block's output, else the
-      # value in `format:`: a format name (:short, :long, or any other
-      # time.formats / date.formats key) formatted by I18n.l in the current
-      # locale, as Rails does (`format: :long` on a Date: en
-      # `November 10, 2026`), or a strftime String.
-      # Without `format:` it is the :default format (en
-      # `Tue, 10 Nov 2026 12:00:00 +0000` for a Time, `2026-11-10` for a
-      # Date). class:, id:, title: and data: are attributes.
-      #
-      # A Time is rendered in Time.zone (docs/design.md D81): the datetime is
-      # ISO 8601 at the zone's offset (`2026-11-12T05:00:00+09:00`, `Z`
-      # only when the zone is UTC) and the text's fields, `%z` and `%Z` are
-      # the zone's. `zone: "America/New_York"` renders this one call in
-      # another zone. A Time that carries an offset of its own
-      # (`getlocal("+09:00")`) keeps it unless `zone:` is given. A Date is
-      # rendered as it is.
-      def time_tag(args, kwargs, block, interp, env)
-        helper_arity!("time_tag", args, 1, block.nil? ? 2 : 1)
-        helper_keywords!("time_tag", kwargs, TIME_TAG_KEYWORDS, 0)
-        value = args[0]
-        format = kwargs["format"]
-        zone_option = kwargs["zone"]
-        given = !zone_option.nil?
-        zone = given ? ZonedTime.zone_from(zone_option) : Time.zone
-        datetime = ""
-        text = ""
-        case value
-        when Time
-          # zone: renders this call in that zone whatever offset the Time has.
-          instant = given ? value.getutc : value
-          shown = Strftime.zoned_time(instant, zone)
-          # xmlschema: "Z" for UTC, else the offset with a colon ("+09:00"),
-          # which strftime's %z does not write.
-          offset = shown.utc_offset
-          stamp = shown.strftime("%Y-%m-%dT%H:%M:%S")
-          datetime = offset == 0 && Strftime.utc_zone?(zone, instant.to_i) ? "#{stamp}Z" : "#{stamp}#{Helpers.offset_text(offset, ":")}"
-          text = Helpers.time_tag_text(instant, format, zone, given) if args.size < 2 && block.nil?
-        when Date
-          datetime = value.strftime("%Y-%m-%d")
-          text = Helpers.time_tag_text(value, format, zone, given) if args.size < 2 && block.nil?
-        else
-          msg = "time_tag expects a Time or a Date, got #{FormBuilder.value_text(value)}"
-          raise ArgumentError, msg
-        end
-        out = +"<time"
-        out << FormBuilder.attr_html("datetime", datetime)
-        kwargs.each_key { |key| out << FormBuilder.attr_html(key, kwargs[key]) unless key == "format" || key == "zone" }
-        out << ">"
-        if args.size > 1
-          out << to_html(args[1])
-        elsif !block.nil?
-          out << interp.capture(block, env)
-        else
-          out << Html.escape(text)
-        end
-        out << "</time>"
-        SafeString.of(out)
-      end
-
-      # strftime of a pattern that is not a literal: Cybertrain::Strftime.walk
-      # (spikes/NOTES.md rule 96), which formats one directive at a time with
-      # literal patterns; its refusals read "time_tag format: ...".
-      # I18n.l formats its dictionary patterns through the same walk. A
-      # Time at offset 0 is rendered in zone: its fields, `%z` and `%Z`
-      # are the zone's (Strftime.walk); a Date as it is.
-      # @param time [Time, Date]
-      # @param pattern [String]
-      # @param zone [TimeZone]
-      # @return [String]
-      def self.time_tag_strftime(time, pattern, zone = Time.zone) = Strftime.walk(time, pattern,
-                                                                                  "time_tag format", zone)
-
-      # The text of time_tag's value in format, in zone: a format name
-      # (nil: the :default one) through I18n.l in the current locale,
-      # which raises I18n::MissingTranslationData for a name no dictionary
-      # holds; a pattern String through time_tag_strftime. given says the
-      # call named the zone (`zone:`); I18n.l is then handed it, else it
-      # reads Time.zone itself.
-      # @param value [Time, Date]
-      # @param format [Symbol, String, SafeString, nil]
-      # @param zone [TimeZone]
-      # @param given [Boolean]
-      # @return [String]
-      def self.time_tag_text(value, format, zone, given)
-        case format
-        when nil
-          return given ? I18n.l(value, { format: :default, zone: zone.zone_name }) : I18n.l(value, { format: :default })
-        when Symbol
-          return given ? I18n.l(value, { format: format, zone: zone.zone_name }) : I18n.l(value, { format: format })
-        when SafeString then return Helpers.time_tag_strftime(value, "#{format.to_s}", zone)
-        when String then return Helpers.time_tag_strftime(value, "#{format}", zone)
-        end
-        msg = "time_tag format: must be a format name (:short, :long, ...) or a strftime String, got #{FormBuilder.value_text(format)}"
-        raise ArgumentError, msg
-      end
-
-      # "+0900" / "-05:30" for an offset in seconds.
-      def self.offset_text(seconds, sep)
-        sign = seconds < 0 ? "-" : "+"
-        abs = seconds.abs
-        hours = abs / 3600
-        minutes = (abs % 3600) / 60
-        hh = hours < 10 ? "0#{hours}" : "#{hours}"
-        mm = minutes < 10 ? "0#{minutes}" : "#{minutes}"
-        "#{sign}#{hh}#{sep}#{mm}"
-      end
-
       # current_page?("/articles"): whether this GET or HEAD request is for
       # that path (a trailing slash aside); with a query in the argument
-      # ("/articles?page=2") the query must match too. A record or an Array
-      # goes through url_for. False on any other method, and without a
-      # request.
+      # ("/articles?page=2"), or `check_parameters: true`, the query must match
+      # too. `method: :post`, or a list of them, asks for other methods. A
+      # record, an Array or `controller:` and `action:` go through url_for.
+      # False without a request.
       def current_page?(args, kwargs)
-        helper_arity!("current_page?", args, 1, 1)
-        helper_no_keywords!("current_page?", kwargs)
+        helper_arity!("current_page?", args, 0, 1)
+        given = args.empty? ? Cybertrain::Gen.keywords__routes(kwargs) : args[0]
+        address = given
+        whole = kwargs["check_parameters"]
+        verb = kwargs["method"]
+        case given
+        when Hash
+          address = Cybertrain::Gen::NO_OPTIONS.dup
+          given.each do |key, value|
+            if key == :check_parameters then whole = value
+            elsif key == :method then verb = value
+            else address[key] = value
+            end
+          end
+        else
+          kwargs.each_key do |key|
+            next if key == "check_parameters" || key == "method"
+
+            raise ArgumentError, "current_page? takes check_parameters: and method: behind the address, not #{key}:"
+          end
+        end
         request_bound!("current_page?")
         controller = @controller
         return false if controller.nil?
 
         req = controller.request
-        return false unless req.get? || req.head?
+        return false unless Helpers.asked_method?(req, verb)
 
-        url = url_for(args[0])
+        url = "#{url_for(address)}"
         base = req.base_url
         url = url.byteslice(base.bytesize, url.bytesize - base.bytesize).to_s if !base.empty? && url.start_with?(base)
         return false if url.start_with?("http://") || url.start_with?("https://")
@@ -2344,149 +1876,24 @@ module Cybertrain
         q = url.index("?")
         path = q.nil? ? url : url[0, q].to_s
         return false unless Helpers.same_path?(path, req.path)
-        return true if q.nil?
+        return true if q.nil? && !Helpers.truthy?(whole)
 
-        query = url[q + 1, url.size - q - 1].to_s
+        query = q.nil? ? "" : url[q + 1, url.size - q - 1].to_s
         query == req.query_string.to_s
       end
 
-      # --- text helpers (D150) ------------------------------------------------
+      # Whether the request has the method, or one of a list. :get, which nil
+      # is too, is HEAD as well.
+      def self.asked_method?(req, verb)
+        case verb
+        when nil then return req.get? || req.head?
+        when Array then return verb.any? { |each| Helpers.asked_method?(req, each) }
+        when Symbol
+          return req.get? || req.head? if verb == :get
 
-      # sanitize(html, tags: [...], attributes: [...]): TextHelper.sanitize,
-      # the allowlists Rails' defaults unless given.
-      def sanitize_helper(args, kwargs)
-        helper_arity!("sanitize", args, 1, 1)
-        helper_keywords!("sanitize", kwargs, ["tags", "attributes"], 0)
-        tags = kwargs["tags"].nil? ? TextHelper::ALLOWED_TAGS : FormBuilder.text_list(kwargs["tags"])
-        attrs = kwargs["attributes"].nil? ? TextHelper::ALLOWED_ATTRIBUTES : FormBuilder.text_list(kwargs["attributes"])
-        SafeString.of(TextHelper.sanitize(FormBuilder.value_text(args[0]), tags, attrs))
-      end
-
-      # simple_format(text, sanitize: true, wrapper_tag: "p", **attributes):
-      # the keywords other than those two are the wrapper's attributes.
-      def simple_format_helper(args, kwargs)
-        helper_arity!("simple_format", args, 1, 1)
-        sanitize = kwargs["sanitize"] != false
-        tag = kwargs["wrapper_tag"].nil? ? "p" : FormBuilder.value_text(kwargs["wrapper_tag"])
-        attrs = FormBuilder.attrs_html(kwargs, SIMPLE_FORMAT_KEYS, "")
-        SafeString.of(TextHelper.simple_format(FormBuilder.value_text(args[0]), attrs, sanitize, Html.escape(tag)))
-      end
-
-      SIMPLE_FORMAT_KEYS = %w[sanitize wrapper_tag].freeze
-
-      # highlight(text, phrase_or_phrases, highlighter:, sanitize: true).
-      def highlight_helper(args, kwargs)
-        helper_arity!("highlight", args, 2, 2)
-        helper_keywords!("highlight", kwargs, ["highlighter", "sanitize"], 0)
-        text = FormBuilder.value_text(args[0])
-        text = TextHelper.sanitize(text) unless kwargs["sanitize"] == false
-        marker = kwargs["highlighter"].nil? ? "<mark>\\1</mark>" : FormBuilder.value_text(kwargs["highlighter"])
-        SafeString.of(TextHelper.highlight(text, FormBuilder.text_list(args[1]), marker))
-      end
-
-      # excerpt(text, phrase, radius: 100, omission: "...", separator: "").
-      def excerpt_helper(args, kwargs)
-        helper_arity!("excerpt", args, 2, 2)
-        helper_keywords!("excerpt", kwargs, ["radius", "omission", "separator"], 0)
-        radius = kwargs["radius"].nil? ? 100 : int_text(kwargs["radius"])
-        omission = kwargs["omission"].nil? ? "..." : FormBuilder.value_text(kwargs["omission"])
-        separator = kwargs["separator"].nil? ? "" : FormBuilder.value_text(kwargs["separator"])
-        text = FormBuilder.value_text(args[0])
-        TextHelper.excerpt(text, FormBuilder.value_text(args[1]), radius, omission, separator)
-      end
-
-      # word_wrap(text, line_width: 80, break_sequence: "\n").
-      def word_wrap_helper(args, kwargs)
-        helper_arity!("word_wrap", args, 1, 1)
-        helper_keywords!("word_wrap", kwargs, ["line_width", "break_sequence"], 0)
-        width = kwargs["line_width"].nil? ? 80 : int_text(kwargs["line_width"])
-        brk = kwargs["break_sequence"].nil? ? "\n" : FormBuilder.value_text(kwargs["break_sequence"])
-        TextHelper.word_wrap(FormBuilder.value_text(args[0]), width, brk)
-      end
-
-      # mail_to(email, name = nil, cc:, bcc:, body:, subject:, reply_to:,
-      # **attributes): Rails' order of the query (cc, bcc, body, subject,
-      # reply-to), each value percent-encoded.
-      def mail_to_helper(args, kwargs)
-        helper_arity!("mail_to", args, 1, 2)
-        email = FormBuilder.value_text(args[0])
-        extras = Array.new(0) { "" }
-        MAIL_TO_KEYS.each do |key|
-          v = kwargs[key]
-          next if v.nil?
-
-          text = FormBuilder.value_text(v)
-          extras << "#{key.tr("_", "-")}=#{TextHelper.url_encode(text)}" unless text.empty?
+          return verb.name.upcase == req.method.to_s
         end
-        href = +"mailto:"
-        href << email
-        href << "?" << extras.join("&") unless extras.empty?
-        content = args.size > 1 && !args[1].nil? ? to_html(args[1]) : Html.escape(email)
-        attrs = FormBuilder.attrs_html(kwargs, MAIL_TO_KEYS, "")
-        SafeString.of("<a href=\"#{Html.escape(href)}\"#{attrs}>#{content}</a>")
-      end
-
-      MAIL_TO_KEYS = %w[cc bcc body subject reply_to].freeze
-
-      # cycle("odd", "even", name: "default"): the next value of the named
-      # cycle, which starts again when called with other values.
-      def cycle_helper(args, kwargs)
-        helper_keywords!("cycle", kwargs, ["name"], 0)
-        raise ArgumentError, "cycle needs at least one value" if args.empty?
-
-        values = Array.new(0) { "" }
-        args.each { |a| values << FormBuilder.value_text(a) }
-        name = kwargs["name"].nil? ? "default" : FormBuilder.value_text(kwargs["name"])
-        c = @cycles[name]
-        if c.nil? || c.cycle_values != values
-          c = TextCycle.new(values)
-          @cycles[name] = c
-        end
-        c.next_value
-      end
-
-      # The value the named cycle answered last (nil before the first).
-      def current_cycle_helper(args)
-        helper_arity!("current_cycle", args, 0, 1)
-        c = @cycles[args.empty? ? "default" : FormBuilder.value_text(args[0])]
-        c.nil? ? nil : c.current_value
-      end
-
-      # Starts the named cycle again.
-      def reset_cycle_helper(args)
-        helper_arity!("reset_cycle", args, 0, 1)
-        c = @cycles[args.empty? ? "default" : FormBuilder.value_text(args[0])]
-        c.restart unless c.nil?
-        nil
-      end
-
-      # link_to_if(condition, name, url, **attributes) (when is true) and
-      # link_to_unless (false): the link when the condition is `when`, else
-      # the name alone, escaped.
-      def link_to_condition(name, args, kwargs, wanted)
-        raise ArgumentError, "wrong number of arguments for '#{name}'" if args.size != 3
-
-        on = !(args[0].nil? || args[0] == false)
-        return link_to([args[1], args[2]], kwargs) if on == wanted
-
-        SafeString.of(to_html(args[1]))
-      end
-
-      # link_to_unless_current(name, url, **attributes).
-      def link_to_unless_current(args, kwargs)
-        helper_arity!("link_to_unless_current", args, 2, 2)
-        here = current_page?([args[1]], NO_ROUTE_OPTIONS)
-        link_to_condition("link_to_unless_current", [here, args[0], args[1]], kwargs, false)
-      end
-
-      # fields_for(:person, @person) { |f| ... } outside a form: a builder
-      # whose fields are named person[...].
-      def fields_for_helper(args, block, interp, env)
-        raise ArgumentError, "fields_for needs a block (fields_for(:x, record) do |f| ... end)" if block.nil?
-
-        helper_arity!("fields_for", args, 1, 2)
-        record = args.size > 1 ? form_record(args[1]) : nil
-        SafeString.of(interp.capture(block, env, FormBuilder.new(record, FormBuilder.value_text(args[0]))))
+        false
       end
 
       # "/articles/" and "/articles" are the same page; "/" is itself.
@@ -2541,223 +1948,6 @@ module Cybertrain
         return "" if ctx.csp_policy.nil?
 
         ctx.csp_nonce
-      end
-
-      # `<meta name="csp-nonce" content="...">` for scripts that add
-      # elements (Turbo reads it); "" when no policy applies.
-      def csp_meta_tag
-        nonce = content_security_policy_nonce
-        return SafeString.of("") if nonce.empty?
-
-        SafeString.of("<meta name=\"csp-nonce\" content=\"#{Html.escape(nonce)}\">")
-      end
-
-      # `javascript_tag(nonce: true) do ... end`: the block's output in a
-      # `<script>`, with this request's nonce when `nonce: true` and a
-      # policy applies. The content may instead be one String argument,
-      # written as given (not escaped, as in Rails: never put request data
-      # in it). id:, type: and data: are attributes.
-      def javascript_tag(args, kwargs, block, interp, env)
-        helper_arity!("javascript_tag", args, 0, block.nil? ? 1 : 0)
-        helper_keywords!("javascript_tag", kwargs, ["nonce", "id", "type", "data"], 0)
-        content = block.nil? ? (args.empty? ? "" : text_arg(args, 0, "javascript_tag")) : interp.capture(block, env)
-        attrs = Cast.empty_hash
-        kwargs.each_key { |key| attrs[key] = kwargs[key] unless key == "nonce" }
-        if kwargs["nonce"] == true
-          nonce = content_security_policy_nonce
-          attrs["nonce"] = nonce unless nonce.empty?
-        end
-        Html.build_tag("script", attrs, content, true)
-      end
-
-      # --- assets (docs/design.md D63) ---------------------------------------
-
-      # asset_path("logo.svg") -> "/assets/logo-1a2b3c4d.svg" (Assets.path:
-      # an unknown name raises in development and test). A URL or a path
-      # starting with `/` comes back as given, as from the tag helpers.
-      def asset_path(name)
-        asset_source(name, "")
-      end
-
-      # A source as a tag helper writes it: a URL with a scheme (or `//`)
-      # as written; else ext added when the name lacks it (Rails'
-      # ASSET_EXTENSIONS; "" for none), then a path starting with `/` as
-      # written and anything else digested.
-      def asset_source(source, ext)
-        return source if Helpers.url_with_scheme?(source)
-
-        name = ext.empty? || source.end_with?(ext) ? source : "#{source}#{ext}"
-        return name if name.start_with?("/")
-
-        Assets.path(name)
-      end
-
-      # A URL a tag helper writes as given, as Rails' URI_REGEXP has it:
-      # "https://x" (a scheme then "://"), "//cdn/x", "data:..." or "cid:...".
-      # "javascript:x" is not one, so it is looked up as an asset name.
-      def self.url_with_scheme?(source)
-        s = source.to_s
-        return true if s.start_with?("//")
-
-        n = s.bytesize
-        i = 0
-        while i < n
-          b = s.getbyte(i)
-          if b == 58
-            return false if i == 0
-
-            scheme = s[0, i].to_s.downcase
-            return scheme == "data" || scheme == "cid" || s[i + 1, 2].to_s == "//"
-          end
-          letter = (b >= 97 && b <= 122) || (b >= 65 && b <= 90)
-          ok = i == 0 ? letter : (letter || (b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46)
-          return false unless ok
-
-          i += 1
-        end
-        false
-      end
-
-      # An asset tag's other attributes, as Rails writes them: `id:`,
-      # `crossorigin:`, `data: { turbo_track: "reload" }` and
-      # `"data-turbo-track": "reload"`. `own` holds the keywords the tag
-      # writes itself.
-      def asset_attrs(kwargs, own)
-        return "" if kwargs.empty?
-
-        FormBuilder.attrs_html(kwargs, own, "")
-      end
-
-      # The nonce attribute: ` nonce="..."` when nonce is true and a policy
-      # applies, else "".
-      def nonce_attr(nonce)
-        return "" unless nonce == true
-
-        value = content_security_policy_nonce
-        value.empty? ? "" : FormBuilder.attr_html("nonce", value)
-      end
-
-      # stylesheet_link_tag("application", media: "print", nonce: true):
-      # `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css"
-      # media="print" nonce="...">` (".css" added when missing).
-      def stylesheet_link_tag(args, kwargs)
-        helper_arity!("stylesheet_link_tag", args, 1, 1)
-        href = asset_source(text_arg(args, 0, "stylesheet_link_tag"), ".css")
-        out = +"<link rel=\"stylesheet\""
-        out << FormBuilder.attr_html("href", href)
-        out << FormBuilder.text_attr("media", kwargs["media"]) unless FormBuilder.value_text(kwargs["media"]).empty?
-        out << nonce_attr(kwargs["nonce"])
-        out << asset_attrs(kwargs, STYLESHEET_KEYWORDS)
-        out << ">"
-        SafeString.of(out)
-      end
-
-      # javascript_include_tag("legacy", nonce: true):
-      # `<script src="/assets/legacy-1a2b3c4d.js" nonce="..."></script>`
-      # (".js" added when missing).
-      def javascript_include_tag(args, kwargs)
-        helper_arity!("javascript_include_tag", args, 1, 1)
-        src = asset_source(text_arg(args, 0, "javascript_include_tag"), ".js")
-        out = +"<script"
-        out << FormBuilder.attr_html("src", src)
-        out << nonce_attr(kwargs["nonce"])
-        out << asset_attrs(kwargs, JAVASCRIPT_INCLUDE_KEYWORDS)
-        out << "></script>"
-        SafeString.of(out)
-      end
-
-      # image_tag("logo.svg", alt: "Logo", size: "16x16", class: "x"):
-      # `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16"
-      # height="16" class="x">`. A source starting with `/` or a scheme is
-      # used as written; no alt is made up, but alt: "" is written as
-      # `alt=""`; size: is "WxH" or "N" (another
-      # shape is ignored, as in Rails).
-      def image_tag(args, kwargs)
-        helper_arity!("image_tag", args, 1, 1)
-        helper_keywords!("image_tag", kwargs, IMAGE_TAG_KEYWORDS, 0)
-        first = args[0]
-        # image_tag(user.avatar): an attachment (cybertrain/storage) is its
-        # blob's path.
-        blob = first.is_a?(Cybertrain::Model) ? first.blob_path__storage("") : ""
-        src = blob.empty? ? asset_source(text_arg(args, 0, "image_tag"), "") : blob
-        out = +"<img"
-        out << FormBuilder.attr_html("src", src)
-        # alt: "" is written (a decorative image); an absent or nil alt: is not.
-        out << FormBuilder.text_attr("alt", kwargs["alt"]) unless kwargs["alt"].nil?
-        size = FormBuilder.value_text(kwargs["size"])
-        x = size.index("x")
-        width = x.nil? ? size : size[0, x].to_s
-        height = x.nil? ? size : size[x + 1, size.size - x - 1].to_s
-        if Helpers.dimension?(width) && Helpers.dimension?(height)
-          out << FormBuilder.attr_html("width", width)
-          out << FormBuilder.attr_html("height", height)
-        end
-        out << FormBuilder.text_attr("class", kwargs["class"]) unless FormBuilder.value_text(kwargs["class"]).empty?
-        out << ">"
-        SafeString.of(out)
-      end
-
-      # Rails' image size part: digits, optionally "." and digits ("16", "1.5").
-      def self.dimension?(text)
-        s = text.to_s
-        n = s.bytesize
-        return false if n == 0
-
-        i = 0
-        dot = -1
-        while i < n
-          b = s.getbyte(i)
-          if b == 46
-            return false if dot >= 0 || i == 0 || i == n - 1
-
-            dot = i
-          elsif b < 48 || b > 57
-            return false
-          end
-          i += 1
-        end
-        true
-      end
-
-      # javascript_importmap_tags("application"): the import map, a
-      # modulepreload link per preloaded pin and the entry point's import,
-      # each with this request's nonce when a policy applies.
-      def javascript_importmap_tags(entry)
-        request_bound!("javascript_importmap_tags")
-        nonce = nonce_attr(true)
-        out = +"<script type=\"importmap\" data-turbo-track=\"reload\""
-        out << nonce << ">" << Assets.importmap_json << "</script>"
-        Assets.preload_paths.each do |path|
-          out << "\n<link rel=\"modulepreload\"" << FormBuilder.attr_html("href", path) << nonce << ">"
-        end
-        out << "\n<script type=\"module\"" << nonce << ">import " << Helpers.js_string(entry) << "</script>"
-        SafeString.of(out)
-      end
-
-      # text as a JavaScript string literal that can sit inside <script>:
-      # `"`, `\` and control characters escaped, `<` written \u003c.
-      def self.js_string(text)
-        s = text.to_s
-        out = +"\""
-        n = s.bytesize
-        i = 0
-        start = 0
-        while i < n
-          b = s.getbyte(i)
-          if b == 34 || b == 92 || b == 60 || b < 32 || b == 127
-            out << s.byteslice(start, i - start) if i > start
-            if b == 34 then out << "\\\""
-            elsif b == 92 then out << "\\\\"
-            else
-              out << "\\u00" << JS_HEX[b / 16].to_s << JS_HEX[b % 16].to_s
-            end
-            start = i + 1
-          end
-          i += 1
-        end
-        out << s.byteslice(start, n - start) if n > start
-        out << "\""
-        out
       end
 
       def flash_messages
@@ -2821,13 +2011,15 @@ module Cybertrain
         to_html(arg(args, i, name))
       end
 
-      def time_arg(args, i, name)
-        t = arg(args, i, name)
-        case t
-        when Time then return t
-        end
-        raise ArgumentError, "'#{name}' expects a Time"
-      end
     end
   end
 end
+
+# They reopen the class above.
+require "cybertrain/template/render_helpers"
+require "cybertrain/template/link_helpers"
+require "cybertrain/template/asset_helpers"
+require "cybertrain/template/text_helpers"
+require "cybertrain/template/form_tags"
+require "cybertrain/template/form_helpers"
+require "cybertrain/template/form_builder/calls"

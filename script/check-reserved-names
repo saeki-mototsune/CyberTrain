@@ -144,14 +144,15 @@ actions_missing = action_names - Cybertrain::CLI::Templates::ATTACHMENT_RESERVED
 
 # The helper generator mixes every app/helpers module into a subclass of
 # Template::Helpers, so Gen::HelperScan::RESERVED_HELPER_NAMES must name
-# every method of cybertrain/template/helpers.rb and of HelperBase
-# (interpreter.rb), public or private, and every name helper_call answers
+# every method of cybertrain/template/helpers.rb, render_helpers.rb, link_helpers.rb, asset_helpers.rb, text_helpers.rb, form_tags.rb, form_helpers.rb,
+# form_builder/calls.rb and of HelperBase (interpreter.rb), public or private, and every name helper_call answers
 # itself (its `when "..."` arms, which reach no app helper), and those of
 # the package cybertrain-hotwire.
 require "cybertrain/generator/helper_scan"
 helpers_source = File.read(File.expand_path("../cybertrain/template/helpers.rb", __dir__))
 interpreter_source = File.read(File.expand_path("../cybertrain/template/interpreter.rb", __dir__))
-helper_names = HOTWIRE_HELPERS + helpers_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten
+more_helpers_source = %w[render_helpers link_helpers asset_helpers text_helpers form_tags form_helpers form_builder/calls].map { |f| File.read(File.expand_path("../cybertrain/template/#{f}.rb", __dir__)) }.join
+helper_names = HOTWIRE_HELPERS + (helpers_source + more_helpers_source).scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten
 base = interpreter_source[/class HelperBase\b.*?\n    end\n/m].to_s
 helper_names.concat(base.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
 # helper_call's arms.
@@ -879,7 +880,7 @@ else
   end
   unless helpers_missing.empty?
     warn "check-reserved-names: the template helpers define or answer #{helpers_missing.map(&:inspect).join(", ")} " \
-         "(cybertrain/template/helpers.rb or HelperBase) but Cybertrain::Gen::HelperScan::RESERVED_HELPER_NAMES " \
+         "(cybertrain/template/helpers.rb, render_helpers.rb, link_helpers.rb, asset_helpers.rb, text_helpers.rb, form_tags.rb, form_helpers.rb or HelperBase) but Cybertrain::Gen::HelperScan::RESERVED_HELPER_NAMES " \
          "(cybertrain/generator/helper_scan.rb) does not refuse it as an app helper name; add it"
   end
   unless actions_missing.empty?

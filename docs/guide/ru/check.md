@@ -1,5 +1,5 @@
 ---
-source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
+source_sha256: c657848b97cce0ea88b626f2e5c3694a6ff9f7b7802ad09b34830ffffd3fca83
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -109,7 +109,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `job-constant-key` | предупреждение | `key:` у `limits_concurrency`, который текстом называет аргумент `perform`: это один и тот же ключ для всех задач |
 | `template-unassigned-ivar` | предупреждение | переменная экземпляра, которую шаблону ничто не передаёт |
 | `template-helper-for-ivar` | предупреждение | имя вроде `notice`, которое читает встроенный хелпер, на странице, каждое действие которой задаёт `@notice`, а ни один шаблон её не читает |
-| `template-ignored-argument` | предупреждение | параметр, который хелпер шаблона не учитывает |
+| `template-ignored-argument` | предупреждение | параметр, которого хелпер шаблона не принимает, или описка в параметре формы (`modle:`) |
 | `i18n-locale-gap` | предупреждение | текст, которого нет в части доступных локалей |
 | `i18n-argument-mismatch` | предупреждение | текст, в котором `%{name}` различаются между локалями |
 | `unknown-rule` | ошибка | отключающий комментарий называет несуществующее правило |
@@ -353,14 +353,14 @@ before_action :set_article, only: [:show, :edit, :updat]
 
 ```erb app/views/articles/show.html.erb
 <%= @artcle&.title %>
-<%= link_to "All", articles_path, target: "_blank" %>
+<%= truncate @article.title, lenght: 20 %>
 ```
 
 ```text вывод — cybertrain check
 Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
-link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+truncate does not take lenght: (it takes escape:, length:, omission:, separator:) [template-ignored-argument]
 ```
 
 `scope:` у uniqueness называет столбец или `belongs_to`. Сама валидация читает всё, что отвечает на имя, в том числе ассоциацию и метод, а на имени, на которое ничего не отвечает, gen останавливается (`gen-refused`). Concern или класс выше может называть любое из семи действий ресурса, какие бы из них ни были у контроллера. Переменная экземпляра считается переданной, если её присваивает хотя бы один контроллер, рендерящий шаблон, — в действии, колбэке или concern.

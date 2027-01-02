@@ -25,7 +25,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get "/session/new"
     assert_response :ok
     assert_includes response.body, "<h1>Sign in</h1>"
-    assert_includes response.body, "<form action=\"/session\" method=\"post\">"
+    assert_includes response.body, "<form action=\"/session\" accept-charset=\"UTF-8\" method=\"post\">"
     assert_includes response.body, "name=\"email_address\""
     assert_includes response.body, "type=\"password\" name=\"password\""
     refute response.body.include?("/sign_up")

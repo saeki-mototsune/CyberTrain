@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: a1767a5072fd21896b268f2756ee6ff3ee9f1eef415c75bc4c4fb72534e25597
+source_sha256: e866709c1f1d9937c92bf7e6023c7eeb962390d9d1b7d565c8bc1e29b392c13f
 ---
 # Обновление
 
@@ -845,6 +845,69 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 - Сравните HTML страниц, в которых важны пустые строки, например письма простым текстом или `<pre>`.
 - gen не принимает ваш хелпер с именем `loop` или `local_assigns`: теперь эти имена принадлежат фреймворку.
 - `render` пустой коллекции возвращает `nil`, а не пустой текст, как раньше: `render(@posts) || "None yet"` выводит запасной текст.
+
+### С 0.6.1: хелперы представлений
+
+Встроенные хелперы принимают аргументы Rails 8.1 и пишут его HTML ([Ссылки и кнопки](template-language.md#links-and-buttons)). В тестах, сравнивающих HTML как текст, нужен новый текст.
+
+| В шаблоне | 0.6.1 | Теперь, как в Rails |
+| --- | --- | --- |
+| неизвестный параметр `link_to`, `button_to` или `form_with` | пропускался | атрибут: уберите то, чего не должно быть в HTML. У `form_with` Rails его отбрасывает |
+| неизвестный параметр `truncate`, `h` или `strip_tags` | не учитывался | ошибка с его именем: исправьте или уберите |
+| `button_to "x", @post` | отправляет POST | для сохранённой записи отправляет PATCH: чтобы остался POST, напишите `method: :post` |
+| `link_to "x", @post, method: :delete` | ошибка | ссылка GET с `data-method="delete"`, которой нужен JavaScript: используйте `button_to` |
+| `button_to "x", @post, data_confirm: "Sure?"` | пропускался | `data-confirm="Sure?"` у кнопки |
+| `t("title", scope: "posts")` | заполнял `%{scope}` | текст по ключу `posts.title`: дайте значению другое имя |
+| `t("title") do ... end` | блок пропускался | ошибка, в отличие от Rails: напишите то, что вокруг текста, в шаблоне |
+| адрес несохранённой записи | `/posts/0` | `/posts` |
+| `data: { ids: [1, 2] }` | `data-ids="1 2"` | `data-ids="[1,2]"`, JSON: читайте через `JSON.parse` или пишите `ids.join(" ")` |
+| `tag.button "x", disabled: true` | `disabled` | `disabled="disabled"` |
+| `tag.p "x", title: false` | нет атрибута | `title="false"`: чтобы его не было, передайте nil |
+| `time_tag(t)` | `Fri, 02 Jan 2026 03:04:05 +0000` | `January 02, 2026 03:04`: для прежнего текста напишите `format: :default` |
+| `truncate` | обычный текст | экранированный HTML, и в текстовом шаблоне тоже: там пишите `escape: false` |
+| `simple_format text, wrapper_tag: "div"` | параметр принимался | ошибка: пишите `simple_format text, {}, wrapper_tag: "div"` |
+| `pluralize(1.5, "person")` | `1.5 person` | `1.5 people` |
+| `content_for?(:x)` | true и для пустого текста | false для пустого текста |
+| `render partial: "x", post: @post` | `post` не учитывался | ошибка: пишите `locals: { post: @post }` или `render "x", post: @post` |
+| `integrity: true` | `integrity="integrity"` | ошибка, в отличие от Rails: напишите сам хеш |
+
+<!-- list: points -->
+- gen не принимает ваш хелпер с именем нового встроенного; переименуйте его. Новые имена: `j`, `u`, `html_escape`, `url_encode`, `escape_javascript`, `capture`, `concat`, `provide`, `token_list`, `phone_to`, `sms_to`, `button_tag`, `form_for`, `form_tag`, `csrf_meta_tag`, `distance_of_time_in_words_to_now`, теги медиа (`video_tag`, `favicon_link_tag`), все `*_field_tag` и `path_to_*` / `url_to_*`.
+- `javascript_tag` заключает текст в комментарии CDATA. JSON пишите через `tag.script raw(json), type: "application/json"`.
+- `safe_join` разворачивает вложенные списки. `strip_links` экранирует `&`, `<` и `>`. `mail_to` кодирует адрес процентами. `excerpt` не пишет `separator:` рядом с пустой стороной. `distance_of_time_in_words` учитывает високосные дни.
+- Атрибут, заданный HTML-безопасным текстом, сохраняет свои сущности, а `tag.path` закрывает себя сам: `<path d="M0 0" />`.
+- `csrf_meta_tags` не принимает аргументов. Маршрут приложения с именем хелпера ассетов важнее этого хелпера.
+- В `render` теперь работают `layout:`, `object:`, `formats:`, `cached:` и блок. Для `cached:` нужен `require "cybertrain/cache"`. В партиале коллекции `<as>_iteration` есть и в `local_assigns`, а разделитель получает `locals:`.
+
+### С 0.6.1: формы
+
+Формы и их построители тоже пишут HTML Rails ([Формы](template-language.md#forms)). У каждой формы есть `accept-charset="UTF-8"`, а порядок некоторых атрибутов изменился.
+
+| В шаблоне | 0.6.1 | Теперь, как в Rails |
+| --- | --- | --- |
+| поле с ошибкой | класс `field_with_errors` у самого поля | поле и его label — каждый в `<div class="field_with_errors">`: в CSS пишите `.field_with_errors input` |
+| форма на другой сайт | отправляла CSRF-токен сессии | не отправляет, в отличие от Rails: токен, который нужен тому сайту, задайте как `authenticity_token: "text"` |
+| `form_with` без `model:` и `url:` | ошибка | отправляет на текущую страницу |
+| `form_with model: nil, url: "/x"` | форма без записи | ошибка: уберите `model:` |
+| `f.submit` | без `data-disable-with` | `data-disable-with` с текстом кнопки: `data: { disable_with: false }` убирает его |
+| `f.submit` при `scope: :post` без записи | `Save changes` | `Save Post` |
+| `f.check_box :done` | отмечен и при `"t"`, `"true"` | отмечен при true и при значении флажка, `"1"`: для других передайте `checked:` |
+| `f.text_field :title, data_foo: 1` | `data-foo="1"` | `data_foo="1"`: пишите `data: { foo: 1 }`; с `data_confirm:` так же |
+| `select_tag "a", o, prompt: true` | `Please select` | `true`: напишите текст |
+| `options_for_select([["A", ["1", "2"]]])` | `optgroup` | один option: используйте `grouped_options_for_select` |
+| `f.fields_for :x, foo: 1` | `foo:` не учитывался | ошибка: уберите его |
+
+<!-- list: points -->
+- Если обёртка `<div>` ломает вёрстку, `.field_with_errors { display: contents; }` убирает её блок.
+- `id:`, `name:`, `value:` и `for:` заменяют то, что пишет построитель. Раньше писались оба значения.
+- Поле файла делает форму multipart и больше не вызывает ошибку без `multipart: true`.
+- Форма с одним именем, например `scope: :post`, показывает значения `@post`, если он есть.
+- `select` с `required: true` получает пустой option, а с `include_blank: false` вызывает ошибку. У `include_blank: ""` нет подписи.
+- `f.color_field` с пустым значением пишет `#000000`. `f.radio_button :x, ""` не выбран при nil. Значение id новой записи пустое, а не `0`.
+- В выборе даты после каждого `<select>` стоит перевод строки, а при nil с `include_blank:` или `prompt:` ничего не выбрано.
+- `f.rich_text_area class: "x"` заменяет `trix-content`: пишите `class: "trix-content x"`. Id его input кончается на id записи.
+- Тексты под `helpers.label` и `helpers.placeholder` ищутся по полному вложенному имени поля. В id на каждый символ не из ASCII приходится один `_`.
+- `local: false` пишет `data-remote="true"`. Без блока `form_with` пишет открывающий тег.
 
 ### С 0.6.1: почта
 

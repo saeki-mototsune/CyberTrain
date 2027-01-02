@@ -1,0 +1,14 @@
+<%= mail_to "me@x.test" %>
+<%= mail_to "me@x.test", title, class: "a", target: "_blank" %>
+<%= mail_to "me@x.test", nil, class: "a" %>
+<%= mail_to "me@x.test", class: "a", data: { b: 1 } %>
+<%= mail_to "me@x.test", { class: "a", subject: "Hi & <you>" } %>
+<%= mail_to "me@x.test", "x", { class: "a", "cc" => "a@x.test" } %>
+<%= mail_to "me@x.test", "x", subject: "é", cc: "a@x.test", bcc: "", body: nil, reply_to: "r@x.test", href: "/a" %>
+<%= mail_to "a b+c/é@x.test" %>
+<%= mail_to "\"><script>@x.test" %>
+<%= mail_to "me@x.test", class: "a", body: "b" do %><b><%= text %></b><% end %>
+<%= mail_to("me@x.test") { title } %>
+<%= mail_to "me@x.test", "name" do %>block<% end %>
+<%= mail_to nil, "x" %>
+<%= mail_to raw("a&b@x.test") %>

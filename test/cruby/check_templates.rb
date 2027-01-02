@@ -75,6 +75,45 @@ test "missing partials in a collection's spacer, a stream tag and Ruby" do
                action('Cybertrain::Stream.broadcast_replace_to("a", target: "b", partial: "articles/gone")').findings
 end
 
+test "missing partials in layout:, with a block and without" do
+  gone = ["#{SHOW}:#{LAST} error template-missing-partial: no partial \"articles/gone\": app/views/articles/_gone.html.erb does not exist"]
+  assert_equal gone, show('<%= render layout: "articles/gone" do %>x<% end %>').findings
+  assert_equal gone, show('<%= render partial: "articles/form", layout: "articles/gone", locals: { article: @article } %>').findings
+  assert_equal gone, show('<%= render "articles/gone" do %>x<% end %>').findings
+end
+
+test "what layout:, object:, as: and a collection give their partials" do
+  strict = "app/views/articles/_strict.html.erb"
+  turns = "app/views/articles/_turns.html.erb"
+  box = "app/views/articles/_box.html.erb"
+  files = { strict => "<%# locals: (entry:, size: 1) %><%= entry.title %><%= size %>\n",
+            turns => "<%= turns %><%= turns_counter %><%= turns_iteration.last? %>\n",
+            box => "<%= yield %><%= size %>\n" }
+  assert_silent show('<%= render partial: "articles/strict", object: @article, as: :entry %>' \
+                     '<%= render partial: "articles/strict", collection: [@article], as: :entry, locals: { size: 2 } %>' \
+                     '<%= render partial: "articles/turns", collection: [1] %>' \
+                     '<%= render layout: "articles/box", locals: { size: 1 } do %>x<% end %>' \
+                     '<%= render partial: "articles/strict", layout: "articles/box", locals: { entry: @article, size: 1 } %>', files)
+  app = show('<%= render partial: "articles/strict", object: @article %>', files.slice(strict))
+  assert_equal 1, app.findings.size
+  assert_includes app.findings.first, "entry"
+end
+
+test "a record's partial has a local that is not written: its layout's are not judged" do
+  box = "app/views/articles/_sbox.html.erb"
+  files = { box => "<%# locals: (article:) %><%= article.title %><%= yield %>\n" }
+  assert_silent show('<%= render partial: @article, layout: "articles/sbox" %>', files)
+  assert_silent show('<%= render partial: [@article], layout: "articles/sbox" %>', files)
+  app = show('<%= render partial: "articles/form", layout: "articles/sbox", locals: { article: @article, size: 1 } %>', files)
+  assert_includes app.findings.join, "articles/sbox is given size"
+  # A text is no record, however it is made.
+  ['@article ? "articles/form" : "articles/note"', '"articles/" + "form"', '"articles/#{@article.id}"'].each do |name|
+    app = show("<%= render partial: #{name}, layout: \"articles/sbox\" %>", files)
+    assert_equal [name, 1], [name, app.findings.grep(%r{articles/sbox misses article}).size]
+  end
+  assert_silent show('<%= render partial: (@article ? @article : "articles/form"), layout: "articles/sbox" %>', files)
+end
+
 test "a disable comment beside it" do
   app = show('<%# cybertrain:disable template-missing-partial -- written tomorrow %><%= render "gone" %>')
   assert_equal [], app.findings

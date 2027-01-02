@@ -1,0 +1,35 @@
+<%= form_with model: entry do |f| %><%= f.fields :meta do |g| %><%= g.text_field :a %><%= g.object.nil? %><% end %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields :author, model: draft do |g| %><%= g.text_field :title %><% end %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields model: wrong do |g| %><%= g.text_field :title %><%= g.label :title %><% end %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields :author, model: wrong, index: 4 do |g| %><%= g.text_field :title %><%= g.index %><% end %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields "authors[]", model: wrong do |g| %><%= g.text_field :title %><% end %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields :meta, namespace: "k" do |g| %><%= g.text_field :a %><% end %><% end %>
+<%= form_with model: entry, namespace: "n" do |f| %><%= f.fields :meta do |g| %><%= g.text_field :a %><% end %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields :meta, skip_default_ids: true do |g| %><%= g.text_field :a %><% end %><% end %>
+<%= form_with model: entry, index: 3 do |f| %><%= f.field_id :title, index: nil %> <%= f.field_name :title, index: nil %> <%= f.field_id :title, index: false %> <%= f.field_name :title, index: false %> <%= f.field_id :title %> <%= f.field_name :title %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields_for :c, index: 5 do |g| %><%= g.field_id :t, index: nil %> <%= g.field_name :t, index: nil %> <%= g.field_id :t %> <%= g.field_name :t %> <%= g.field_name :t, index: 9 %><% end %><% end %>
+<%= form_with model: entry do |f| %><%= f.field_name "title?" %> <%= f.field_id "title?" %> <%= f.field_name "title?", :x, multiple: true %> <%= f.field_name "title?", index: 2 %> <%= f.field_id "title?", index: 2 %><% end %>
+<%= form_with url: "/" do |f| %><%= f.field_name "title?" %> <%= f.field_id "title?" %> <%= f.field_name "title", index: 3 %> <%= f.field_id "title", index: 3 %><% end %>
+<%= form_with model: entry, index: 3 do |f| %><%= f.fields_for :c do |g| %>[<%= g.index %>]<%= g.fields_for(:d) { |h| h.index } %>.<% end %>[<%= f.index %>]<% end %>
+<%= form_with model: entry, index: 3 do |f| %><%= f.fields_for :c, index: 5 do |g| %>[<%= g.index %>]<%= g.fields_for(:d, index: nil) { |h| h.index } %>.<%= g.fields_for(:d, child_index: 8) { |h| h.index } %><% end %><% end %>
+<%= fields_for "post[]", entry do |f| %>[<%= f.index %>]<%= f.fields_for :c do |g| %>[<%= g.index %>]<%= g.fields_for(:d) { |h| h.index } %>.<% end %><%= f.field_id :a %> <%= f.field_name :a %> <%= f.field_name :a, index: 2 %> <%= f.field_id :a, index: 2 %><% end %>
+<%= fields_for "post[]", entry, index: nil do |f| %>[<%= f.index %>]<%= f.fields_for :c do |g| %>[<%= g.index %>]<% end %><%= f.field_id :a %> <%= f.field_name :a %><% end %>
+<%= fields_for "post[]", entry, index: 6 do |f| %><%= f.fields_for :c do |g| %>[<%= g.index %>]<% end %><%= f.field_id :a %> <%= f.field_name :a %> <%= f.field_name :a, index: nil %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields_for :c, index: 7 do |g| %><%= g.fields_for :e do |h| %>[<%= h.index %>]<% end %><%= g.fields(:e) { |h| h.field_name :z } %><% end %><% end %>
+<%= form_with model: entry, index: 4, namespace: "n" do |f| %><%= f.field_id :a, :b %> <%= f.field_id :a, :b, namespace: nil %> <%= f.field_id :a, namespace: "q", index: nil %> <%= f.field_id :a, index: "" %> <%= f.field_name :a, index: "" %><% end %>
+<%= form_with model: entry do |f| %><%= f.fields :author, model: wrong, index: 4 do |g| %><%= g.text_field :title %><%= g.index %><% end %><% end %>
+<%= form_with model: draft do |f| %><%= f.fields_for(:c, draft) { |g| g.hidden_field :id } %><%= f.hidden_field :id, value: 4 %><% end %>
+<%= fields(model: entry) do |f| %><%= f.fields_for("c[]", wrong) do |g| %><%= g.field_id(:title) %> <%= g.field_name(:title) %> <%= g.object_name %> <%= g.field_name(:title, index: 2) %> <%= g.field_id(:title, index: 2) %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.fields("c[]", model: wrong) do |g| %><%= g.field_id(:title) %> <%= g.field_name(:title) %> <%= g.object_name %><%= g.text_field :title %><%= g.label :title %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.fields_for("c[]", wrong) do |g| %><%= g.text_field :title, index: 5 %><%= g.label :title, index: 5 %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.fields_for("c[]", wrong, index: 5) do |g| %><%= g.text_field :title %> <%= g.field_id :title %> <%= g.field_name :title %> <%= g.object_name %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.fields_for("c[]", draft) do |g| %><%= g.text_field :title %> <%= g.field_id :title %> <%= g.field_name :title %> <%= g.object_name %><% end %><% end %>
+<%= fields(model: entry, index: 4) do |f| %><%= f.fields_for("c[]", wrong) do |g| %><%= g.text_field :title %> <%= g.field_id :title %> <%= g.field_name :title %> <%= g.object_name %><% end %><% end %>
+<%= fields_for("post[]", entry) do |f| %><%= f.fields_for("c[]", wrong) do |g| %><%= g.text_field :title %> <%= g.field_id :title %> <%= g.field_name :title %> <%= g.object_name %><% end %><% end %>
+<%= fields(model: [post, wrong]) do |f| %><%= f.text_field :title %><% end %>
+<%= fields(model: entry) do |f| %><%= f.fields(model: [post, wrong]) do |g| %><%= g.text_field :title %><% end %><% end %>
+<%= fields(model: entry) do |f| %><%= f.fields(:c, model: [post, wrong]) do |g| %><%= g.text_field :title %><% end %><% end %>
+<%= fields(model: entry, index: 4) do |f| %><%= f.fields_for("c[]", wrong, index: 5) do |g| %><%= g.text_field :title %> <%= g.field_id :title %> <%= g.field_name :title %> <%= g.object_name %> <%= g.index %><%= g.text_field :title, index: 9 %><%= g.label :title %><% end %><% end %>
+<%= fields(model: entry, index: 4) do |f| %><%= f.fields("c[]", model: wrong, index: 5) do |g| %><%= g.fields_for("d", entry) do |h| %><%= h.text_field :title %><% end %><% end %><% end %>
+<%= fields(model: entry, index: 4) do |f| %><%= f.fields_for("c[]", wrong, index: nil) do |g| %><%= g.text_field :title %><%= g.fields_for("d", entry) do |h| %><%= h.text_field :title %><% end %><% end %><% end %>
+<%= fields("post[]", model: entry) do |f| %><%= f.fields_for("c[]", wrong, index: 5) do |g| %><%= g.text_field :title %><%= g.fields_for("d", entry) do |h| %><%= h.text_field :title %><% end %><% end %><% end %>

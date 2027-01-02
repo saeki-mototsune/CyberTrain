@@ -114,6 +114,26 @@ test "a method the value does not have in a template, on every kind" do
   ]
 end
 
+test "a method that request, response or controller does not have in a template" do
+  assert_found [
+    ["<%= request.cookie_jar %>", 'request has no method "cookie_jar" in a template'],
+    ["<%= request.fullpth %>", 'request has no method "fullpth" in a template', "<%= request.fullpath %>"],
+    ["<%= request.format.size %>", 'request.format has no method "size" in a template'],
+    ["<%= response.body %>", 'response has no method "body" in a template'],
+    ["<%= controller.params %>", 'controller has no method "params" in a template']
+  ]
+end
+
+test "silent: what request answers, and a request that is the application's own" do
+  assert_silent ["<%= request.path.upcase %><%= request.headers[\"A\"] %><%= request.format.html? %><%= request.format.to_s %>",
+                 "<%= request.get? %><%= request.nil? %><%= controller.request.host %><%= response.status %>"]
+  assert_silent ["<%= render \"own\", request: @article %>"], "app/views/pages/_own.html.erb" => "<%= request.title %>\n"
+  # A name the template assigns is its local.
+  assert_silent ["<% request = @article %><%= request.title %>"]
+  assert_silent ["<%= request.title %>"], "app/helpers/own_helper.rb" => "module OwnHelper\n  def request = Article.first\nend\n"
+  assert_silent ["<%= response.title %>"], CONTROLLER => FILES[CONTROLLER].sub("  def show", "  helper_method :response\n\n  def response = Article.first\n\n  def show")
+end
+
 test "a relation, which a template does not read: its Array, made where it is set" do
   ["<% @recent.each do |one| %><%= one.title %><% end %>", "<%= render @recent %>",
    "<%= render partial: \"row\", collection: @recent, as: :article, locals: { note: \"x\" } %>", "<%= @recent.size %>"].each do |line|

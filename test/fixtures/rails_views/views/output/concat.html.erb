@@ -1,0 +1,5 @@
+<% concat "a<" %><% concat raw("<b>") %><% concat nothing %><% concat 5 %><% concat words %>
+<%= capture do %><% concat "in<" %><% concat tag.b("x") %>-<% end %>
+<%= content_tag :p do %><% words.each { |word| concat word } %><% end %>
+<%= capture { concat "only"; concat tag.i("two") } %>|<%= tag.ul { words.each { |word| concat tag.li(word) } } %>
+<% content_for :c do %><% concat "c" %><% end %>[<%= yield :c %>]

@@ -1,0 +1,35 @@
+<%= asset_path "/a.png" %>
+<%= asset_path "a", skip_pipeline: true %>
+<%= asset_path "a", type: :javascript, skip_pipeline: true %>
+<%= asset_path "a", type: :stylesheet, extname: ".x", skip_pipeline: true %>
+<%= asset_path "a.js", type: :javascript, extname: false, skip_pipeline: true %>
+<%= asset_path "" %>|
+<%= asset_path "https://x.test/a?b=1&c=2" %>
+<%= asset_path raw("https://x.test/a?b=1&amp;c=2") %>
+<%= asset_path "/a.svg#x&y" %>
+<%= asset_path "/a.png", host: "cdn.test" %>
+<%= asset_path "/a.png", host: "cdn.test", protocol: :https %>
+<%= asset_path "/a.png", host: "cdn.test", protocol: :relative %>
+<%= asset_path "/a.png", { host: "https://cdn.test/sub/" } %>
+<%= image_path "logo.png" %>
+<%= image_path "badge.png", skip_pipeline: true %>
+<%= image_path "logo.png", host: "//cdn.test" %>
+<%= path_to_image "logo.png" %>
+<%= path_to_asset "/a" %>
+<%= javascript_path "a" %>
+<%= javascript_path "/a.js?v=1" %>
+<%= path_to_javascript "a" %>
+<%= stylesheet_path "a" %>
+<%= path_to_stylesheet "/a", extname: false %>
+<%= video_path "clip.mp4" %>
+<%= path_to_video "/a.mp4" %>
+<%= audio_path "song.mp3" %>
+<%= path_to_audio "/a.mp3" %>
+<%= font_path "a.woff2", skip_pipeline: true %>
+<%= path_to_font "/a.woff2" %>
+<%= image_url "logo.png", host: "https://cdn.test" %>
+<%= asset_url "/a.png", host: "//cdn.test" %>
+<%= url_to_image "https://x.test/a.png" %>
+<%= stylesheet_url "a", host: "https://cdn.test" %>
+<%= url_to_font "/a.woff", host: "https://cdn.test" %>
+<%= tag.link rel: "x", href: image_path("/a?b=1&c=2") %>

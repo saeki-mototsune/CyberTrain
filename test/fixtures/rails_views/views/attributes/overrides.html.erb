@@ -1,0 +1,15 @@
+<%= text_field_tag "q", "v", type: "email", id: "i", name: "n", value: "w" %>
+<%= text_field_tag "q[a]", "v", { "type" => nil, id: nil, value: nil } %>
+<%= text_field_tag "q", "v", class: "a", name: no %>
+<%= hidden_field_tag "q", "v", type: "text", autocomplete: "on" %>
+<%= hidden_field_tag "q", "v", autocomplete: nil, id: nil %>
+<%= label_tag "q", "Q", for: "z" %>
+<%= label_tag "q", "Q", for: nil %>
+<%= label_tag nil, "Q", class: "c" %>
+<%= select_tag "q", raw("<option>1</option>"), name: "n", id: "i" %>
+<%= select_tag "q", raw("<option>1</option>"), id: nil, multiple: yes %>
+<%= select_tag "q", raw("<option>1</option>"), name: nil %>
+<%= submit_tag "Go", name: nil, data: { disable_with: false } %>
+<%= submit_tag "Go", name: "x", type: "button", value: "v", "data-disable-with": nil, data: { disable_with: false } %>
+<%= time_tag time, "x", datetime: "z" %>
+<%= mail_to "a@example.com", "x", href: "z", class: "c" %>

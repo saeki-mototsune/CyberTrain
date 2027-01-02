@@ -1,0 +1,3 @@
+<%= render "outer" do %><%= name %><% end %>
+<%= render "plain" do %><%= render "box", heading: "In" do %><%= title %><% end %><% end %>
+<% words.each do |word| %><%= render "box", heading: word do %><%= word.upcase %><% end %><% end %>

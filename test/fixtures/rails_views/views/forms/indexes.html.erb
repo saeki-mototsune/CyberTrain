@@ -1,0 +1,10 @@
+<%= fields_for "post[]", draft do |f| %><%= f.text_field :title %><%= f.fields_for :a do |g| %><%= g.text_field :b %><% end %><% end %>
+<%= form_with model: draft, scope: "post[]" do |f| %><%= f.text_field :title %><% end %>
+<%= form_for draft, as: "post[]" do |f| %><%= f.text_field :title %><% end %>
+<%= form_for post, as: "post[]" do |f| %><%= f.label :title %><%= f.text_field :title %><% end %>
+<% [false, nil, "", 0].each do |index| %><%= fields_for :post, post, index: index do |f| %><%= f.text_field :title %><%= f.fields_for :a do |g| %><%= g.text_field :b %><% end %><% end %><% end %>
+<%= fields_for "post[]", post, index: "x" do |f| %><%= f.text_field :title %><% end %>
+<%= form_with model: post, index: nil do |f| %><%= f.text_field :title %><% end %>
+<%= fields_for :post, post, namespace: "" do |f| %><%= f.text_field :title %><%= f.fields_for :a do |g| %><%= g.text_field :b %><% end %><% end %>
+<%= form_for post, namespace: "" do |f| %><%= f.label :title %><% end %>
+<%= fields namespace: "n" do |f| %><%= f.text_field :a %><% end %><%= fields namespace: "" do |f| %><%= f.text_field :a %><% end %>

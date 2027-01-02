@@ -1,0 +1,8 @@
+<%= stylesheet_link_tag "/a", extname: false %>
+<%= stylesheet_link_tag "/a", extname: nil, host: nil, skip_pipeline: false, protocol: "https", nopush: false, preload_links_header: false %>
+<%= stylesheet_link_tag "/a", { extname: ".x", media: "print", rel: "preload" } %>
+<%= stylesheet_link_tag "/a", href: "/b", crossorigin: true, nonce: false, media: "" %>
+<%= javascript_include_tag "/a", extname: false, nonce: "abc" %>
+<%= javascript_include_tag "/a", skip_pipeline: false, host: nil, src: "/b", type: "module", crossorigin: "x" %>
+<%= javascript_include_tag "/a", nopush: true, defer: yes, async: no %>
+<%= image_tag "/a.png", skip_pipeline: false, class: "a" %>

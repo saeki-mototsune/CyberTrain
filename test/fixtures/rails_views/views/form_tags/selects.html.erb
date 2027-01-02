@@ -1,0 +1,6 @@
+<%= select_tag :a %><%= select_tag "a[b]", raw("<option>x</option>"), class: "s", multiple: true %><%= select_tag "a[]", nil, multiple: true %>
+<%= select_tag :a, "<option>x</option>" %><%= select_tag :a, nil, multiple: "multiple", id: "i", name: "n" %>
+<%= select_tag :a, options_for_select(["x", "y"], "y"), include_blank: true %>
+<%= select_tag :a, options_for_select(["x"]), include_blank: "None & <b>", prompt: "Choose <it>" %>
+<%= select_tag :a, options_for_select(["x"]), { include_blank: false, prompt: false } %><%= select_tag :a, nil, include_blank: "", prompt: "" %>
+<%= select_tag :a, nil, prompt: true %><%= select_tag :a, nil, include_blank: nil, prompt: nil, disabled: true %><%= select_tag :a, nil, prompt: raw("<b>P</b>") %>

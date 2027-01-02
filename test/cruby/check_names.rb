@@ -191,12 +191,72 @@ end
 # --- template-ignored-argument ----------------------------------------------------------
 
 test "an option the helper does not read" do
-  app = show("<%= link_to \"All\", articles_path, titel: \"All of them\" %>")
+  app = show("<%= rails_blob_path(nil, dispositon: \"inline\") %>")
   assert_equal ["#{SHOW}:1 warning template-ignored-argument"], app.findings.map { |found| found[/\A.*?ignored-argument/] }
-  assert_includes app.report.findings.first.message, "link_to ignores titel: (it takes class:,"
-  assert_equal ["title"], app.report.findings.first.did_you_mean
+  assert_includes app.report.findings.first.message, "rails_blob_path ignores dispositon: (it takes disposition:"
+  assert_equal ["disposition"], app.report.findings.first.did_you_mean
   assert_silent app.repair
-  assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= link_to \"All\", articles_path, rel: \"x\" %>")
+  assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= rails_blob_path(nil, plural: \"y\") %>")
+end
+
+test "an option the helper refuses" do
+  app = show("<%= truncate(\"All of them\", lenght: 5) %>")
+  assert_equal ["#{SHOW}:1 warning template-ignored-argument"], app.findings.map { |found| found[/\A.*?ignored-argument/] }
+  assert_equal "truncate does not take lenght: (it takes escape:, length:, omission:, separator:)", app.report.findings.first.message
+  assert_equal ["length"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+  { "pluralize(2, \"ox\", pural: \"oxen\")" => "plural", "sanitize(\"x\", tag: [])" => "tags", "cycle(\"a\", \"b\", nam: \"c\")" => "name",
+    "number_with_precision(1, precison: 2)" => "precision",
+    "path_to_image(\"a.png\", hots: \"b\")" => "host", "time_ago_in_words(1, include_second: true)" => "include_seconds", "number_to_percentage(1, precison: 2)" => "precision",
+    "excerpt(\"x\", \"y\", radus: nil)" => "radius", "content_for(:a, \"x\", flsh: true)" => "flush" }.each do |call, near|
+    assert_equal [call, [near]], [call, show("<%= #{call} %>").report.findings.flat_map(&:did_you_mean)]
+  end
+end
+
+test "an option of a form that is written as an attribute by a slip" do
+  { "form_with(modle: @article, url: \"/a\")" => "model", "form_with(url: \"/a\", metod: :patch)" => "method",
+    "form_for(:search, ulr: \"/a\")" => "url" }.each do |call, near|
+    app = show("<%= #{call} do |f| %><% end %>")
+    assert_equal [call, [[near]]], [call, app.report.findings.map(&:did_you_mean)]
+  end
+  app = show("<%= form_with(url: \"/a\", metod: :patch) do |f| %><% end %>")
+  assert_includes app.report.findings.first.message, "form_with writes metod: as an attribute (it takes "
+  assert_silent app.repair
+  assert_silent show("<%= form_with(url: \"/a\", method: :patch, multipart: true, name: \"n\", target: \"_top\", rel: \"x\", role: \"search\", " \
+                     "title: \"t\", style: \"s\", lang: \"en\", autocomplete: \"off\", novalidate: true, onsubmit: \"x()\", " \
+                     "class: \"c\", id: \"i\", data: { a: 1 }, aria: { label: \"l\" }) do |f| %><% end %>")
+end
+
+test "an option render does not take, beside partial:" do
+  note = { "app/views/articles/_note.html.erb" => "n\n" }
+  app = show("<%= render partial: \"articles/note\", colection: [], locals: { size: 1 } %>", note)
+  assert_equal ["render does not take colection: (it takes as:, cached:, collection:, formats:, layout:, locals:, object:, partial:, spacer_template:)"],
+               app.report.findings.map(&:message)
+  assert_equal ["collection"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+  other = show("<%= render partial: \"articles/note\", writer: 1 %>", note)
+  assert_includes other.report.findings.first.fixes.map(&:description), "put it into locals: { ... }"
+  assert_silent show("<%= render \"articles/note\", writer: 1 %><%= render partial: \"articles/note\", layout: \"articles/note\", formats: [:html] %>", note)
+end
+
+test "silent: what a helper that refuses options takes, and options that are not all known" do
+  assert_silent show("<% given = { lenght: 5 } %><% name = :length %><%= truncate(\"x\", lenght: 5, **given) %>" \
+                     "<%= truncate(\"x\", name => 5, lenght: 5) %><%= truncate(\"x\", escape: false) { \"more\" } %>" \
+                     "<%= simple_format(\"x\", class: \"a\", lang: \"b\") %><%= simple_format(\"x\", {}, wrapper_tag: \"div\") %>" \
+                     "<%= time_tag(1, rel: \"x\") %><%= cycle(\"a\", \"b\", name: \"c\") %><%= sanitize(\"x\", tags: [], attributes: []) %>" \
+                     "<%= number_with_precision(1, precision: 2, strip_insignificant_zeros: true) %>" \
+                     "<%= number_to_currency(1, unit: \"x\", format: \"%n\") %><%= distance_of_time_in_words(1, 2, scope: \"a\", locale: :en) %>" \
+                     "<%= highlight(\"x\", \"y\", highlighter: \"z\", sanitize: false) %><%= word_wrap(\"x\", line_width: 2) %>" \
+                     "<%= path_to_image(\"a.png\", host: \"b\") %><%= auto_discovery_link_tag(:rss, \"/f\", title: \"x\") %>" \
+                     "<%= image_tag(\"/a.png\", loading: \"lazy\") %><%= turbo_frame_tag(\"x\", data: { a: 1 }) %>")
+end
+
+test "silent: the helpers that answer after the application's own" do
+  assert_silent show("<%= to_sentence([\"a\", \"b\"], last_word_connector: \" or \") %><%= [\"a\"].to_sentence(words_connector: \", \") %>" \
+                     "<%= escape_once(\"&amp;\") %><%= dom_class(@article, :edit) %><%= dom_target(@article, :x) %>" \
+                     "<%= field_id(:a, :b, index: 1) %><%= field_name(:a, :b, multiple: true) %>" \
+                     "<%= options_for_select(\"A\" => 1) %><%= number_to_human_size(1, precision: 2) %>")
+  assert_silent show("<%= form_with(model: @article) do |f| %><%= f.select :title, \"A\" => 1 %><% end %>")
 end
 
 test "the host of an address, under a key written as text" do
@@ -209,17 +269,18 @@ test "the host of an address, under a key written as text" do
 end
 
 test "what is said of an option holds where it runs" do
-  source = "<p id=\"p\"><%= link_to \"All\", articles_path, rel: \"nofollow\", title: \"x\" %><%= pluralize(2, \"ox\", plural: \"oxen\") %></p>"
+  source = "<p id=\"p\"><%= rails_blob_path(nil, as: 5, disposition: \"y\") %><%= csrf_token(id: \"x\") %></p>"
   app = show(source)
-  assert_equal ["link_to ignores rel:", "pluralize ignores plural:"],
+  assert_equal ["csrf_token ignores id:", "rails_blob_path ignores as:"],
                app.report.findings.map { |found| found.message[/\A[^(]*/].strip }.sort
 end
 
 test "silent: the options helpers do read, nil, and any attribute of a tag" do
+  assert_silent show("<%= tag(:meta, name: \"x\", content: \"y\") %><%= current_page?(\"/a\", check_parameters: true) %>")
   assert_silent show("<%= link_to \"All\", articles_path, class: \"a\", id: \"b\", title: \"c\", data: { turbo: false } %>" \
-                     "<%= link_to \"All\", articles_path, rel: nil %>" \
+                     "<%= link_to \"All\", articles_path, rel: \"x\", method: :put %><%= rails_blob_path(\"x\", as: nil) %>" \
                      "<%= text_field_tag :from, \"\", placeholder: \"x\", maxlength: 3, form: \"none\" %>" \
-                     "<%= truncate(\"abc\", length: 2, omission: \"-\") %>" \
+                     "<%= truncate(\"abc\", length: 2, omission: \"-\") %><%= pluralize(2, \"ox\", plural: \"oxen\") %>" \
                      "<%= button_to \"x\", articles_path, method: :get, data: { turbo: false }, class: \"b\" %>")
 end
 

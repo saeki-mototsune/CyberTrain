@@ -1,0 +1,3 @@
+<% f = ->(name, i) { "#{i}-#{name}" } %>
+<%= render layout: "each", locals: { names: words }, &f %>
+<% g = ->(a) { a * 2 } %><%= render "box", heading: g.call(4) do %><%= g.call(2) %><% end %>

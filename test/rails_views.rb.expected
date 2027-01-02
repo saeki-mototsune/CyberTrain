@@ -1,11 +1,19 @@
+ok   assets renders as in Rails
 ok   assignments renders as in Rails
+ok   attributes renders as in Rails
 ok   blocks renders as in Rails
 ok   calls renders as in Rails
 ok   content_for renders as in Rails
 ok   control renders as in Rails
+ok   form_builder renders as in Rails
+ok   form_errors renders as in Rails
+ok   form_tags renders as in Rails
+ok   forms renders as in Rails
+ok   frames renders as in Rails
 ok   hash_keys renders as in Rails
 ok   iterators renders as in Rails
 ok   layout renders as in Rails
+ok   links renders as in Rails
 ok   literals renders as in Rails
 ok   local_assigns renders as in Rails
 ok   loops renders as in Rails
@@ -18,6 +26,8 @@ ok   ranges renders as in Rails
 ok   regexps renders as in Rails
 ok   scope renders as in Rails
 ok   strict_locals renders as in Rails
+ok   text renders as in Rails
 ok   trim renders as in Rails
+ok   two pages are compared without what has no meaning in HTML
 ok   every case listed as different is there, with what it gives
-22 tests, 44 assertions, 0 failures
+32 tests, 74 assertions, 0 failures

@@ -108,7 +108,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `job-constant-key` | warning | a `key:` of `limits_concurrency` that is the name of an argument of `perform` as a text: it is the same key for every job |
 | `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
 | `template-helper-for-ivar` | warning | a name such as `notice` that reads a built-in helper, on a page whose every action sets `@notice`, which no template reads |
-| `template-ignored-argument` | warning | an option that a template's helper ignores |
+| `template-ignored-argument` | warning | an option that a template's helper does not take, or a slip in one of a form's (`modle:`) |
 | `i18n-locale-gap` | warning | a text that some of the available locales do not have |
 | `i18n-argument-mismatch` | warning | a text whose `%{name}` differ between the locales |
 | `unknown-rule` | error | a disable comment names a rule that does not exist |
@@ -352,14 +352,14 @@ before_action :set_article, only: [:show, :edit, :updat]
 
 ```erb app/views/articles/show.html.erb
 <%= @artcle&.title %>
-<%= link_to "All", articles_path, target: "_blank" %>
+<%= truncate @article.title, lenght: 20 %>
 ```
 
 ```text output — cybertrain check
 Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
-link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+truncate does not take lenght: (it takes escape:, length:, omission:, separator:) [template-ignored-argument]
 ```
 
 A uniqueness `scope:` names a column or a `belongs_to`. A validation itself reads whatever answers the name, an association and a method too, and gen stops at a name that nothing answers (`gen-refused`). A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.

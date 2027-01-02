@@ -350,6 +350,19 @@ test "a partial rendered from a component does not see the component's view meth
   assert_equal "shared/_probe.html.erb:1: undefined helper 'secret'", render_error("<%= render component: \"probe\" %>")
 end
 
+test "the block that a component gives a partial sees the component's view methods, the partial does not" do
+  sources = {
+    "__components/probe_component.html.erb" =>
+      "<%= secret %><%= render \"shared/hull\" do %><%= secret %><%= render component: \"tally\", count: 2 %><% end %><%= secret %>",
+    "__components/tally_component.html.erb" => "<%= times(3) %>",
+    "shared/_hull.html.erb" => "[<%= yield %><%= defined?(secret) %>]"
+  }
+  Cybertrain::Views.configure_embedded(sources)
+  page = render_inline("<%= render component: \"probe\" %>")
+  Cybertrain::Views.configure("#{ROOT}/app/views", cache: false)
+  assert_equal "s3[s36]s3", page
+end
+
 test "component nesting counts toward max_render_depth" do
   assert_includes render_error("<%= render component: \"loop\" %>", 4), "partial nesting too deep (> 4)"
 end

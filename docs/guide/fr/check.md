@@ -1,5 +1,5 @@
 ---
-source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
+source_sha256: c657848b97cce0ea88b626f2e5c3694a6ff9f7b7802ad09b34830ffffd3fca83
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -109,7 +109,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `job-constant-key` | avertissement | un `key:` de `limits_concurrency` qui est le nom d’un argument de `perform` sous forme de texte : c’est la même clé pour tous les jobs |
 | `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
 | `template-helper-for-ivar` | avertissement | un nom comme `notice`, qui lit un helper intégré, sur une page dont chaque action définit `@notice`, qu’aucun template ne lit |
-| `template-ignored-argument` | avertissement | une option que le helper d’un template ignore |
+| `template-ignored-argument` | avertissement | une option que le helper d’un template ne prend pas, ou une faute dans celle d’un formulaire (`modle:`) |
 | `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |
 | `i18n-argument-mismatch` | avertissement | un texte dont les `%{name}` diffèrent entre les locales |
 | `unknown-rule` | erreur | un commentaire de désactivation nomme une règle qui n’existe pas |
@@ -353,14 +353,14 @@ before_action :set_article, only: [:show, :edit, :updat]
 
 ```erb app/views/articles/show.html.erb
 <%= @artcle&.title %>
-<%= link_to "All", articles_path, target: "_blank" %>
+<%= truncate @article.title, lenght: 20 %>
 ```
 
 ```text sortie — cybertrain check
 Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
-link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+truncate does not take lenght: (it takes escape:, length:, omission:, separator:) [template-ignored-argument]
 ```
 
 Le `scope:` d’une unicité nomme une colonne ou un `belongs_to`. La validation elle-même lit tout ce qui répond au nom, une association et une méthode comprises, et gen s’arrête à un nom auquel rien ne répond (`gen-refused`). Un concern ou une classe parente peut nommer n’importe laquelle des sept actions d’une ressource, quelles que soient celles du contrôleur. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.

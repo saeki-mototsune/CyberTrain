@@ -83,14 +83,14 @@ module Cybertrain
     def self.human_text(number, precision, names, format, delimiter, separator, minor_units)
       d = NumberHelper.parse_minor_units(number, minor_units, "number_to_human")
       NumberHelper.check_precision(precision)
-      sig = precision < 1 ? 1 : precision
-      r = NumberHelper.round_to_k(d, sig)
+      r = NumberHelper.round_significant(d, precision)
       return "0" if r.digits.empty?
 
       idx = r.point <= 0 ? 0 : (r.point - 1) / 3
       idx = 5 if idx > 5
       shifted = Decimal.new(r.negative, r.digits, r.point - 3 * idx, 0)
-      frac = r.digits.length - shifted.point
+      shifted = NumberHelper.round_places(shifted, 0) if precision == 0
+      frac = shifted.digits.length - shifted.point
       frac = 0 if frac < 0
       text = NumberHelper.render_fixed(shifted, frac, delimiter, separator, false)
       filled = NumberHelper.fill_currency(format, names[idx], text)
@@ -127,11 +127,11 @@ module Cybertrain
     def self.number_to_human_size(number)
       names = SIZE_UNITS.dup
       names[0] = NumberHelper.byte_count(number) == 1 ? "Byte" : "Bytes"
-      NumberHelper.human_size_text(number, 3, names, "%n %u", ".")
+      NumberHelper.human_size_text(number, 3, names, "%n %u", "", ".")
     end
 
     # The whole number of bytes number_to_human_size shows for a size
-    # under 1024 (its absolute value, rounded half up), which picks the
+    # under 1024 (its absolute value, the fraction left out), which picks the
     # byte name's plural form; 0 for a larger size.
     def self.byte_count(number)
       d = NumberHelper.parse_number(number, "number_to_human_size")
@@ -139,11 +139,10 @@ module Cybertrain
       value = -value if value < 0.0
       return 0 if value >= 1024.0
 
-      whole = NumberHelper.round_places(Decimal.new(false, d.digits, d.point, 0), 0)
-      digits = whole.digits
+      digits = d.digits
       n = 0
       j = 0
-      while j < whole.point
+      while j < d.point
         n = n * 10 + (j < digits.length ? digits[j].ord - 48 : 0)
         j += 1
       end
@@ -152,17 +151,17 @@ module Cybertrain
 
     # number_to_human_size with `precision` significant digits, the seven
     # unit names (the byte name first, then KB .. EB), the format placing
-    # the number (%n) and the unit (%u), and the decimal separator.
-    def self.human_size_text(number, precision, names, format, separator)
+    # the number (%n) and the unit (%u), the delimiter of the thousands and
+    # the decimal separator.
+    def self.human_size_text(number, precision, names, format, delimiter, separator)
       d = NumberHelper.parse_number(number, "number_to_human_size")
       NumberHelper.check_precision(precision)
       sign = d.negative ? "-" : ""
       value = NumberHelper.float_of(number)
       value = -value if value < 0.0
       if value < 1024.0
-        whole = NumberHelper.round_places(Decimal.new(false, d.digits, d.point, 0), 0)
-        text = NumberHelper.render_fixed(whole, 0, "", ".", false)
-        return NumberHelper.fill_currency(format, names[0], "#{sign}#{text}")
+        whole = NumberHelper.render_fixed(Decimal.new(false, d.digits, d.point, 0), 0, delimiter, separator, false)
+        return NumberHelper.fill_currency(format, names[0], whole == "0" ? whole : "#{sign}#{whole}")
       end
       idx = 0
       while value >= 1024.0 && idx < 6
@@ -170,11 +169,10 @@ module Cybertrain
         idx += 1
       end
       scaled = NumberHelper.parse_number(value, "number_to_human_size")
-      sig = precision < 1 ? 1 : precision
-      r = NumberHelper.round_to_k(scaled, sig)
+      r = NumberHelper.round_significant(scaled, precision)
       frac = r.digits.length - r.point
       frac = 0 if frac < 0
-      text = NumberHelper.render_fixed(r, frac, "", separator, false)
+      text = NumberHelper.render_fixed(r, frac, delimiter, separator, false)
       NumberHelper.fill_currency(format, names[idx], "#{sign}#{text}")
     end
 
@@ -345,6 +343,12 @@ module Cybertrain
     # Round half up to `places` fractional digits.
     def self.round_places(d, places)
       NumberHelper.round_to_k(d, d.point + places)
+    end
+
+    # `precision` significant digits of d; 0 rounds to a whole number, as in
+    # Rails.
+    def self.round_significant(d, precision)
+      precision == 0 ? NumberHelper.round_places(d, 0) : NumberHelper.round_to_k(d, precision)
     end
 
     # Keep the first k digits of d, rounding half up on the next one.

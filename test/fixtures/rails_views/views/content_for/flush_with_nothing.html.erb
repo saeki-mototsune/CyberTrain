@@ -1,0 +1,1 @@
+<% content_for :a, "x" %>[<%= content_for :a, nothing, flush: true %>] <%= content_for :a %> <%= content_for :none, nothing, { flush: true } %>|<% content_for :a, "", flush: true %>[<%= content_for :a %>]

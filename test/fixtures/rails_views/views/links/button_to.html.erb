@@ -1,0 +1,20 @@
+<%= button_to title, "/a?b=1&c=2" %>
+<%= button_to raw("<b>x</b>"), "/a", method: :delete, class: "btn", data: { turbo_confirm: "Sure?" } %>
+<%= button_to "x", "/a", method: :get %>
+<%= button_to "x", "/a", method: "put" %>
+<%= button_to "x", "/a", method: :patch %>
+<%= button_to "x", "/a", method: nil %>
+<%= button_to "x", "/a", method: "" %>
+<%= button_to "x", "/a", disabled: yes, name: "kind", value: "a\"b", title: "<", aria: { label: "x" }, hidden: yes, type: "button" %>
+<%= button_to "x", "/a", form_class: "inline" %>
+<%= button_to "x", "/a", form: { class: "a", data: { turbo: no }, id: "f" } %>
+<%= button_to "x", "/a", form: { data: { turbo: no } }, form_class: ["a", "b"] %>
+<%= button_to "x", "/a", form: nil, form_class: nil %>
+<%= button_to "x", "/a", remote: yes, form: { class: "r" } %>
+<%= button_to "x", "/a", remote: no %>
+<%= button_to "x", "/a", { class: "a", method: :delete } %>
+<% attributes = { class: "a", form: { class: "b" } } %><%= button_to "x", "/a", attributes %>
+<%= button_to "x", "/a", **attributes, id: "i" %>
+<%= button_to nil, "/a?b&c" %>
+<%= button_to "x", no %>
+<%= button_to "x", "https://other.example/a", authenticity_token: no %>

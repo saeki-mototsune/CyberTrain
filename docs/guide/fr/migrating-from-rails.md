@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 92aac9525f943cc3473bb3262ed10e16db073034f79db198c5ffb2f92a9f3ed0
+source_sha256: 51dc11f1170cdd9b6bd77aef5b1ac0c1f72b789eef865a8f99537ac144da3c33
 ---
 # Migrer depuis Rails
 
@@ -319,7 +319,7 @@ end
 - Exceptions&nbsp;: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotUnique` et les autres restent ([Exceptions](models.md#exceptions)). gen indique la ligne de celle que rien ne lève ici.
 - Objets formulaire&nbsp;: une classe avec `include ActiveModel::Model` reste telle quelle dans `app/forms` ou `app/models`&nbsp;; déplacez-y celle qui se trouve ailleurs ([Objets formulaire](models.md#form-objects)).
 - Migrations&nbsp;: copiez `db/migrate` tel quel. Une étape sans équivalent, comme une colonne de tableau ou un modèle de l’application, arrête `cybertrain db migrate`&nbsp;; [Les migrations de Rails](models.md#rails-migrations) dit quoi écrire.
-- Vues&nbsp;: les blocs, les lambdas, les affectations, les intervalles, les expressions régulières, `local_assigns` et le commentaire `locals:` avec valeurs par défaut restent tels quels, et ont le même sens que dans Rails. Ce qu’une vue peut appeler est une liste&nbsp;: les attributs des modèles, les helpers et [les méthodes de chaque type](template-language.md#per-type-method-table). Les constantes (`Time.now`, `Post::STATES`), les heredocs, `$1` et `begin ... rescue` passent dans un helper ou dans le contrôleur ([Ce qu’un template ne peut pas dire](template-language.md#what-a-template-cannot-say)).
+- Vues&nbsp;: les blocs, les lambdas, les affectations, les intervalles, les expressions régulières, `local_assigns` et le commentaire `locals:` avec valeurs par défaut restent tels quels, et ont le même sens que dans Rails. Ce qu’une vue peut appeler est une liste&nbsp;: les attributs des modèles, les helpers et [les méthodes de chaque type](template-language.md#per-type-method-table). Les constantes (`Time.now`, `Post::STATES`), les heredocs, `$1` et `begin ... rescue` passent dans un helper ou dans le contrôleur ([Ce qu’un template ne peut pas dire](template-language.md#what-a-template-cannot-say)). Les helpers intégrés et les builders de formulaire prennent les arguments de Rails et écrivent son HTML&nbsp;; ce qui lève une erreur ou diffère se trouve sous [Liens et boutons](template-language.md#links-and-buttons) et [Formulaires](template-language.md#forms). gen refuse un helper à vous qui porte le nom d’un helper intégré (`j`, `u`, `capture`).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).
 - Traductions&nbsp;: `config/locales/*.yml` et `t(".title")` gardent leurs clés ([Internationalisation](i18n.md)).
 - Configuration&nbsp;: `config/app.rb`, `config/environments/*.rb` ([Environnements](configuration.md#environments)) et les variables d’environnement, à la place de `config/application.rb` et des credentials.
