@@ -135,6 +135,9 @@ module Cybertrain
         # (control.rb).
         @flow = 0
         @flow_value = nil
+        # What a button's block gave, for gave_text__forms? (rare_values.rb).
+        @gave_text = false
+        @printed_nil = false
         # The output buffer lives in an ivar rather than being passed down:
         # Spinel strings are immutable C strings that `<<` replaces, and a
         # String parameter appended to inside a nested block call is not
@@ -286,7 +289,9 @@ module Cybertrain
       # escaped (not in a `.text.erb` template: @escape).
       def to_output(v)
         case v
-        when nil then ""
+        when nil
+          @printed_nil = true
+          ""
         when SafeString then v.to_s
         when Cybertrain::Model
           # A RichText prints its sanitized HTML (D168).
@@ -574,7 +579,9 @@ module Cybertrain
 
         @out = String.new
         case v
-        when SafeString, String then @out << to_output(v)
+        when SafeString, String
+          @gave_text = true
+          @out << to_output(v)
         end
         nil
       end

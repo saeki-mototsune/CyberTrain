@@ -269,6 +269,8 @@ test "what a field of Rails' does not take raises here too" do
     "f.collection_check_boxes(:author_id, [1], :to_s, :to_s) { |b| b.label('x') }" => "wrong number of arguments for 'label' (given 1, expected 0)",
     "f.collection_check_boxes(:author_id, [1], :to_s, :to_s) { |b| b.check_box('x') }" => "wrong number of arguments for 'check_box' (given 1, expected 0)",
     "f.collection_radio_buttons(:author_id, [1], :to_s, :to_s) { |b| b.radio_button('x') }" => "wrong number of arguments for 'radio_button' (given 1, expected 0)",
+    "f.collection_check_boxes(:author_id, [1], :to_s, :to_s) { |b| b.label(nil) }" => "wrong number of arguments for 'label' (given 1, expected 0)",
+    "f.collection_check_boxes(:author_id, [1], :to_s, :to_s) { |b| b.check_box(nil) }" => "wrong number of arguments for 'check_box' (given 1, expected 0)",
     "f.date_select :status, selected: true" => "selected: takes a date, a time, a Hash of its parts or a number",
     "f.date_select :status, selected: { year: '2025' }" => "selected: takes year as a whole number, not 2025",
     "f.fields { |g| g.text_field :a }" => "fields needs a name or model:",

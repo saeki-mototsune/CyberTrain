@@ -351,6 +351,32 @@ module Cybertrain
       named_fields!(@scope, index, true, inside, @id_prefix)
     end
 
+    # The same with the id of a record, which is part of the name then:
+    # "post[c][3]", and "post[c][]" for a new record. given: the name as Rails
+    # keeps it below an index, "post[4][c[]]", "" for none.
+    # @api private
+    def list_fields!(id, given)
+      if !given.empty?
+        number_fields!(id, !id.empty?)
+        listed_name!(given, "")
+      elsif id.empty?
+        given = "#{@scope}[]"
+        number_fields!("", false)
+        listed_name!(given, "")
+      else named_fields!("#{@scope}[#{id}]", "", false, true, @id_prefix)
+      end
+      nil
+    end
+
+    # Takes the `index:` and the `namespace:` that the form was given from the
+    # attributes of a collection's box: the form's count there.
+    # @api private
+    def form_names!(attrs)
+      attrs.delete("index") if @indexed
+      attrs.delete("namespace") unless @id_prefix.empty?
+      nil
+    end
+
     # Puts the fields of an association's record under another number.
     # @api private
     def child_index!(index)
@@ -461,7 +487,7 @@ module Cybertrain
 
       builder = child__form(record, inner_name(name.byteslice(0, name.bytesize - 2).to_s))
       id = FormBuilder.key_text(record)
-      builder.number_fields!(id, !id.empty?)
+      builder.list_fields!(id, FormBuilder.on?(index_below) ? "#{@inner_scope}[#{name}]" : "")
       builder
     end
 
@@ -469,6 +495,8 @@ module Cybertrain
     def self.record_for_fields(given)
       case given
       when Cybertrain::Model then given
+      # The last of a path, [:admin, post], as in form_with.
+      when Array then FormBuilder.record_for_fields(given.last)
       else FormBuilder.other_record__form(given)
       end
     end

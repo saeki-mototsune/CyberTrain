@@ -38,31 +38,51 @@ module Cybertrain
     # The names of the parts in the Hash of `selected:`, as Rails reads it.
     CHOSEN_PARTS = %w[year month day hour min sec].freeze
 
-    # `selected:` as such numbers: a date, a Hash of its parts, or a number
-    # that every part has.
+    # `selected:` as such numbers: a date, a Hash of its parts by their names
+    # as Symbols, or a number that every part has.
     def self.chosen_numbers(given)
       out = [-1, -1, -1, -1, -1, -1]
       case given
       when nil then return out
       when Time, Date, String, SafeString then return FormBuilder.date_numbers(given)
-      when Integer
-        CHOSEN_PARTS.each_with_index { |_name, i| out[i] = given }
+      when Integer, Float
+        number = FormBuilder.whole_number(given)
+        CHOSEN_PARTS.each_with_index { |_name, i| out[i] = number }
         # There is no year 0.
-        out[0] = -1 if given == 0
+        out[0] = -1 if number == 0
         return out
       when Hash
-        named = Template::HelperOptions.named(given)
-        CHOSEN_PARTS.each_with_index do |name, i|
-          part = named[name]
-          case part
-          when Integer then out[i] = part
-          when nil then nil
-          else raise ArgumentError, "selected: takes #{name} as a whole number, not #{FormBuilder.value_text(part)}"
+        given.each_key do |key|
+          next unless key.is_a?(Symbol)
+
+          at = CHOSEN_PARTS.index("#{key}")
+          out[at] = FormBuilder.whole_number(given[key]) unless at.nil?
+          if at == 0 && FormBuilder.text?(given[key])
+            raise ArgumentError, "selected: takes year as a whole number, not #{given[key]}"
           end
         end
         return out
       end
       raise ArgumentError, "selected: takes a date, a time, a Hash of its parts or a number"
+    end
+
+    # A number that a part can have, -1 for a fraction or what is no number,
+    # which select nothing.
+    def self.whole_number(given)
+      case given
+      when Integer then return given
+      when Float
+        number = given.to_i
+        return number if given == number.to_f
+      end
+      -1
+    end
+
+    def self.text?(given)
+      case given
+      when String, SafeString then true
+      else false
+      end
     end
 
     # 7 -> "07".

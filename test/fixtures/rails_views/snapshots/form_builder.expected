@@ -19,6 +19,20 @@
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><button name="post[draft]" type="submit" id="post_draft" value="1" class="x">B</button><button name="button" type="submit" formmethod="GET">D</button><button name="k" type="submit" formmethod="patch">D</button><input type="submit" name="commit" value="S" data-disable-with="W" /><input type="submit" name="commit" value="S" /><input type="submit" name="commit" value="Update Post" class="h" data-disable-with="Update Post" /><button name="button" type="submit" class="h">Update Post</button></form>
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><button name="button" type="submit">Button</button><button name="button" type="submit">Button</button><button name="button" type="submit">Button</button><button name="button" type="submit">b</button><button name="post[go]" type="submit" id="post_go">Button</button><button name="button" type="submit">Button</button></form>
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><button name="button" type="submit" class="x">Button</button><button name="button" type="submit" class="y"> </button></form>
+<button name="button" type="submit"></button>
+<button name="button" type="submit"></button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">T</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit"></button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
+<button name="button" type="submit">Button</button>
 === form_builder/collections
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><select name="post[5][status]" id="n_post_5_status"><option selected="selected" value="draft">draft</option></select><select id="n_x" name="post[3][rating]"><option value="" label=" "></option>
 <option value="1">Ann</option>
@@ -48,6 +62,12 @@
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="post[2][rating]" value="" /><input class="x" type="radio" value="1" name="post[3][rating]" id="post_3_rating_1" /><label for="post_3_rating_1">Ann</label><input class="x" type="radio" value="2" checked="checked" name="post[3][rating]" id="post_3_rating_2" /><label for="post_3_rating_2">Bo &lt;3&gt;</label></form>
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="post[2][rating]" value="" /><input type="radio" value="1" name="post[2][rating]" id="post_2_rating_1" /><label for="post_2_rating_1">Ann</label><input type="radio" value="2" checked="checked" name="post[2][rating]" id="post_2_rating_2" /><label for="post_2_rating_2">Bo &lt;3&gt;</label></form>
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="post[tag_ids][]" value="" /><label class="q" for="post_tag_ids_1">Ann</label><input type="checkbox" value="1" name="post[tag_ids][]" id="post_tag_ids_1" /><label class="q" for="post_tag_ids_2">Bo &lt;3&gt;</label><input type="checkbox" value="2" checked="checked" name="post[tag_ids][]" id="post_tag_ids_2" /></form>
+<input type="hidden" name="post[tag_ids][]" value="" /><input type="checkbox" value="1" name="post[tag_ids][]" id="post_tag_ids_1" /><label for="post_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[tag_ids][]" id="post_tag_ids_2" /><label for="post_tag_ids_2">Bo &lt;3&gt;</label>
+<input type="hidden" name="post[tag_ids][]" value="" /><input type="checkbox" value="1" name="post[tag_ids][]" id="post_tag_ids_1" /><label for="post_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[tag_ids][]" id="post_tag_ids_2" /><label for="post_tag_ids_2">Bo &lt;3&gt;</label><input type="hidden" name="post[][tag_ids][]" value="" /><input type="checkbox" value="1" name="post[tag_ids][]" id="post_tag_ids_1" /><label for="post_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[tag_ids][]" id="post_tag_ids_2" /><label for="post_tag_ids_2">Bo &lt;3&gt;</label><input type="hidden" name="post[rating]" value="" /><input type="radio" value="1" name="post[rating]" id="post_rating_1" /><label for="post_rating_1">Ann</label><input type="radio" value="2" checked="checked" name="post[rating]" id="post_rating_2" /><label for="post_rating_2">Bo &lt;3&gt;</label>
+<input type="hidden" name="post[tag_ids][]" value="" /><input type="checkbox" value="1" name="post[4][tag_ids][]" id="post_4_tag_ids_1" /><label for="post_4_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[4][tag_ids][]" id="post_4_tag_ids_2" /><label for="post_4_tag_ids_2">Bo &lt;3&gt;</label>
+<input type="hidden" name="post[tag_ids][]" value="" /><input type="checkbox" value="1" name="post[7][tag_ids][]" id="q_post_7_tag_ids_1" /><label for="q_post_7_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[7][tag_ids][]" id="q_post_7_tag_ids_2" /><label for="q_post_7_tag_ids_2">Bo &lt;3&gt;</label>
+<input type="hidden" name="post[4][tag_ids][]" value="" /><input type="checkbox" value="1" name="post[4][tag_ids][]" id="n_post_4_tag_ids_1" /><label for="q_post_7_tag_ids_1">Ann</label><input type="checkbox" value="2" checked="checked" name="post[4][tag_ids][]" id="n_post_4_tag_ids_2" /><label for="q_post_7_tag_ids_2">Bo &lt;3&gt;</label>
+<input type="hidden" name="post[4][rating]" value="" /><input id="n_z" type="radio" value="1" name="post[4][rating]" /><input id="n_z" type="radio" value="2" checked="checked" name="post[4][rating]" />
 === form_builder/dates
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><select id="post_at_3i" name="post[at(3i)]" class="d">
 <option value="">Day</option>
@@ -1648,6 +1668,226 @@
 <option value="31">31</option>
 </select>
 </form>
+<select id="post_at_1i" name="post[at(1i)]">
+<option value="1">1</option>
+<option value="2">2</option>
+<option value="3">3</option>
+</select>
+<select id="post_at_2i" name="post[at(2i)]">
+<option value="1">January</option>
+<option value="2">February</option>
+<option value="3">March</option>
+<option value="4">April</option>
+<option value="5">May</option>
+<option value="6">June</option>
+<option value="7">July</option>
+<option value="8">August</option>
+<option value="9">September</option>
+<option value="10">October</option>
+<option value="11">November</option>
+<option value="12">December</option>
+</select>
+<select id="post_at_3i" name="post[at(3i)]">
+<option value="1">1</option>
+<option value="2">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5">5</option>
+<option value="6">6</option>
+<option value="7">7</option>
+<option value="8">8</option>
+<option value="9">9</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+<option value="24">24</option>
+<option value="25">25</option>
+<option value="26">26</option>
+<option value="27">27</option>
+<option value="28">28</option>
+<option value="29">29</option>
+<option value="30">30</option>
+<option value="31">31</option>
+</select>
+
+<select id="post_at_1i" name="post[at(1i)]">
+<option value="1">1</option>
+<option value="2" selected="selected">2</option>
+<option value="3">3</option>
+</select>
+<select id="post_at_2i" name="post[at(2i)]">
+<option value="1">January</option>
+<option value="2" selected="selected">February</option>
+<option value="3">March</option>
+<option value="4">April</option>
+<option value="5">May</option>
+<option value="6">June</option>
+<option value="7">July</option>
+<option value="8">August</option>
+<option value="9">September</option>
+<option value="10">October</option>
+<option value="11">November</option>
+<option value="12">December</option>
+</select>
+<select id="post_at_3i" name="post[at(3i)]">
+<option value="1">1</option>
+<option value="2" selected="selected">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5">5</option>
+<option value="6">6</option>
+<option value="7">7</option>
+<option value="8">8</option>
+<option value="9">9</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+<option value="24">24</option>
+<option value="25">25</option>
+<option value="26">26</option>
+<option value="27">27</option>
+<option value="28">28</option>
+<option value="29">29</option>
+<option value="30">30</option>
+<option value="31">31</option>
+</select>
+
+<select id="post_at_1i" name="post[at(1i)]">
+<option value="2021">2021</option>
+<option value="2022">2022</option>
+<option value="2023">2023</option>
+<option value="2024">2024</option>
+<option value="2025">2025</option>
+<option value="2026" selected="selected">2026</option>
+<option value="2027">2027</option>
+<option value="2028">2028</option>
+<option value="2029">2029</option>
+<option value="2030">2030</option>
+<option value="2031">2031</option>
+</select>
+<select id="post_at_2i" name="post[at(2i)]">
+<option value="1" selected="selected">January</option>
+<option value="2">February</option>
+<option value="3">March</option>
+<option value="4">April</option>
+<option value="5">May</option>
+<option value="6">June</option>
+<option value="7">July</option>
+<option value="8">August</option>
+<option value="9">September</option>
+<option value="10">October</option>
+<option value="11">November</option>
+<option value="12">December</option>
+</select>
+<select id="post_at_3i" name="post[at(3i)]">
+<option value="1">1</option>
+<option value="2">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5">5</option>
+<option value="6">6</option>
+<option value="7">7</option>
+<option value="8">8</option>
+<option value="9">9</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+<option value="24">24</option>
+<option value="25">25</option>
+<option value="26">26</option>
+<option value="27">27</option>
+<option value="28">28</option>
+<option value="29">29</option>
+<option value="30">30</option>
+<option value="31">31</option>
+</select>
+
+<select id="post_at_1i" name="post[at(1i)]">
+<option value="2025">2025</option>
+<option value="2026">2026</option>
+<option value="2027">2027</option>
+</select>
+<select id="post_at_2i" name="post[at(2i)]">
+<option value="1">January</option>
+<option value="2">February</option>
+<option value="3">March</option>
+<option value="4">April</option>
+<option value="5">May</option>
+<option value="6">June</option>
+<option value="7">July</option>
+<option value="8">August</option>
+<option value="9">September</option>
+<option value="10">October</option>
+<option value="11">November</option>
+<option value="12">December</option>
+</select>
+<select id="post_at_3i" name="post[at(3i)]">
+<option value="1">1</option>
+<option value="2">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5">5</option>
+<option value="6">6</option>
+<option value="7">7</option>
+<option value="8">8</option>
+<option value="9">9</option>
+<option value="10">10</option>
+<option value="11">11</option>
+<option value="12">12</option>
+<option value="13">13</option>
+<option value="14">14</option>
+<option value="15">15</option>
+<option value="16">16</option>
+<option value="17">17</option>
+<option value="18">18</option>
+<option value="19">19</option>
+<option value="20">20</option>
+<option value="21">21</option>
+<option value="22">22</option>
+<option value="23">23</option>
+<option value="24">24</option>
+<option value="25">25</option>
+<option value="26">26</option>
+<option value="27">27</option>
+<option value="28">28</option>
+<option value="29">29</option>
+<option value="30">30</option>
+<option value="31">31</option>
+</select>
+
 === form_builder/inputs
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input value="#aabbcc" type="color" name="post[shade]" id="post_shade" /><input value="#000000" type="color" name="post[title]" id="post_title" /><input value="#123456" type="color" name="post[shade]" id="post_shade" /><input min="1" max="5" type="range" value="2" name="post[rating]" id="post_rating" /><input step="2" min="3" max="9" type="number" value="2" name="post[rating]" id="post_rating" /><input onsearch="true" incremental="true" type="search" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /><input autosave="x" results="10" type="search" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /><input type="tel" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /><input maxlength="9" size="9" type="tel" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /></form>
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="password" name="post[title]" id="post_title" /><input value="p" type="password" name="post[title]" id="post_title" /><input multiple="multiple" type="email" value="Pie &amp; &lt;i&gt;" name="post[title][]" id="post_title" /><input placeholder="Title" type="text" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /><input placeholder="Short name" type="text" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /><input placeholder="P" type="text" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /><input type="hidden" value="true" name="post[live]" id="post_live" /><input value="false" type="text" name="post[live]" id="post_live" /></form>
@@ -1686,6 +1926,16 @@
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" />n_post_4_a_b post_4_a_b q_post_a n_post__a post[][a]</form>
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[author][4][title]" id="post_author_4_title" /></div>4</form>
 <form action="/posts" accept-charset="UTF-8" method="post"><input type="hidden" name="post[c][id]" id="post_c_id" /><input value="4" type="hidden" name="post[id]" id="post_id" /></form>
+post_c_3_title post[c][3][title] post[c][3] post[c][3][2][title] post_c_3_2_title
+post_c_3_title post[c][3][title] post[c][3]<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[c][3][title]" id="post_c_3_title" /></div><div class="field_with_errors"><label for="post_c_3_title">Title</label></div>
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[c][3][5][title]" id="post_c_3_5_title" /></div><div class="field_with_errors"><label for="post_c_3_5_title">Title</label></div>
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[c][3][5][title]" id="post_c_3_5_title" /></div> post_c_3_5_title post[c][3][5][title] post[c][3]
+<input type="text" name="post[c][][title]" id="post_c__title" /> post_c__title post[c][][title] post[c][]
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[4][c][3][title]" id="post_4_c_3_title" /></div> post_4_c___title post[4][c[]][title] post[4][c[]]
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[3][c][3][title]" id="post_3_c_3_title" /></div> post_3_c___title post[3][c[]][title] post[3][c[]]
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[title]" id="post_title" /></div>
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[post][title]" id="post_post_title" /></div>
+<div class="field_with_errors"><input type="text" value="Pie &amp; &lt;i&gt;" name="post[c][title]" id="post_c_title" /></div>
 === form_builder/selects
 <form action="/posts/3" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><select name="post[status]" id="post_status"><option selected="selected" value="draft">draft</option>
 <option value="live">live</option></select><select class="c" data-a="1" name="post[status]" id="post_status"><option value="" label=" "></option>

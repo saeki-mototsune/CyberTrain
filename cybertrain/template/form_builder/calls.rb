@@ -215,7 +215,9 @@ module Cybertrain
 
       # Attributes are all that a box or a label of an item takes.
       def choice_options__forms(name, args, kwargs)
-        helper_arity!(name, HelperOptions.positional(args, kwargs, 0), 0, 0)
+        # Not nil either, which stands for no options elsewhere.
+        bare = !args.empty? && args[0].nil? ? args : HelperOptions.positional(args, kwargs, 0)
+        helper_arity!(name, bare, 0, 0)
         HelperOptions.merged(args, kwargs, 0)
       end
 
@@ -255,9 +257,9 @@ module Cybertrain
         end
         text = builder.submit_text__form unless Helpers.truthy?(text)
         unless block.nil?
-          content = interp.capture(block, env, text)
+          content = interp.capture_noting__forms(block, env, text)
           # A button_tag without a text has one of its own.
-          text = content.empty? ? nil : SafeString.of(content)
+          text = content.empty? && !interp.gave_text__forms?(block) ? nil : SafeString.of(content)
         end
         verb = attrs["formmethod"]
         if Helpers.truthy?(verb) && !attrs.key?("name") && !attrs.key?("value")

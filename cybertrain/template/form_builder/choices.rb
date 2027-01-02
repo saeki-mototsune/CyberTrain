@@ -361,10 +361,22 @@ module Cybertrain
     # among the options is in its name alone, as in Rails.
     # @api private
     def collection_hidden__form(name, read, attrs, many)
-      given = FormBuilder.on?(attrs["name"]) ? attrs["name"] : name_of__field(FormBuilder.value_text(name), read, many)
+      given = attrs["name"]
+      unless FormBuilder.on?(given)
+        attr = FormBuilder.value_text(name)
+        given = name_of__field(attr, read, many)
+        # An `index:` of nil is none, where a field's own is an empty one.
+        given = unnumbered_name(attr, many) if read.key?("index") && !FormBuilder.on?(read["index"])
+      end
       own = Cast.empty_hash
       own["form"] = attrs["form"]
       hidden_input(given, "", own)
+    end
+
+    # A field's name without the index of the form.
+    def unnumbered_name(attr, many)
+      name = attr.end_with?("?") ? attr.byteslice(0, attr.bytesize - 1).to_s : attr
+      "#{@object_name.empty? ? name : "#{@object_name}[#{name}]"}#{"[]" if many}"
     end
   end
 
@@ -391,6 +403,7 @@ module Cybertrain
     # The box; the collection's attributes go before those of the call.
     def box_html(extra)
       attrs = FormBuilder.box_attributes(extra)
+      @builder.form_names!(attrs)
       @attrs.each { |name, value| attrs[name] = value }
       attr = FormBuilder.value_text(@name)
       return @builder.radio_html__form(attr, attr.to_sym, attrs, @choice_value) unless @many

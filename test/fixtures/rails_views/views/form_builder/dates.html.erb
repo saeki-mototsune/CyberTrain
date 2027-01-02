@@ -14,3 +14,7 @@
 <%= form_with model: entry do |f| %><%= f.date_select :at, selected: { day: 3 }, use_hidden: true %><% end %>
 <%= form_with model: entry do |f| %><%= f.date_select :at, { with_css_classes: true }, { class: ["a", "b"] } %><% end %>
 <%= form_with model: entry do |f| %><%= f.date_select :at, { with_css_classes: { year: ["p", "q"] } }, { class: [] } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.date_select :at, selected: 1.5, start_year: 1, end_year: 3 %><% end %>
+<%= fields(model: entry) do |f| %><%= f.date_select :at, selected: 2.0, start_year: 1, end_year: 3 %><% end %>
+<%= fields(model: entry) do |f| %><%= f.date_select :at, selected: { day: "4", month: 1.0, year: 2026 } %><% end %>
+<%= fields(model: entry) do |f| %><%= f.date_select :at, selected: { "year" => 2026, "day" => 3 }, start_year: 2025, end_year: 2027 %><% end %>
