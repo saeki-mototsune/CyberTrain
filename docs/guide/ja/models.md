@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
+source_sha256: a55469e54df75b022a4b3fc2498b3a04761cf0f877d5c07e51b97eafb318a0e8
 ---
 # モデルとデータベース
 
@@ -512,7 +512,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 
 | Rails | CyberTrain |
 | --- | --- |
-| `where(views: 1..10)`, `where(created_at: from...)` | 同じ。端は Integer、Float、String、Time、Date で、片側を省いてもよい |
+| `where(views: 1..10)`, `where(created_at: from...)`, `where(views: [1..5, 10])` | 同じ。端は Integer、Float、String、Time、Date で、片側を省いてもよい |
 | `where(author: user)`, `where(author: [ann, nil])` | 同じ。ポリモーフィックな `belongs_to` でも使える |
 | `where(id: Like.where(user_id: 1).select(:post_id))` | 同じ。`IN (SELECT ...)` になる |
 | `where("views > ?", 10)`, `where("id IN (?)", ids)`, `where("title = :t", t: "Hi")` | 同じ |
@@ -520,11 +520,12 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 | `rewhere`, `unscope(:order, where: :state)`, `invert_where` | 同じ |
 | `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | 同じ。生の SQL には印を付ける（[並び順](#ordering)） |
 | `distinct`, `none`, `ids` | 同じ |
-| `select(:id, :title)` | カラム名なら同じ。`id` は常に読み込まれる |
+| `select(:id, :title)`, `select("posts.*, score * 2 AS points")` | 同じ。カラムだけなら `id` も必ず読み込まれる（[SELECT の値とレコード](#values-and-records-of-a-select)） |
+| `from`, `with`, `with_recursive`, `create_with`, `reselect`, `except`, `only` | 同じ（[クエリの部分](#parts-of-a-query)） |
 | `find(3, 1)`, `find_by!`, `first(2)`, `last(2)`, `take(2)`, `second`, `sole`, `find_sole_by` | 同じ |
 | `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | 同じ。ブロックも `!` 付きも使える |
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 同じ |
-| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 同じ。前の 2 つにはブロックが必要 |
+| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 同じ。ブロックがなければ `each`、`map`、`with_index` が続けられる |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 同じ |
 | `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 同じ。String は id なので、SQL の条件は `where("...").exists?` と書く。Array は SQL テキストとその値で、リクエストのリストは例外になる |
 
@@ -563,7 +564,7 @@ articles = articles.where(author: author) if author   # 返り値を受け取る
 ```
 
 - 返り値をどこでも使わない呼び出しは、何もしません。`articles.where(state: "published")` とだけ書いた行のあとも、`articles` には下書きが入っています。`cybertrain check` はそのような行を報告します。
-- リレーションはクエリであり、レコードを持ちません。Rails は読み込んだレコードを持ち続けます。`to_a` を二度呼ぶとクエリも二度になり、`each` のあとの `map` も同じです：`to_a` を一度呼び、その Array を使ってください。`load` と `reload` はありません。`includes` が読み込んだ関連はレコードを持っています（[先読み](associations.md#preloading-with-includes)）。
+- リレーションはクエリであり、レコードを持つのは `load` のあとだけです。Rails は最初に読んだときから持ち続けます。`to_a` を二度呼ぶとクエリも二度になり、`each` のあとの `map` も同じです：`to_a` を一度呼んでその Array を使うか、`load` してからリレーションを使い続けてください。`reload` はレコードを読み直し、`reset` は手放し、`loaded?` は持っているかを答えます。`includes` が読み込んだ関連はレコードを持っています（[先読み](associations.md#preloading-with-includes)）。
 - `page` と `keyset_page` はページのオブジェクトを返し、呼び出したリレーション自体を絞ります。その `to_a` はそのページの行です（[ページネーション](#pagination)）。先に数えるか、コピーに対して呼んでください：`articles.dup.page(2)`。定数に入れたリレーションには必ずコピーが要ります：`LATEST.page(2)` は、以後のすべてのリクエストで `LATEST` を絞ったままにします。
 
 ### 一覧としてのレコード
@@ -593,26 +594,39 @@ articles[0, 5]
 
 | Rails | 代わりの書き方 |
 | --- | --- |
-| `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` か `where(author_id: user.id)` |
-| `includes(:author).where(author: { ... })`（`Cybertrain::DB::Error`） | `includes` の代わりに `eager_load(:author)`。`references` は何も変えない |
 | `where(id: Like.select(:id, :post_id))` | 1 カラムだけを select するサブクエリ |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
-| `reselect(:title)`, `except(:order)`（メソッドがない） | `unscope(:select).select(:title)`, `unscope(:order)` |
-| `unscoped { Article.count }` | `Article.unscoped.count` |
-| `create_with(state: "draft").find_or_create_by(title: "Hi")`（メソッドがない） | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
-| `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
-| ブロックのない `find_each` | `find_each { \|article\| ... }`。番号が要るならブロックの中で数える |
+| `default_scope` のあるモデルの `unscoped { Article.count }` | `Article.unscoped.count` |
+| `count("LOWER(title)")` | `count(Arel.sql("LOWER(title)"))`。`count("DISTINCT title")` はそのまま使える |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | オプションは `start:`、`finish:`、`order:` と一括の大きさ |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `limit(5).sum(:views)`, `minimum`, `maximum` | すべての行なら `unscope(:limit).sum(:views)`（Rails の答えはこれ）、その 5 行なら `sum_int(:views)` か `pluck(:views).compact.sum` |
 | `includes(:comments).pluck(:id)`, `sum`, `average` | `includes` の代わりに `preload`。Rails の結合（コメントの数だけレコードが出る）なら `eager_load` |
 | `pluck(Arel.sql("title, views"))` | それぞれに `Arel.sql`、または `pluck(:title, :views)` |
-| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
-| `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`、レコードなら `to_a.group_by(&:state)` |
-| `group(:state).recent`（メソッドがない） | スコープを先に：`recent.group(:state)` |
+| `app/` の外での `group(:state).to_a`, `each`, `pluck(:state)` | クエリをモデルのスコープかメソッドに書く（[グループ](#groups-group-and-having)） |
+| `group(:state).recent.count`（メソッドがない） | スコープを先に：`recent.group(:state).count` |
 | `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
-| `articles.lazy`, `to_set`, `load`, `reload`（メソッドがない） | [一覧としてのレコード](#the-records-as-a-list) |
+| `articles.lazy`, `to_set`（メソッドがない） | [一覧としてのレコード](#the-records-as-a-list) |
+
+### クエリの部分
+
+```ruby
+Article.create_with(state: "draft").find_or_create_by(title: "Hi")   # state は新しく作るときだけ入る
+Article.recent.except(:order, :limit)                                 # これらの部分を除く
+Article.recent.only(:where)                                           # これらの部分だけを残す
+Article.select(:id).reselect(:title)                                  # 最初の select と置き換える
+
+Article.from(Article.where(views: 10..), :articles).order(:title)     # クエリをテーブルとして使う
+busy = Comment.group(:article_id).having("COUNT(*) > ?", 9).select(:article_id)
+Article.with(busy: busy).joins("JOIN busy ON busy.article_id = articles.id")
+Article.with_recursive(steps: [Arel.sql("SELECT 1 AS n"), Arel.sql("SELECT n + 1 FROM steps WHERE n < 9")])
+```
+
+- `from` は、名前を付けたリレーションか、`FROM` のあとに書く SQL を取ります。条件はモデルのテーブルの名前を使うので、クエリにもその名前を付けてください。
+- `with` は、リレーション、`Arel.sql("SELECT ...")`、またはそれらの Array を取ります。Array は `UNION ALL` でつながります。
+- `async_count`、`async_sum`、`async_minimum`、`async_maximum`、`async_average`、`async_pluck`、`async_pick`、`async_ids`、`load_async` もありますが、クエリはその場で実行します。答えは `value` で読みます。
+- `uncached { ... }` はブロックを実行するだけです。止めるべきクエリキャッシュがありません。
 
 ## スコープ
 
@@ -660,6 +674,7 @@ Post.new.draft            # => false
 
 - `default_scope` は一つのモデルに一つです。条件はすべてその中に書いてください。親のテーブルを使うサブクラスは、自分のものを持てません。
 - 引数と `all_queries:` は取らず、`group` と `limit` は使えません。
+- `Post.unscoped { ... }` は例外になります。ブロックの中のクエリに条件が残ってしまうためです。`Post.unscoped` に対してクエリを呼んでください。
 - `Post.unscoped.new` もその値を持ちます。Rails では持ちません。
 
 ## `where` を超えるクエリ
@@ -677,7 +692,7 @@ Article.where(id: article.id).increment(:views)          # UPDATE ... SET views 
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- `upsert` の `update` の値は、`order_sql` と同じく SQL テキストです：決してリクエストのデータから組み立てないでください。空の `update` は `DO NOTHING` です。`upsert` と `increment` はモデルを読み込まず、バリデーションもコールバックも実行しません。`upsert` は各値を `save` が保存するのと同じく変換し、`conflict:` を渡したときはタイムスタンプを埋めません。`conflict:` がなければ 1 行の `upsert_all` と同じで、`unique_by:`、`update_only:`、`record_timestamps:` を受け取ります（[一括書き込み](#bulk-writes)）。どちらの形も Rails の結果オブジェクトではなく書き込んだ行数を返し、`returning:` は受け取りません。
+- `upsert` の `update` の値は、`order_sql` と同じく SQL テキストです：決してリクエストのデータから組み立てないでください。空の `update` は `DO NOTHING` です。`upsert` と `increment` はモデルを読み込まず、バリデーションもコールバックも実行しません。`upsert` は各値を `save` が保存するのと同じく変換し、`conflict:` を渡したときはタイムスタンプを埋めません。`conflict:` がなければ 1 行の `upsert_all` と同じで、`unique_by:`、`update_only:`、`record_timestamps:` を受け取り（[一括書き込み](#bulk-writes)）、Rails の `on_duplicate:`（`:skip`、`:update`、`Arel.sql("calls = stats.calls + 1")`）も使えます。どちらの形も Rails の結果オブジェクトではなく、書き込んだ行数を返します。`returning: [:id]` を付けると、行を Hash の一覧で返します。
 - `limit` / `offset` がある場合、`increment` は、`count` や `delete_all`（サブセレクトを通して）と同じく、その範囲に対して働きます。
 - `where_like` はテキスト中の `\`、`%`、`_` をエスケープしてくれ、部分文字列の一致です（SQLite の LIKE と同じく、ASCII については大文字小文字を区別しません）。前方一致の検索では自分でパターンを書きます：`Article.all.where_sql("title LIKE ? ESCAPE '\\'", [Cybertrain::Cast.like_escape(q) + "%"])`。
 - 手書きの SQL には、`Cybertrain::Cast.binds(a, b, c)` が `execute` の受け取るバインドの Array を組み立てます（Time は保存用の datetime の形、Date は `YYYY-MM-DD`、真偽値は 1/0）：`Cybertrain::DB.with { |c| c.execute(sql, Cybertrain::Cast.binds(id, since)) }`。
@@ -708,7 +723,7 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`、`minimum`、`maximum` の返す型はカラムの型で決まります：Integer、Float、[正確な decimal](#exact-decimals) なら BigDecimal、あとの二つでは Time、Date、String もあります。enum の `minimum` と `maximum` は保存された値です。
 - `sum` と `average` が取るのは数値のカラムです。真偽値のカラムの行は `where(featured: true).count` で数えてください。
 - limit か offset のあるリレーションの `sum`、`minimum`、`maximum` は例外になります（[例外になる書き方](#forms-that-raise)）。`average` はその範囲の行の平均です。Rails ではすべての行の平均になります。
-- `average` が取るのはカラムの名前です（真偽値のカラムでは true の割合になります）。SQL は `average_sql("price * quantity")` に書きます。`group` のあとでは、ほかの集計と同じく `Arel.sql(...)` も取ります。
+- `average` が取るのは、カラムの名前（真偽値のカラムでは true の割合になります）か、ほかの集計と同じく `Arel.sql(...)` です。`average_sql("price * quantity")` も同じです。
 - `has_many` か `has_one` を `includes` したあとの `sum` と `average` は、`pluck` と同じく例外になります：Rails はそこで関連を結合し、レコードを子の数だけ数えます。計算を変えない `preload` を使ってください。`includes` のあとの `count(:state)` は、Rails と同じく異なる値の数です。
 
 ### グループ：`group` と `having`
@@ -720,12 +735,17 @@ Comment.group(:article).count                     # => {#<Article id: 1> => 2, #
 Article.group(:state).having("COUNT(*) > ?", 1).sum(:views)
 Article.group(:state).order(count_all: :desc).limit(3).count
 Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite の strftime
+
+Review.select("book_id, COUNT(*) AS total").group(:book_id).each { |row| row.total }   # グループごとに一つのレコード
+Review.group(:book_id).pluck(:book_id)
 ```
 
-- `group` のあとの `count`、`sum`、`minimum`、`maximum`、`average` は、グループごとの値を持つ Hash を返します。キーは属性のリーダーが返すもの（NULL は nil）で、カラムが複数ならその Array、`belongs_to` ならレコードです。レコードはもう一回のクエリで読み込みます。
+- Rails と同じく、`group` は、`count`、`sum`、`minimum`、`maximum`、`average` が続けばグループごとの値を持つ Hash を、それ以外ではレコードを返します。キーは属性のリーダーが返すもの（NULL は nil）で、カラムが複数ならその Array、`belongs_to` ならレコードです。レコードはもう一回のクエリで読み込みます。
 - キーの順序は決まっていません。カラムか値で並べてください。値の名前は `count_all`、`sum_views`、`maximum_created_at` です。`limit` と `offset` はグループの数を絞ります。
-- `where`、`joins`、`order`、`merge` などは `group` のあとに書けます。スコープと `includes` は前に書きます。MySQL は、グループ化していないカラムでの並べ替えを拒みます。スコープの並び順は `Article.recent.reorder(nil).group(:state)` のように外してください。
-- グループにはレコードがなく、ほかの読み出しもありません：`to_a`、`pluck`、`first`、`to_json` は例外になり、`group` のない `having` も同じです。
+- `where`、`joins`、`order`、`merge` などは `group` のあとに書けます。集計の前では、スコープと `includes` は `group` より前に書きます。MySQL は、グループ化していないカラムでの並べ替えを拒みます。スコープの並び順は `Article.recent.reorder(nil).group(:state)` のように外してください。
+- どちらになるかは、gen が `app/` のファイルで読み取ります。チェーンの続きを見て、スコープ、メソッド、変数の場合は、アプリがその名前をどう使っているかを見ます。両方の使い方をするスコープは集計用とみなすので、レコード用にもう一つ書いてください。`app/` の外（`lib/` と `test/`）の `group` は常に集計用で、そのあとの `to_a` や `pluck` は例外になります：クエリをモデルに書いてください。
+- グループごとのレコードに集計は使えません。数は `to_a.size` で調べます。
+- `group` のない `having` は例外になります。
 - json と暗号化されたカラム、ポリモーフィックな関連、カラムでない名前は `ArgumentError` になります。`regroup` と、一つの String に複数のカラムを書く `group` はありません。
 
 ### 型付きの読み出し
@@ -767,7 +787,7 @@ Post.joins(:author).where(Author.arel_table[:name].eq("Ann"))
 Author.where(Post.where("posts.author_id = authors.id").arel.exists)   # サブクエリ
 ```
 
-`arel_table` のカラムには、`eq`、`not_eq`、`gt`、`gteq`、`lt`、`lteq`、`in`、`not_in`、`between`、`matches`、`does_not_match`、`and`、`or`、`not`、`asc`、`desc`、`nulls_first`、`nulls_last`、`lower`、`count`、`sum`、`average`、`minimum`、`maximum`、`+`、`-`、`*`、`/`、`as` があります。それらが返すものと `Arel.sql(...)` でも同じです。値は SQL に書き込まれず、必ずバインドされます。`where`、`order`、`select`、`pluck`、`group` に渡せます。
+`arel_table` のカラムには、`eq`、`not_eq`、`gt`、`gteq`、`lt`、`lteq`、`in`、`not_in`、`between`、`matches`、`does_not_match`、`and`、`or`、`not`、`asc`、`desc`、`nulls_first`、`nulls_last`、`lower`、`count`、`sum`、`average`、`minimum`、`maximum`、`+`、`-`、`*`、`/`、`as` があります。それらが返すものと `Arel.sql(...)` でも同じです。値は SQL に書き込まれず、必ずバインドされます。`where`、`order`、`select`、`pluck`、`group` と集計に渡せます。
 
 Arel の内側のクラスはありません。`Arel::Nodes`、`Arel::Table.new`、`project`、手で組み立てる結合の代わりに、`Arel.sql(...)` か、`joins` に渡す JOIN 句を書いてください。
 
@@ -778,7 +798,7 @@ posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
 author = Author.select(:id, :name, posts.as("total")).first!
 author.total                                        # => 2。投稿の数
 
-Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.select("posts.*, score * 2 AS points").first!.points
 Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
 Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 ```
@@ -786,8 +806,7 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 - カラムでない名前にレコードが答えるのは、gen が読める形で SQL に名前があるときです。`app/` か `lib/` のファイルの `AS points` や `.as("total")` がそれです。ほかの名前は `read_attribute(:points)` で読みます。クエリがそれを選んでいないレコードは `MissingAttributeError` を発生させます。
 - 値はデータベースが返したままです。時刻はテキストになります。
 - この値は、Rails と同じく、SELECT が付けた名前で `attributes` に入り、`as_json` と `render json:` にも出ます。`only:` と `except:` にはこの名前も渡せます：`author.as_json(except: [:total])`。
-- `select` が取るのはカラムで、ほかの SQL は `Arel.sql` で印を付けたものだけです。
-- `group` のあとの `select` は例外になります。`find_by_sql` を使ってください。
+- Rails と同じく、`select` に渡した String は SQL です：リクエストのデータから組み立てないでください。カラムだけの並び（`"id, title"`）はカラムとして読みます。
 
 ### 文の実行：`connection`
 

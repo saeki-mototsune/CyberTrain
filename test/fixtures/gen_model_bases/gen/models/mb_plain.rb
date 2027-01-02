@@ -367,9 +367,11 @@ class MbPlain < ActiveRecord::Base
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("mb_plains", Cybertrain::Model.normal_row__bulk(attrs, MbPlainRelation.new("mb_plains")), conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def read_association(name) = nil

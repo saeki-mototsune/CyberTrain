@@ -3,4 +3,4 @@ ok   a grouped relation changes neither the relation nor another group
 ok   a page of a relation changes nothing that was chained from it
 ok   the readers change no variable
 ok   a frozen relation is copied, and refuses a change of its own
-5 tests, 1185 assertions, 0 failures
+5 tests, 1257 assertions, 0 failures

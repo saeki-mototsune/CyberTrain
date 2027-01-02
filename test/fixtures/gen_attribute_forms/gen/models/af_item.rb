@@ -1006,9 +1006,11 @@ class AfItem < ApplicationRecord
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("af_items", AfItem.enum_row(Cybertrain::Model.normal_row__bulk(attrs, AfItemRelation.new("af_items"))), conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def read_association(name) = nil
@@ -1700,9 +1702,11 @@ class AfGift < AfItem
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("af_items", AfItem.enum_row(Cybertrain::Model.sti_row__bulk(Cybertrain::Model.normal_row__bulk(attrs, AfGiftRelation.new("af_items")), "AfGift")), conflict, update, unique_by, update_only,
-                                       record_timestamps, AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS)
+                                       record_timestamps, AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def call_view_method(name)

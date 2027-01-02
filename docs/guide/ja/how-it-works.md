@@ -1,5 +1,5 @@
 ---
-source_sha256: e34bb263b1087a445bfe450e724c1dd810f060d2855ddfec1064594e792ef42d
+source_sha256: 0455211dc8b91e0a527b357021273880fd7b1a11ec9fb78e67dc30a232613147
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -316,7 +316,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | ふつうのクラスの `include ActiveModel::Model` とその仲間 | 同じ。`app/forms` か `app/models` のクラスで使え、`spin run gen` が読む（[フォームオブジェクト](models.md#form-objects)） |
 | `class X < ActiveRecord::Migration[8.0]` | 同じ。4.2 から 8.2 まで。PostgreSQL の型、インデックス、拡張と、アプリケーションのモデルは拒否する（[Rails のマイグレーション](models.md#rails-migrations)） |
 | `has_many :through`、enum、STI、ポリモーフィック関連 | STI はテーブルの `type` カラムで見分けるモデルのサブクラス（[単一テーブル継承](associations.md#single-table-inheritance)）。enum は `enum :role, %i[...]` で、Rails のオプションが使える（[列挙型](models.md#enums)）。`has_many`、`has_one`、`belongs_to` は外部キーか宣言から作られ、Rails のオプションとスコープ、中間モデルを通して書き込める `has_many ... through:`、読み取りの `has_one ... through:`、`has_and_belongs_to_many`、`delegated_type`、ポリモーフィックな `belongs_to ... polymorphic: true` と `has_many ... as:`、入れ子の `includes` がある（[関連付け](associations.md)、[違うところ](associations.md#differences-from-rails)） |
-| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`having` | 同じ（[集計](models.md#aggregates)、[グループ](models.md#groups-group-and-having)）。型を名前で示す読み出し `pluck_int`、`sum_float_by` もある（[型付きの読み出し](models.md#typed-readers)） |
+| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、レコードを読む `group(:a)`、`having` | 同じ（[集計](models.md#aggregates)、[グループ](models.md#groups-group-and-having)）。型を名前で示す読み出し `pluck_int`、`sum_float_by` もある（[型付きの読み出し](models.md#typed-readers)） |
 | `update_counters`、`increment!`、`upsert` | はじめの二つは同じ（[1〜2 カラムの書き込み](models.md#single-column-writes-counters-and-touch)）。リレーションには `increment(:col, by: n)` もあり、`upsert` は更新の内容を SQL で受け取る（[`where` を超えるクエリ](models.md#querying-beyond-where)） |
 | `where`、`order`、`merge`、`find_or_create_by`、`find_each` などのクエリメソッド | 同じ書き方。[例外になる書き方](models.md#forms-that-raise)にある少数の形だけが違う。つなぐと新しいリレーションになる（[つなぐと新しいリレーションになる](models.md#a-chain-answers-a-new-relation)）。`page` は呼び出したリレーション自体を絞る |
 | 任意のカラム名。関連付けが `errors` を覆い隠せる | ASCII の識別子のみ。フレームワークのメソッドや Ruby のキーワードと同じ名前のカラムは `<column>_column` として生成され、衝突する関連付けは代わりの名前で生成される（[カラム名](models.md#column-names)） |

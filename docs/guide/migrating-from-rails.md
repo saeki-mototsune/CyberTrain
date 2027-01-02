@@ -560,8 +560,8 @@ end
   raise](models.md#forms-that-raise)). So do `pluck`, `sum`, `maximum`, `group`
   and `having` ([Aggregates](models.md#aggregates)), and `map`, `group_by` and
   the other methods of a list ([The records as a
-  list](models.md#the-records-as-a-list)). A relation keeps no records, so keep
-  a `to_a` that is read twice, and call `page`, which narrows its relation,
+  list](models.md#the-records-as-a-list)). A relation keeps no records but after
+  `load`, so keep a `to_a` that is read twice, and call `page`, which narrows its relation,
   last. `has_secure_password` and `generates_token_for` stay as they are
   ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)).
 - Exceptions: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`,

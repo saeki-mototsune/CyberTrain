@@ -518,9 +518,11 @@ class CbPost < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("cb_posts", attrs, conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def cb_notes
@@ -835,9 +837,11 @@ class CbGuide < CbPost
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("cb_posts", Cybertrain::Model.sti_row__bulk(attrs, "CbGuide"), conflict, update, unique_by, update_only,
-                                       record_timestamps, CbPost::COLUMN_TYPES, CbPost::DECIMAL_SCALES, CbPost::ENCRYPTED_COLUMNS)
+                                       record_timestamps, CbPost::COLUMN_TYPES, CbPost::DECIMAL_SCALES, CbPost::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def run_callback(name)

@@ -1055,6 +1055,17 @@ work as in Rails now ([Aggregates](models.md#aggregates)). `pluck_int`,
   Add `distinct` for the former ones.
 - **`average` of a column of texts or dates raises**, as `sum` did. It answered 0.0,
   or the average of the years.
+- **`group` in `app/` gives records where no calculation follows**, as in Rails, and
+  no longer raises. A scope or a method that is counted somewhere by its name stays
+  one for a calculation ([Groups](models.md#groups-group-and-having)).
+- **`includes` joins an association whose table a condition or `references` names.**
+  Such a condition failed in the database, and `references` changed nothing. Where a
+  `joins(:comments)` stands beside it, the query is the same as before.
+- **A String in `select` is SQL.** Text that is no column raised; take care that
+  none of it comes from a request.
+- **Scopes cannot be named** `from`, `with`, `except`, `only`, `reselect`,
+  `create_with`, `load`, `reload`, `reset`, `uncached` or like one of the `async_`
+  methods, which every relation has now. gen names the line.
 
 ### From 0.6.1: associations
 

@@ -489,7 +489,7 @@ test "insert and upsert write one row" do
   assert_equal 1, Event.upsert({ venue_id: 1, name: "e", state: "published", extras: { "a" => [1] } })
   assert_equal ["published", 1], [Event.last!.state, Event.last!.extras["a"][0]]
   refused("upsert: update: goes with conflict:") { Film.upsert({ title: "x" }, update: { year: "1" }) }
-  refused("upsert: conflict: goes with update:, not with unique_by: or update_only:") do
+  refused("upsert: conflict: goes with update:, not with unique_by:, update_only:, on_duplicate: or returning:") do
     Film.upsert({ title: "x" }, conflict: [:title], unique_by: :title)
   end
   refused("upsert: nope is not a column of this table") { Film.upsert({ nope: 1 }) }
@@ -555,8 +555,11 @@ test "find_each and find_in_batches walk by id, either way, between start and fi
   assert_equal [3, 1, 2, 2], sizes
   refused("find_each: batch must be at least 1 (got 0)") { Film.find_each(batch_size: 0) { |f| f } }
   refused("find_each: order: is :asc or :desc, got :up") { Film.find_each(order: :up) { |f| f } }
-  refused("find_each takes a block (it answers no Enumerator)") { Film.find_each }
-  refused("find_in_batches takes a block (it answers no Enumerator)") { Film.find_in_batches }
+  numbered = Array.new(0) { "" }
+  Film.find_each(batch_size: 3).with_index(1) { |f, n| numbered << "#{n}:#{f.id}" }
+  Film.where(id: 2..).find_in_batches(batch_size: 2).each_with_index { |films, n| numbered << "#{n}=#{films.size}" }
+  assert_equal ["1:1", "2:2", "3:3", "4:4", "0=2", "1=1"], numbered
+  assert_equal [1, 2, 3, 4], Film.find_each.map { |f| f.id }
 end
 
 test "in_batches yields relations, and writes without a block" do

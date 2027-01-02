@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
+source_sha256: a55469e54df75b022a4b3fc2498b3a04761cf0f877d5c07e51b97eafb318a0e8
 ---
 # 模型与数据库
 
@@ -512,7 +512,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 
 | Rails | CyberTrain |
 | --- | --- |
-| `where(views: 1..10)`, `where(created_at: from...)` | 相同：端点可以是 Integer、Float、String、Time 和 Date，也可以只有一端 |
+| `where(views: 1..10)`, `where(created_at: from...)`, `where(views: [1..5, 10])` | 相同：端点可以是 Integer、Float、String、Time 和 Date，也可以只有一端 |
 | `where(author: user)`, `where(author: [ann, nil])` | 相同，多态 `belongs_to` 也可以 |
 | `where(id: Like.where(user_id: 1).select(:post_id))` | 相同，写成 `IN (SELECT ...)` |
 | `where("views > ?", 10)`, `where("id IN (?)", ids)`, `where("title = :t", t: "Hi")` | 相同 |
@@ -520,11 +520,12 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 | `rewhere`, `unscope(:order, where: :state)`, `invert_where` | 相同 |
 | `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | 相同；原始 SQL 要加标记（[排序](#ordering)） |
 | `distinct`, `none`, `ids` | 相同 |
-| `select(:id, :title)` | 对列名相同，且 `id` 总会被读取 |
+| `select(:id, :title)`, `select("posts.*, score * 2 AS points")` | 相同；只写列时，`id` 也总会被读取（[SELECT 的值与记录](#values-and-records-of-a-select)） |
+| `from`, `with`, `with_recursive`, `create_with`, `reselect`, `except`, `only` | 相同（[查询的各部分](#parts-of-a-query)） |
 | `find(3, 1)`, `find_by!`, `first(2)`, `last(2)`, `take(2)`, `second`, `sole`, `find_sole_by` | 相同 |
 | `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | 相同，可以带块，也有带 `!` 的形式 |
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 相同 |
-| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 相同；前两个必须带块 |
+| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 相同；不带块时，后面可以接 `each`、`map` 和 `with_index` |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 相同 |
 | `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 相同；String 是 id，所以 SQL 条件写作 `where("...").exists?`；Array 是 SQL 文本及其值，请求中的列表会抛出异常 |
 
@@ -563,7 +564,7 @@ articles = articles.where(author: author) if author   # 保留返回值
 ```
 
 - 返回值没有被使用的串联调用什么也不做。单独写一行 `articles.where(state: "published")`，`articles` 中仍有草稿；`cybertrain check` 会报告这样的行。
-- relation 是查询，不保存记录，而 Rails 会保留已加载的记录。`to_a` 调用两次就查询两次，`each` 之后再 `map` 也一样：请只调用一次 `to_a`，然后使用那个 Array。没有 `load`，也没有 `reload`。由 `includes` 加载的关联则保有它的记录（[预加载](associations.md#preloading-with-includes)）。
+- relation 是一个查询，只有在 `load` 之后才保存记录，而 Rails 从第一次读取起就一直保存。调用两次 `to_a` 就查询两次，先 `each` 再 `map` 也一样：请只调用一次 `to_a` 并使用得到的 Array，或者先 `load` 再继续使用这个 relation。`reload` 重新读取记录，`reset` 放弃它们，`loaded?` 说明是否已有记录。由 `includes` 加载的关联则保存着它的记录（[预加载](associations.md#preloading-with-includes)）。
 - `page` 和 `keyset_page` 返回页对象，并收窄被调用的 relation 自身，它的 `to_a` 于是就是那一页的行（[分页](#pagination)）。请先计数，或在副本上调用：`articles.dup.page(2)`。放在常量里的 relation 始终需要副本：`LATEST.page(2)` 会让 `LATEST` 在此后的每个请求中都被收窄。
 
 ### 把记录当作列表
@@ -593,26 +594,39 @@ articles[0, 5]
 
 | Rails | 应写作 |
 | --- | --- |
-| `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` 或 `where(author_id: user.id)` |
-| `includes(:author).where(author: { ... })`（`Cybertrain::DB::Error`） | 用 `eager_load(:author)` 代替 `includes`；`references` 不起任何作用 |
 | `where(id: Like.select(:id, :post_id))` | 只 select 一列的子查询 |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
-| `reselect(:title)`, `except(:order)`（没有该方法） | `unscope(:select).select(:title)`, `unscope(:order)` |
-| `unscoped { Article.count }` | `Article.unscoped.count` |
-| `create_with(state: "draft").find_or_create_by(title: "Hi")`（没有该方法） | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
-| `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
-| 不带块的 `find_each` | `find_each { \|article\| ... }`；需要序号时在块中计数 |
+| 对带 `default_scope` 的模型使用 `unscoped { Article.count }` | `Article.unscoped.count` |
+| `count("LOWER(title)")` | `count(Arel.sql("LOWER(title)"))`；`count("DISTINCT title")` 可以直接使用 |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | 可用的选项是 `start:`、`finish:`、`order:` 和批的大小 |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `limit(5).sum(:views)`, `minimum`, `maximum` | 所有的行用 `unscope(:limit).sum(:views)`，这也是 Rails 的结果；只要那五行用 `sum_int(:views)` 或 `pluck(:views).compact.sum` |
 | `includes(:comments).pluck(:id)`, `sum`, `average` | 用 `preload` 代替 `includes`；要 Rails 的连接（每有一条评论，记录就出现一次）则用 `eager_load` |
 | `pluck(Arel.sql("title, views"))` | 每个各写一个 `Arel.sql`，或 `pluck(:title, :views)` |
-| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
-| `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`；要记录则用 `to_a.group_by(&:state)` |
-| `group(:state).recent`（没有该方法） | 先写 scope：`recent.group(:state)` |
+| 在 `app/` 之外使用 `group(:state).to_a`, `each`, `pluck(:state)` | 把查询写成模型的 scope 或方法（[分组](#groups-group-and-having)） |
+| `group(:state).recent.count`（没有该方法） | 先写 scope：`recent.group(:state).count` |
 | `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
-| `articles.lazy`, `to_set`, `load`, `reload`（没有该方法） | [把记录当作列表](#the-records-as-a-list) |
+| `articles.lazy`, `to_set`（没有该方法） | [把记录当作列表](#the-records-as-a-list) |
+
+### 查询的各部分
+
+```ruby
+Article.create_with(state: "draft").find_or_create_by(title: "Hi")   # 只有新建的记录才得到 state
+Article.recent.except(:order, :limit)                                 # 去掉这些部分
+Article.recent.only(:where)                                           # 只保留这些部分
+Article.select(:id).reselect(:title)                                  # 代替前一个 select
+
+Article.from(Article.where(views: 10..), :articles).order(:title)     # 把查询当作表
+busy = Comment.group(:article_id).having("COUNT(*) > ?", 9).select(:article_id)
+Article.with(busy: busy).joins("JOIN busy ON busy.article_id = articles.id")
+Article.with_recursive(steps: [Arel.sql("SELECT 1 AS n"), Arel.sql("SELECT n + 1 FROM steps WHERE n < 9")])
+```
+
+- `from` 接受一个带名字的 relation，或写在 `FROM` 之后的 SQL。条件使用模型的表名，所以请给查询取这个名字。
+- `with` 接受 relation、`Arel.sql("SELECT ...")`，或由它们组成的 Array，后者用 `UNION ALL` 连接。
+- `async_count`、`async_sum`、`async_minimum`、`async_maximum`、`async_average`、`async_pluck`、`async_pick`、`async_ids` 和 `load_async` 都有，但会立即执行查询：结果用 `value` 读取。
+- `uncached { ... }` 只是执行它的块。这里没有需要关闭的查询缓存。
 
 ## Scope
 
@@ -660,6 +674,7 @@ Post.new.draft            # => false
 
 - 一个模型只有一个 `default_scope`，请把所有条件写在里面。使用父类的表的子类不能有自己的。
 - 它不接受参数，也不接受 `all_queries:`，并且不能使用 `group` 或 `limit`。
+- `Post.unscoped { ... }` 会抛出异常，因为块中的查询仍会带着该条件：请直接在 `Post.unscoped` 上调用查询。
 - `Post.unscoped.new` 也带有这些值，在 Rails 中则没有。
 
 ## `where` 之外的查询
@@ -677,7 +692,7 @@ Article.where(id: article.id).increment(:views)          # UPDATE ... SET views 
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- `upsert` 的 `update` 值是 SQL 文本，与 `order_sql` 一样：绝不要用请求数据来构造它们。空的 `update` 相当于 `DO NOTHING`。`upsert` 和 `increment` 不加载模型，也不运行验证或回调；`upsert` 对每个值做与 `save` 存储时相同的转换，带 `conflict:` 时不填写时间戳。不带 `conflict:` 时，它就是只有一行的 `upsert_all`，接受其 `unique_by:`、`update_only:` 和 `record_timestamps:`（[批量写入](#bulk-writes)）。两种形式都返回写入的行数，而不是 Rails 的结果对象，也不接受 `returning:`。
+- `upsert` 的 `update` 值是 SQL 文本，与 `order_sql` 一样：绝不要用请求数据来构造它们。空的 `update` 相当于 `DO NOTHING`。`upsert` 和 `increment` 不加载模型，也不运行验证或回调；`upsert` 对每个值做与 `save` 存储时相同的转换，带 `conflict:` 时不填写时间戳。不带 `conflict:` 时，它就是只有一行的 `upsert_all`，接受其 `unique_by:`、`update_only:` 和 `record_timestamps:`（[批量写入](#bulk-writes)），也接受 Rails 的 `on_duplicate:`（`:skip`、`:update` 或 `Arel.sql("calls = stats.calls + 1")`）。两种形式都返回写入的行数，而不是 Rails 的结果对象。带 `returning: [:id]` 时，返回的是这些行，每行一个 Hash。
 - 带有 `limit` / `offset` 时，`increment` 作用于那个窗口，与 `count` 和 `delete_all`（通过子查询）一样。
 - `where_like` 会替你转义文本中的 `\`、`%` 和 `_`，并且是子串匹配（对 ASCII 不区分大小写，与 SQLite 的 LIKE 相同）。前缀搜索需要自己写模式：`Article.all.where_sql("title LIKE ? ESCAPE '\\'", [Cybertrain::Cast.like_escape(q) + "%"])`。
 - 对于手写的 SQL，`Cybertrain::Cast.binds(a, b, c)` 会构造 `execute` 所需的绑定 Array（Time 用存储的 datetime 格式，Date 用 `YYYY-MM-DD`，布尔值为 1/0）：`Cybertrain::DB.with { |c| c.execute(sql, Cybertrain::Cast.binds(id, since)) }`。
@@ -708,7 +723,7 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`、`minimum` 和 `maximum` 按列的类型返回：Integer、Float，[精确的 decimal](#exact-decimals) 为 BigDecimal，后两个还可以是 Time、Date 或 String。对 enum，`minimum` 和 `maximum` 返回存储的值。
 - `sum` 和 `average` 只接受数值列。布尔列请用 `where(featured: true).count` 计数。
 - 带有 limit 或 offset 的 relation，其 `sum`、`minimum` 和 `maximum` 会抛出异常（[会抛出异常的写法](#forms-that-raise)）。`average` 求的是窗口内各行的平均值，而 Rails 会看所有的行。
-- `average` 接受列名（布尔列得到的是 true 的比例）；SQL 请写在 `average_sql("price * quantity")` 中。在 `group` 之后，它与其他聚合一样也接受 `Arel.sql(...)`。
+- `average` 接受列名（布尔列得到的是 true 的比例），也与其他聚合一样接受 `Arel.sql(...)`。`average_sql("price * quantity")` 的作用相同。
 - 对 `has_many` 或 `has_one` 用了 `includes` 之后，`sum` 和 `average` 与 `pluck` 一样会抛出异常：Rails 在这里会连接该关联，记录有几个子记录，就被计算几次。请用 `preload`，它不改变任何计算。`includes` 之后的 `count(:state)` 与 Rails 一样，数的是不同的值。
 
 ### 分组：`group` 与 `having`
@@ -720,12 +735,17 @@ Comment.group(:article).count                     # => {#<Article id: 1> => 2, #
 Article.group(:state).having("COUNT(*) > ?", 1).sum(:views)
 Article.group(:state).order(count_all: :desc).limit(3).count
 Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite 的 strftime
+
+Review.select("book_id, COUNT(*) AS total").group(:book_id).each { |row| row.total }   # 每组一条记录
+Review.group(:book_id).pluck(:book_id)
 ```
 
-- `group` 之后的 `count`、`sum`、`minimum`、`maximum` 和 `average` 返回 Hash，每组一个值。键是该属性的读取方法所返回的值（NULL 为 nil），多列时是这些值的 Array，`belongs_to` 则是记录，由另外一次查询加载。
+- 与 Rails 一样，`group` 后面接 `count`、`sum`、`minimum`、`maximum` 或 `average` 时返回 Hash，每组一个值；其他情况下返回记录。键是该属性的读取方法所返回的值（NULL 为 nil），多列时是这些值的 Array，`belongs_to` 则是记录，由另外一次查询加载。
 - 键的顺序没有保证。请按列或按值排序，值的名字是 `count_all`、`sum_views`、`maximum_created_at`。`limit` 和 `offset` 截取的是组。
-- `where`、`joins`、`order`、`merge` 等可以写在 `group` 之后。scope 和 `includes` 要写在它之前。MySQL 拒绝按未分组的列排序：请去掉 scope 的排序，`Article.recent.reorder(nil).group(:state)`。
-- 分组没有记录，也没有其他读取方法：对它调用 `to_a`、`pluck`、`first` 或 `to_json` 会抛出异常，没有 `group` 的 `having` 也一样。
+- `where`、`joins`、`order`、`merge` 等可以写在 `group` 之后。在聚合之前，scope 和 `includes` 要写在 `group` 前面。MySQL 拒绝按未分组的列排序：请去掉 scope 的排序，`Article.recent.reorder(nil).group(:state)`。
+- 属于哪一种，由 gen 在 `app/` 的文件中读出：看链式调用的后续部分；对于 scope、方法或变量，则看应用如何使用这个名字。两种用法都有的 scope 按聚合处理，请为记录另写一个。在 `app/` 之外（`lib/` 和 `test/`），`group` 总是用于聚合，其后的 `to_a` 或 `pluck` 会抛出异常：请把查询写进模型。
+- 分组得到的记录不能再做聚合。要知道有多少条，请用 `to_a.size`。
+- 没有 `group` 的 `having` 会抛出异常。
 - json 列、加密列、多态关联以及不是列的名字会抛出 `ArgumentError`。没有 `regroup`，也不能在一个 String 中给 `group` 写多个列。
 
 ### 带类型的读取方法
@@ -767,7 +787,7 @@ Post.joins(:author).where(Author.arel_table[:name].eq("Ann"))
 Author.where(Post.where("posts.author_id = authors.id").arel.exists)   # 子查询
 ```
 
-`arel_table` 的列有 `eq`、`not_eq`、`gt`、`gteq`、`lt`、`lteq`、`in`、`not_in`、`between`、`matches`、`does_not_match`、`and`、`or`、`not`、`asc`、`desc`、`nulls_first`、`nulls_last`、`lower`、`count`、`sum`、`average`、`minimum`、`maximum`、`+`、`-`、`*`、`/` 和 `as`。它们返回的结果以及 `Arel.sql(...)` 也有这些方法。值总是以绑定方式传递，不会写进 SQL。`where`、`order`、`select`、`pluck` 和 `group` 都接受它们。
+`arel_table` 的列有 `eq`、`not_eq`、`gt`、`gteq`、`lt`、`lteq`、`in`、`not_in`、`between`、`matches`、`does_not_match`、`and`、`or`、`not`、`asc`、`desc`、`nulls_first`、`nulls_last`、`lower`、`count`、`sum`、`average`、`minimum`、`maximum`、`+`、`-`、`*`、`/` 和 `as`。它们返回的结果以及 `Arel.sql(...)` 也有这些方法。值总是以绑定方式传递，不会写进 SQL。`where`、`order`、`select`、`pluck`、`group` 和聚合都接受它们。
 
 这里没有 Arel 内部的类。请用 `Arel.sql(...)`，或在 `joins` 中写 JOIN 子句，代替 `Arel::Nodes`、`Arel::Table.new`、`project` 和手工构造的连接。
 
@@ -778,7 +798,7 @@ posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
 author = Author.select(:id, :name, posts.as("total")).first!
 author.total                                        # => 2，文章的数量
 
-Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.select("posts.*, score * 2 AS points").first!.points
 Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
 Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 ```
@@ -786,8 +806,7 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 - 对于不是列的名字，只有当 SQL 以 gen 能读到的形式写出它时，记录才会响应：`app/` 或 `lib/` 的文件中的 `AS points` 或 `.as("total")`。其他名字用 `read_attribute(:points)` 读取。如果查询没有选取它，记录会抛出 `MissingAttributeError`。
 - 值就是数据库给出的值，时间在这里是文本。
 - 与 Rails 一样，这个值会以 SELECT 给出的名字出现在 `attributes` 中，因此也会出现在 `as_json` 和 `render json:` 中。`only:` 和 `except:` 也接受这个名字：`author.as_json(except: [:total])`。
-- `select` 接受列；其他 SQL 必须用 `Arel.sql` 标记。
-- 在 `group` 之后，`select` 会抛出异常，请用 `find_by_sql`。
+- 与 Rails 一样，传给 `select` 的 String 是 SQL：绝不要用请求数据来构造它。只有列的写法（`"id, title"`）按列读取。
 
 ### 执行语句：`connection`
 

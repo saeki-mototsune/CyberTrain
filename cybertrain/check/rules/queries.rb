@@ -1,4 +1,5 @@
 require "cybertrain/check/pending_migrations"
+require "cybertrain/generator/query_rewrite"
 require "cybertrain/check/rules/queries/arguments"
 require "cybertrain/check/rules/queries/request_text"
 require "cybertrain/check/rules/queries/unasked"
@@ -247,10 +248,12 @@ module Cybertrain
 
           def group_value?(name) = ORDERS.include?(@use.name) && name.match?(VALUE) && @unasked.grouped?
 
-          # What group answers is no relation, so it has no scope.
+          # What group answers for a calculation is no relation, so it has no
+          # scope.
           def late_scope
             call = @unasked.scope_on_group or return
-            unsupported(call.message_loc, "#{call.name} after group: what group answers has no scopes",
+            unsupported(call.message_loc,
+                        "#{call.name} after group: what group answers for a calculation has no scopes",
                         [Fix.hint("call #{call.name} before group")])
           end
 
@@ -272,6 +275,7 @@ module Cybertrain
 
           def missing(node, name, names, message, value)
             return if @app.types.asked?(name)
+            return @findings.leave_unjudged if @unasked.other_source?
 
             near = Check.similar(name, names)
             fixes = PendingMigrations.fixes(@app, name)
@@ -366,6 +370,7 @@ module Cybertrain
 
           def order_column(node, name)
             return if known?(name, @models.column_names(@model)) || @app.types.asked?(name) || group_value?(name)
+            return @findings.leave_unjudged if @unasked.other_source?
 
             at = node.content_loc.slice.index(/(?<!\w)#{name}(?!\w)/)
             near = Check.similar(name, @models.column_names(@model))

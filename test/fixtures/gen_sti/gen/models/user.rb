@@ -534,9 +534,11 @@ class User < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("users", attrs, conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def notes
@@ -787,9 +789,11 @@ class Admin < User
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "Admin"), conflict, update, unique_by, update_only,
-                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
+                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def call_view_method(name)
@@ -979,9 +983,11 @@ class Guest < User
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "Guest"), conflict, update, unique_by, update_only,
-                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
+                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def run_each__rule(name, attr, value)
@@ -1159,8 +1165,10 @@ class SuperAdmin < Admin
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "SuperAdmin"), conflict, update, unique_by, update_only,
-                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
+                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 end

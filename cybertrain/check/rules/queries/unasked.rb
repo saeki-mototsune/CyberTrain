@@ -10,14 +10,14 @@ module Cybertrain
           # The relation's methods that ask without its order.
           UNORDERED = %w[count size empty? exists? any? none? one? many? length include? member? exclude? blank? present? page find_each find_in_batches in_batches delete_all delete_by update_all update_all_sql
                          increment update_counters touch_all].to_set.freeze
-          SUMMARY = /\A(?:count_by|sum_|minimum|maximum|average)/
+          SUMMARY = /\A(?:count_by|sum_|minimum|maximum|average|async_(?:count|sum|minimum|maximum|average)\z)/
           # Those of them that pick the rows of a window by it.
           WRITING = %w[delete_all delete_by update_all update_all_sql increment update_counters touch_all].freeze
           # What is compared only with an order's or a condition's column.
           CONDITIONS = %w[where not where_like where_between rewhere merge].freeze
           ORDERS = %w[order reorder].freeze
           # What takes back a part of the chain before it.
-          TAKE_BACK = %w[unscope unscoped merge].freeze
+          TAKE_BACK = %w[unscope unscoped merge except only].freeze
 
           # @param types [Types::Inference]
           # @param use [Types::Inference::Use]
@@ -40,8 +40,12 @@ module Cybertrain
               after.all? { |call| Types::Framework.chained.include?(call.name.to_s) }
           end
 
-          # The first scope called on what `group` answers, nil for none.
+          # The first scope called on what `group` answers where that is counted
+          # (Cybertrain::GroupedRelation), nil for none: a `group` of records is
+          # a relation. Outside app/ every one is counted.
           def scope_on_group
+            return nil if @use.source.file.start_with?("app/") && !counted?
+
             after.each do |call|
               name = call.name.to_s
               return call if scope?(name)
@@ -50,7 +54,20 @@ module Cybertrain
             nil
           end
 
+          # Whether the chain reads from something else than the model's table,
+          # which may have other columns.
+          def other_source? = (before + after).any? { |call| call.name == :from }
+
           private
+
+          # Whether the first call that answers no relation is a calculation.
+          def counted?
+            last = after.find do |call|
+              name = call.name.to_s
+              call.name != :group && !scope?(name) && !Types::Framework.chained.include?(name)
+            end
+            !last.nil? && Gen::QueryRewrite::COUNTED.include?(last.name.to_s)
+          end
 
           def nothing(value)
             case value

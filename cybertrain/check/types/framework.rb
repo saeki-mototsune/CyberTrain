@@ -105,7 +105,10 @@ module Cybertrain
         # :all.
         COLUMNS = {
           "pluck_str" => [0], "pluck_int" => [0], "pluck_float" => [0], "pluck_decimal" => [0], "pluck" => :all,
-          "pick" => :all, "select" => :all, "in_order_of" => [0], "where_like" => [0], "where_between" => [0], "count_by" => [0],
+          "pick" => :all, "select" => :all, "reselect" => :all, "async_pluck" => :all, "async_pick" => :all,
+          "async_count" => [0], "async_sum" => [0], "async_minimum" => [0], "async_maximum" => [0],
+          "async_average" => [0],
+          "in_order_of" => [0], "where_like" => [0], "where_between" => [0], "count_by" => [0],
           "count" => [0], "sum" => [0], "minimum" => [0], "maximum" => [0], "group" => :all, "calculate" => [1], "touch_all" => :all,
           "sum_int" => [0], "sum_float" => [0], "sum_decimal" => [0], "average" => [0], "increment" => [0],
           "minimum_int" => [0], "minimum_float" => [0], "minimum_time" => [0], "minimum_decimal" => [0],

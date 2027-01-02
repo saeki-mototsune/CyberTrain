@@ -132,6 +132,10 @@ CHAINED = {
   "in_order_of" => "in_order_of(:word, [\"w\"])", "rewhere" => "rewhere(word: \"w\")", "invert_where" => "invert_where",
   "excluding" => "excluding(9)", "without" => "without(9)", "unscope" => "unscope(:order)",
   "merge" => "merge(Sample.where(word: \"w\"))", "eager_load" => "eager_load(:article)", "references" => "references(:articles)",
+  "from" => "from(\"samples\")", "with" => "with(loud: Sample.where(word: \"loud\"))",
+  "with_recursive" => "with_recursive(loud: Sample.where(word: \"loud\"))", "create_with" => "create_with(number: 2)",
+  "reselect" => "select(:id).reselect(:word)", "except" => "order(:word).except(:order)", "only" => "order(:word).only(:order)",
+  "load" => "all.load", "load_async" => "all.load_async", "reset" => "all.reset", "reload" => "all.load.reload",
   "preloaded" => "all.preloaded([])", "<<" => "first.marks << Mark.new",
   "replace" => "first.marks.replace([Mark.new])", "clear" => "first.marks.clear"
 }.freeze

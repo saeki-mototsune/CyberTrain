@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 8df4dca1c78bcac15dd3f2d9258a599fca0b8369f514efaa76a74bc575c0cd3d
+source_sha256: bf4f72c1380e60ec44d78617928e9d67d318f53efab14cc1fb293b597d307725
 ---
 # 関連付けと継承
 
@@ -59,7 +59,7 @@ class Article < ApplicationRecord
 end
 ```
 
-スコープは、関連付けを使うどこでも効きます：リーダー、`includes`、`joins`、through、`dependent:`。そこから作る子は、スコープの等号の値から始まります（`article.approved_comments.build.approved` は true）。スコープ付きの必須の `belongs_to` は、スコープで親が見つかるときだけ有効です。レコードを受け取るスコープはリーダーで使え、`includes` ではレコードごとに一回クエリを実行します。`joins` では Rails と同じく例外になります。中身は[モデルのスコープ](models.md#conditions-and-finders)と同じように書きます。`group`、`readonly`、`create_with` は拒まれます。
+スコープは、関連付けを使うどこでも効きます：リーダー、`includes`、`joins`、through、`dependent:`。そこから作る子は、スコープの等号の値から始まります（`article.approved_comments.build.approved` は true）。スコープ付きの必須の `belongs_to` は、スコープで親が見つかるときだけ有効です。レコードを受け取るスコープはリーダーで使え、`includes` ではレコードごとに一回クエリを実行します。`joins` では Rails と同じく例外になります。中身は[モデルのスコープ](models.md#conditions-and-finders)と同じように書きます。`readonly` は拒まれます。`group` のあるスコープはグループごとに一つのレコードを返し（[グループ](models.md#groups-group-and-having)）、先読みはできません。
 
 ### 両側が互いを持つ
 
@@ -339,7 +339,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 
 `preload` と `includes` は計算で違いが出ます。Rails の `includes` がそこでテーブルを結合するのと同じです：`Article.includes(:comments).pluck(:id)` は例外になり、`Article.preload(:comments).pluck(:id)` はなりません（[集計](models.md#aggregates)）。
 
-`eager_load(*names)` は、`includes` に加えて関連付けごとに LEFT OUTER JOIN を行うもので、そのテーブルを条件や並び順に使えます：`Article.eager_load(:comments).where(comments: { approved: true })`。記事はそれぞれ一度だけ読み込まれ、その `comments` にはすべてのコメントが入ります。Rails がここで読み込むのは、一致したものだけです。`includes` 自体は、`references` を付けても結合しません。入れ子の名前は先読みされるだけで結合されず、ポリモーフィックな `belongs_to` は例外になります。
+`includes` も、条件の Hash が関連付けのテーブルを名指しするとき（`Article.includes(:comments).where(comments: { approved: true })`）と、SQL テキストのために `references(:comments)` で名指ししたときは、LEFT OUTER JOIN で結合します。`eager_load(*names)` は常に結合します。記事はそれぞれ一度だけ読み込まれ、その `comments` にはすべてのコメントが入ります。Rails がここで読み込むのは、一致したものだけです。入れ子の名前は先読みされるだけで結合されず、ポリモーフィックな `belongs_to` は例外になります。
 
 ネストした関連付けは Rails の Hash と Array の形で、何段でも書けます：
 
@@ -449,11 +449,11 @@ user.can_moderate? if user.is_a?(Admin)
 
 上の各節で「ない」と書いたもののほかに、読み書きで違うところです（理由は `docs/design.md` D273）：
 
-- 関連付けは、`includes` で読み込んだとき以外はレコードを持ちません。読むたびにクエリを実行し、関連付けに `reload` はありません。`autosave: true` かネストした属性があれば、読んだオブジェクトを持ち続けます。
+- 関連付けは、`includes` で読み込んだとき以外はレコードを持ちません。読むたびにクエリを実行します。`article.comments.load` はレコードを持つリレーションを返しますが、次の `article.comments` は新しいリレーションです。`autosave: true` かネストした属性があれば、読んだオブジェクトを持ち続けます。
 - `delete` は nil を、`<<` はリレーションを返します。レコードが不正なときも同じです。
 - `pluck` と `comment_ids` は、build しただけでまだ保存していない子を含みません。Rails は、一覧を読み込んだあとではそれも含めます。
 - 不正な新しい `has_one` の子、不正な新しい親、`validate: false` の `has_many` の不正な子があると、`save` は false を返します。Rails はレコードを保存し、もう一方を何も言わずに捨てます。
-- 関連付けに `new` はありません。`build` と書いてください。`build` と `create` が受け取るのは一つの Hash で、Hash の一覧ではありません：`list.each { |attributes| post.comments.build(attributes) }`。
+- 関連付けの `build`、`new`、`create` が受け取るのは一つの Hash で、Hash の一覧ではありません：`list.each { |attributes| post.comments.build(attributes) }`。
 - `eager_load`、`joins`、`where.missing` は、すでにクエリにあるテーブルに別名を付けません。自分自身を参照する関連付けはそこでは例外になり、リーダーと `includes` では使えます。
 - `belongs_to` の `inverse_of:` は、名指した関連付けのキーが違うときは効果がありません。Rails はそれでもレコードをその関連付けに入れるので、親を保存するとそのレコードも保存されます。
 - `:destroy_async`、`strict_loading:`、`query_constraints:`、関連付けのコールバック（`before_add:`）、関連付けのあとにメソッドを書くブロックは拒まれます。

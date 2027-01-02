@@ -6,6 +6,8 @@ require "cybertrain/raw_connection"
 # What the application's own SELECTs name.
 class Cybertrain::Model
   def average_stars = selected_cell__sql("average_stars")
+  def best = selected_cell__sql("best")
+  def reviews_number = selected_cell__sql("reviews_number")
 end
 require_relative "../app/models/application_record"
 require_relative "models/book"
@@ -28,8 +30,8 @@ require_relative "../app/models/letter"
 require_relative "../app/models/paper"
 require_relative "../app/models/placing"
 require_relative "../app/models/remark"
-require_relative "../app/models/review"
+require_relative "lifted/models/review"
 require_relative "../app/models/shelf"
-require_relative "../app/models/writer"
+require_relative "lifted/models/writer"
 require_relative "jobs"
 require_relative "concerns"

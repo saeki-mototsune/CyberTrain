@@ -1,5 +1,6 @@
 require "cybertrain/schema"
 require "cybertrain/generator/closure_lift"
+require "cybertrain/generator/query_rewrite"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/model_naming"
 require "cybertrain/generator/model_places"
@@ -104,6 +105,8 @@ module Cybertrain
       # @raise [ArgumentError] "<file>:<line>: ..." for what cannot be lifted
       def self.lifted(file, source)
         path = ControllerScan.app_path(file)
+        written = source
+        source = QueryRewrite.of(path, source)
         form = @form_paths.include?(file)
         of_record = form ? Array.new(0) { "" } : columns_of(source)
         of_class = Array.new(0) { "" }
@@ -128,7 +131,7 @@ module Cybertrain
         text = without_index_by(source)
         text = FormScan.with_names(file, text) if form
         found = ClosureLift.lift(path, text, lift_rules(form), of_record, of_class, RECORD_METHODS)
-        found = ClosureLift.with_methods(path, text, ClosureLift.no_methods) if text != source && !found.lift_changed?
+        found = ClosureLift.with_methods(path, text, ClosureLift.no_methods) if text != written && !found.lift_changed?
         SourceView.of(path, found.lift_text).number_lines(found.line_origins) if found.lift_changed?
         @lifts[key] = found
         found

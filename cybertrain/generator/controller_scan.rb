@@ -4,6 +4,7 @@ require "cybertrain/generator/inflector"
 require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/callback_scan"
+require "cybertrain/generator/query_rewrite"
 
 module Cybertrain
   module Gen
@@ -596,6 +597,7 @@ module Cybertrain
       @root = ""
 
       def self.use_root(root)
+        QueryRewrite.use_root(root)
         @root = root
       end
 

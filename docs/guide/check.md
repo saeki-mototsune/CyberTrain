@@ -70,7 +70,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `model-unknown-column` | error | a query that names a column or an association the model does not have |
 | `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
 | `params-name-on-value` | error | the value or the list that `params.expect` answers taken for a Hash: asked for a name, `params.expect(:id)["id"]`, or given as attributes, `Post.create(params.expect(:title))` |
-| `query-unsupported` | error | a query written in a way its method refuses, or a scope behind `group` |
+| `query-unsupported` | error | a query written in a way its method refuses, or a scope between `group` and a calculation |
 | `relation-result-unused` | error | a chain method on a relation whose answer nothing uses: `posts.where(draft: false)` as a line of its own; a warning where the value may be something else |
 | `query-ambiguous-column` | error | SQL text on a through or a `has_and_belongs_to_many` that names a column two of the joined tables have, without its table: `post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | error | a translation that no dictionary has |
@@ -260,7 +260,7 @@ Only the locales of `config.i18n_available_locales` count. A regional locale (`p
 Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-recent after group: what group answers has no scopes [query-unsupported]
+recent after group: what group answers for a calculation has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]

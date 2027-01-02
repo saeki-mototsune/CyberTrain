@@ -643,7 +643,7 @@ module Cybertrain
       # `def self.min_views(n) = all.min_views(n)`: the parameters, and what
       # passes them on.
       def self.scope_class_method(scope)
-        return "" if scope.name == ScopeScan::DEFAULT_SCOPE
+        return "  def self.default_scoped__sql? = true\n" if scope.name == ScopeScan::DEFAULT_SCOPE
         return "  def self.#{scope.name} = all.#{scope.name}\n" if scope.params == ""
 
         "  def self.#{scope.name}(#{scope.params}) = all.#{scope.name}(#{scope.scope_args})\n"
@@ -1169,7 +1169,9 @@ module Cybertrain
                      destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
                      first_or_create! first_or_initialize first! last! second third take take! sole touch_all
                      find_in_batches in_batches second! third! fourth fourth! fifth fifth! forty_two forty_two!
-                     second_to_last second_to_last! third_to_last third_to_last! one? sum]
+                     second_to_last second_to_last! third_to_last third_to_last! one? sum
+                     from with with_recursive create_with reselect except only group_rows__sql async_count async_sum
+                     async_minimum async_maximum async_average async_pluck async_pick async_ids]
 
       def self.emit_persistence(model, table, scopes, encrypted, enums = ModelInfo.no_enums, normalizes = false)
         src = +""
@@ -1272,9 +1274,11 @@ module Cybertrain
         src << head << pad << "returning, record_timestamps, :update, unique_by, update_only)\n"
         src << "  end\n"
         src << "\n"
-        src << "  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)\n"
+        src << "  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,\n"
+        src << "                  on_duplicate: nil, returning: nil)\n"
         src << "    Cybertrain::Model.upsert_row__bulk(\"#{table.name}\", #{attrs}, conflict, update, unique_by, update_only,\n"
-        src << "                                       record_timestamps, #{constants})\n"
+        src << "                                       record_timestamps, #{constants},\n"
+        src << "                                       on_duplicate, returning)\n"
         src << "  end\n"
         src << "\n"
         src

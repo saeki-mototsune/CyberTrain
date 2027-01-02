@@ -1,4 +1,5 @@
 require "cybertrain/generator/association_handle_emitter"
+require "cybertrain/generator/query_rewrite"
 require "cybertrain/generator/rails_errors"
 require "cybertrain/generator/source_text"
 require "cybertrain/ident"
@@ -29,6 +30,9 @@ module Cybertrain
       # What an application writes a SELECT of its own with.
       NAMING = ["Arel.", "arel_table", "find_by_sql"].freeze
 
+      # `select("COUNT(*) AS total")`, before its arguments.
+      SELECTS = /\b(?:re)?select(?=\(|[ ]+["'])/
+
       # The files of the framework that what the files hold needs.
       # @return [Array<String>]
       def self.framework_specs(sources)
@@ -47,7 +51,7 @@ module Cybertrain
       # Tells the models what the application asks of them by these files.
       def self.mark(validated, sources)
         handled = AssociationHandleEmitter.names_in(sources)
-        selects = sources.any? { |source| NAMING.any? { |word| source.include?(word) } }
+        selects = sources.any? { |source| naming?(source) || named_in_select?(source) }
         validated.each do |model|
           model.assign_handled_names(handled)
           model.reads_selects! if selects
@@ -66,9 +70,12 @@ module Cybertrain
       def self.selected_names(sources)
         out = Array.new(0) { "" }
         sources.each do |source|
-          next unless NAMING.any? { |word| source.include?(word) }
+          texts = naming?(source) ? [source] : select_texts(source)
+          texts.each do |text|
+            text.gsub(OF_TABLE, "").scan(SQL_NAME).each { |found| out << found[0].to_s }
+          end
+          next unless naming?(source)
 
-          source.gsub(OF_TABLE, "").scan(SQL_NAME).each { |found| out << found[0].to_s }
           source.scan(ARE_NAME).each { |found| out << found[0].to_s }
         end
         out = out.uniq.sort.reject { |name| taken?(name) }
@@ -77,6 +84,33 @@ module Cybertrain
         called = Hash.new(false)
         sources.each { |source| source.scan(/\.([a-z_][a-z0-9_]*)\b/).each { |found| called[found[0].to_s] = true } }
         out.select { |name| called[name] }
+      end
+
+      def self.naming?(source) = NAMING.any? { |word| source.include?(word) }
+
+      def self.named_in_select?(source) = select_texts(source).any? { |text| text.match?(SQL_NAME) }
+
+      # What each `select(...)` of the file with SQL in it is given, a heredoc
+      # with its lines.
+      # @return [Array<String>]
+      def self.select_texts(source)
+        out = Array.new(0) { "" }
+        return out unless source.include?("select") && source.match?(SQL_NAME)
+
+        from = 0
+        while (m = source[from, source.size - from].to_s.match(SELECTS))
+          from += m.end(0)
+          last = source[from, 1] == "(" ? QueryRewrite.after_brackets(source, from) : source.index("\n", from)
+          last = source.size if last.nil?
+          given = source[from, last - from].to_s
+          tag = given.match(/<<[~-]?["']?([A-Z_]+)/)
+          unless tag.nil?
+            close = source.index(/^\s*#{tag[1]}\b/, last)
+            given = source[from, close - from].to_s unless close.nil?
+          end
+          out << given if given.include?("\"") || given.include?("'") || !tag.nil?
+        end
+        out
       end
 
       # A name every model answers already, or a word of Ruby.

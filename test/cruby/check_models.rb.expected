@@ -29,6 +29,8 @@ ok   a key a record has no attribute for
 ok   silent: queries in every form they may have
 ok   silent: SQL of the application's own, and the names its SELECTs give
 ok   a name no SELECT gives is still one the record does not have
+ok   silent: the query methods of D297
+ok   a column that is not there in the query methods of D297
 ok   a relation as a list of its records
 ok   silent: batches, writes, ends of dates and conditions of a joined table, as Rails spells them
 ok   silent: enums, a subclass, a concern, a store, an attribute, a scope on a scope
@@ -37,4 +39,4 @@ ok   silent: another class of a model's name, a method defined while it runs, a 
 ok   silent: a class body's other ways to define a method, and a class extended from outside
 ok   still judged beside another class of a model's name
 ok   silent: a migration, which has the tables of its time, and test/
-39 tests, 186 assertions, 0 failures
+41 tests, 192 assertions, 0 failures

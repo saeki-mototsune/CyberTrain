@@ -225,6 +225,8 @@ module Cybertrain
                              "then: leave distinct out for every row, or write average_sql(\"DISTINCT ...\") for each " \
                              "value once"
       end
+      return average_sql(column.text__literal) if column.is_a?(SqlLiteral) && column.column__literal == ""
+
       column__calc("average", column).check__calc("average")
       Cast.float_or_nil(aggregate_cell("average", "AVG", column))
     end
@@ -413,6 +415,7 @@ module Cybertrain
     # col)`): `SELECT DISTINCT SUM(col)` is one row, deduping nothing. A
     # windowed distinct relation dedupes in its subquery instead.
     def aggregate_expr(func, expr)
+      refuse_rows__group(Relation.aggregate_name(func).downcase)
       return nil if @none
 
       sql = if windowed?
@@ -501,6 +504,7 @@ module Cybertrain
       if windowed && @having != ""
         raise ArgumentError, "having_sql with a limit or offset is not supported (the window is grouped, not the groups limited)"
       end
+      refuse_rows__group(Relation.aggregate_name(func).downcase)
       return Relation.no_rows__calc if @none
 
       sql = if windowed

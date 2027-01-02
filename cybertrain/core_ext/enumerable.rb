@@ -72,6 +72,19 @@ module Enumerable
     reject { |item| left_out.include?(item) }
   end
 
+  # What each item has under the key, for a list of Hashes, Arrays or
+  # records; under several keys an Array of them for each item.
+  # @example
+  #   [{ id: 1, name: "Ann" }, { id: 2, name: "Bo" }].pluck(:name)  # => ["Ann", "Bo"]
+  # @return [Array]
+  # @api public
+  def pluck(*keys)
+    return map { |item| keys.map { |key| item[key] } } if keys.size > 1
+
+    only = keys[0]
+    map { |item| item[only] }
+  end
+
   # The items and the ones given after them.
   # @return [Array]
   # @api public
@@ -155,6 +168,19 @@ module Enumerable
 end
 
 class Hash
+  # The pairs but for those of the keys given, `except` by another name.
+  # @return [Hash]
+  # @api public
+  def without(*keys) = excluding(*keys)
+
+  # {#without}.
+  # @return [Hash]
+  # @api public
+  def excluding(*keys)
+    left_out = keys.flatten(1)
+    reject { |key, _value| left_out.include?(key) }
+  end
+
   # The pairs whose value is not blank.
   # @return [Hash]
   # @api public

@@ -179,7 +179,8 @@ PORT_DECLARATIONS = {
 
       has_many :rooms
       has_many :rooms_open, -> { where(open: true) }, class_name: "Room"
-      has_many :kinds, -> { group(:kind) }, class_name: "Room" #> models.association_scope models.group
+      has_many :kinds, -> { group(:kind) }, class_name: "Room"
+      has_many :kept, -> { group(:kind).readonly }, class_name: "Room" #> models.association_scope
       has_many :memberships do #> models.association_extension
         def x = 1
       end
@@ -464,6 +465,20 @@ PORT_CODE = {
       def self.names = active.map(&:name)
     end
   RUBY
+  "app/models/hidden.rb" => <<~'RUBY',
+    class Hidden < ApplicationRecord
+      default_scope { where(shown: false) }
+
+      def self.every = unscoped { count } #> models.reorder
+    end
+  RUBY
+  "lib/figures.rb" => <<~'RUBY',
+    module Figures
+      def self.rows = Post.group(:user_id).pluck(:user_id) #> models.group
+      def self.counts = Post.group(:user_id).count
+      def self.every = Post.unscoped { Post.count } #> models.reorder
+    end
+  RUBY
   "app/models/room.rb" => <<~'RUBY',
     class Room < ActiveRecord::Base
     end
@@ -483,9 +498,9 @@ PORT_CODE = {
         Post.where(user_id: user.id, views: 1..10)
         Post.where(user: user, published_at: 2.days.ago..)
         Post.where(published_at: Date.current.all_month)
-        Post.where(published_at: [nil, ..from]) #> models.where_range
-        Post.where(published_at: [Date.current.all_day]) #> models.where_range
-        Post.where(users: { id: [1..3, 5] }) #> models.where_range
+        Post.where(published_at: [nil, ..from])
+        Post.where(published_at: [Date.current.all_day])
+        Post.where(users: { id: [1..3, 5] })
         Post.where(user_id: User.active)
         Post.where(user_id: User.active.select(:id), views: ids)
         Post.where(title: Arel.sql("'a'")) #> models.sql_builder
@@ -521,11 +536,12 @@ PORT_CODE = {
         Post.pluck("LOWER(TRIM(title))", "random()", "#{column}", column)
         words.sum("") + lists.sum("a, b")
         rows.pluck("first name")
-        [{ id: 1 }].pluck(:id) #> models.list_pluck
-        tags.to_a.pluck(:tag_name) #> models.list_pluck
-        hash.values.pluck(1) #> models.list_pluck
-        list.select { |row| row[:id] }.pluck(:id) #> models.list_pluck
+        [{ id: 1 }].pluck(:id)
+        tags.to_a.pluck(:tag_name)
+        hash.values.pluck(1)
+        list.select { |row| row[:id] }.pluck(:id)
         list.pluck(:id)
+        [{ id: 1 }].pick(:id) #> models.list_pluck
         Post.where(views: 1).to_set #> models.relation_set
         user.posts.to_set { |post| post.id } #> models.relation_set
         Post.where(views: 1).pluck(:id).to_set + Post.where(views: 1).ids.to_set + list.to_set
@@ -538,8 +554,9 @@ PORT_CODE = {
         Post.pick(:id, :title)
         Post.where(views: 1).count(:title)
         Post.where(views: 1).count("posts.title")
-        Post.where(views: 1).count("DISTINCT title") #> models.count_column
+        Post.where(views: 1).count("DISTINCT title")
         Post.count
+        Post.where(views: 1).count("views + 1") #> models.count_column
         list.count("a b")
         Post.where(views: 1).take
         Post.where(views: 1).take(2)
@@ -551,59 +568,61 @@ PORT_CODE = {
         Post.find(1, 2)
         Post.find([1, 2])
         list.find(1, 2)
-        Post.with(old: Post.where(views: 1)).from("old") #> models.query_missing
+        Post.with(old: Post.where(views: 1)).from("old")
         Post.where(views: 1).strict_loading #> models.query_missing
-        Post.where(views: 1).load #> models.query_missing
-        user.posts.reload #> models.query_missing
-        user.posts.new(title: "a") #> models.query_missing
-        current_user.posts.new(title: "a") #> models.query_missing
-        @current_user.posts.new(title: "a") #> models.query_missing
+        Post.where(views: 1).load
+        user.posts.reload
+        user.posts.new(title: "a")
+        current_user.posts.new(title: "a")
+        @current_user.posts.new(title: "a")
         current_user.letters.new(title: "a")
         user.posts.build([{ title: "a" }]) #> models.query_missing
         user.posts.create!([{ title: "a" }]) #> models.query_missing
         user.posts.build(title: "a")
         user.reload
         list.from(2)
-        Post.includes(:user).references(:users) #> models.query_missing
+        Post.includes(:user).references(:users)
         Post.eager_load(:user).references(:users)
         Post.where(views: 1).references(:users)
-        Post.includes(:user).where(user: { name: "x" }) #> models.includes_condition
-        Post.where.not("users.name" => "x").includes(:user).order(:id) #> models.includes_condition
-        Post.includes(:user).where(users: { name: "x" }).references(:users) #> models.query_missing
+        Post.includes(:user).where(user: { name: "x" })
+        Post.where.not("users.name" => "x").includes(:user).order(:id)
+        Post.includes(:user).where(users: { name: "x" }).references(:users)
         Post.includes(:user).where(user: { name: "x" }).joins(:user)
         Post.includes(:user).where(user: user, views: 1)
         Post.where(user: { name: "x" })
-        Post.create_with(views: 1).find_or_create_by!(title: "x") #> models.create_with
-        user.posts.create_with(views: 1).create_or_find_by(title: "x") #> models.create_with
-        Post.select("posts.*, users.name") #> models.select_sql
-        user.posts.select("title AS x") #> models.select_sql
+        Room.includes(rooms: :memberships).where(memberships: { id: 1 }) #> models.includes_condition
+        Post.create_with(views: 1).find_or_create_by!(title: "x")
+        user.posts.create_with(views: 1).create_or_find_by(title: "x")
+        Post.select("posts.*, users.name")
+        user.posts.select("title AS x")
         Post.select(:id, "title")
         list.select("a b")
         Post.group(:user_id).count
         Post.where(views: 1).group("LOWER(title)", :id).having("COUNT(*) > ?", 1).order(count_all: :desc).limit(3).sum(:views)
         Post.joins(:user).group(:user).maximum(:views).each { |user, views| puts user, views }
-        Post.group(:user_id) #> models.group
-        Post.group(:user_id).pluck(:user_id) #> models.group
-        Post.where(views: 1).group(:id).order(:id).limit(2).to_a #> models.group
-        Post.group(:id).with_users.count #> models.group
-        Post.select(:id).group(*ids).having("COUNT(*) > 1").first #> models.group
+        Post.group(:user_id)
+        Post.group(:user_id).pluck(:user_id)
+        Post.where(views: 1).group(:id).order(:id).limit(2).to_a
+        Post.group(:id).with_users.count
+        Post.select(:id).group(*ids).having("COUNT(*) > 1").first
         counts = Post.group(:user_id)
         counts = counts.having("COUNT(*) > 1") if list
         counts.count
-        rows = Post.group(:id) #> models.group
+        rows = Post.group(:id)
         rows.each { |post| post }
         match.group
-        Post.uncached { nil } #> models.uncached
+        Post.uncached { nil }
         Post.find_each { |post| post }
         Post.find_each(batch_size: 10, start: 5, &:touch)
-        Post.find_each.with_index { nil } #> models.batches
+        Post.find_each.with_index { nil }
+        Post.find_each.lazy #> models.batches
         Post.find_in_batches(cursor: :views) { nil } #> models.batches
         Post.in_batches.delete_all
         Post.in_batches(of: 10) { nil }
         Post.in_batches.with_index { nil } #> models.batches
         Post.where(id: 1).sole
         Post.sanitize_sql_like("x")
-        ActiveRecord::Base.sanitize_sql_like("x") #> models.sanitize_sql
+        ActiveRecord::Base.sanitize_sql_like("x")
         Post.sanitize_sql_array(["title = '%s'", "x"]) #> models.sanitize_sql
         sanitize_sql_array(["title LIKE '%s' OR id = ?", 1])
         Post.connection.execute("SELECT 1")
@@ -658,19 +677,20 @@ PORT_CODE = {
         User.joins(:posts).merge(Post.with_users) #> models.merge
         User.joins(:posts).merge(Post.where(views: 1).select(:id)) #> models.merge
         Post.where(views: 1).merge(Post.with_users)
-        Post.where(views: 1).merge(list.except(:order)) #> models.reorder
+        Post.where(views: 1).merge(list.except(:order))
         hash.merge({ a: 1 })
         hash.merge(hash.except(:a))
         Post.where(id: 1).excluding(self)
         user.posts.without(self)
-        hash.without("a") #> models.excluding
-        LIMITS.excluding(list) #> models.excluding
+        hash.without("a")
+        LIMITS.excluding(list)
         Post.order(:id).reorder(:views)
         Post.where(id: 1).rewhere(id: 2).unscope(:order, where: :id)
         Post.unscoped.where(id: 1)
-        Post.unscoped { nil } #> models.reorder
-        Post.reselect(:id) #> models.reorder
-        Post.where(id: 1).unscope(:group) #> models.reorder
+        Post.unscoped { nil }
+        Post.reselect(:id)
+        Post.where(id: 1).unscope(:group)
+        Post.where(id: 1).unscope(:nothing) #> models.reorder
       end
 
       def reused(old)
@@ -701,9 +721,9 @@ PORT_CODE = {
         Post.where(id: 1).update_all(["views = ?", 1])
         Post.upsert({ id: 1 }, unique_by: :id)
         Post.upsert({ id: 1 })
-        Post.upsert({ id: 1 }, returning: :id) #> models.upsert
-        user.posts.upsert({ id: 1 }) #> models.upsert
-        user.drafts.upsert({ id: 1 }, unique_by: :id) #> models.upsert
+        Post.upsert({ id: 1 }, returning: :id)
+        user.posts.upsert({ id: 1 })
+        user.drafts.upsert({ id: 1 }, unique_by: :id)
         Post.no_touching { nil } #> models.no_touching
         becomes(Room) #> models.becomes
         value = with_lock { 1 }
@@ -808,11 +828,11 @@ test "names that are not UTF-8, and a join table whose name is computed" do
 end
 
 test "a source is UTF-8, whatever its first comment says" do
-  text = "# encoding: %s\nclass A < ApplicationRecord\n  scope :a, -> { reselect(\"\u00E9\") }\nend\n"
+  text = "# encoding: %s\nclass A < ApplicationRecord\n  scope :a, -> { unscope(:\"\u00E9\") }\nend\n"
   %w[binary euc-jp none].each do |name|
     PortMarks.with_application("app/models/a.rb" => format(text, name)) do |source|
       found = ModelScan.new(source).run.find { |finding| finding.rule.id == "models.reorder" }
-      assert_equal [{}, "reselect(\"\u00E9\")"], [source.unread, found.text]
+      assert_equal [{}, "unscope(:\"\u00E9\")"], [source.unread, found.text]
     end
   end
 end

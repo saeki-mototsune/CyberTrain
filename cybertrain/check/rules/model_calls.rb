@@ -121,7 +121,6 @@ module Cybertrain
           end
 
           def on_relation(use, atom)
-            return [renamed(use, "build")] if use.name == "new"
             return [to_array(use, ".to_a")] if array?(use.name)
             return nil unless @models.answers?(Types::Atom.new(:class, atom.of), use.name) == true
 

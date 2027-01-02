@@ -43,7 +43,7 @@ module Cybertrain
     # @api public
     def reset
       @handle_owner.forget_handled__assoc(@handle_name)
-      nil
+      self
     end
 
     # Reads the association now, whatever the record held.

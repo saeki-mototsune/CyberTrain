@@ -60,6 +60,28 @@ module Cybertrain
       end
     end
 
+    # {.sanitize_sql} by the other names Rails has for it.
+    # @api public
+    def self.sanitize_sql_for_conditions(condition) = sanitize_sql(condition)
+
+    # @api public
+    def self.sanitize_sql_for_order(condition) = sanitize_sql(condition)
+
+    # The SET of an UPDATE: as {.sanitize_sql}, and a Hash as `column = value`
+    # for each pair.
+    # @param assignments [String, Array, Hash]
+    # @return [String]
+    # @api public
+    def self.sanitize_sql_for_assignment(assignments, _table = nil)
+      case assignments
+      when Hash
+        assignments.map do |name, value|
+          "#{Relation.checked_column("sanitize_sql_for_assignment", name)} = #{literal__sanitize(Cast.to_sql(value))}"
+        end.join(", ")
+      else sanitize_sql(assignments)
+      end
+    end
+
     def self.literal_sql__sanitize(sql, values)
       binds = Cast.empty_binds
       text = SqlBinds.expand_for("sanitize_sql_array", sql, values, binds)

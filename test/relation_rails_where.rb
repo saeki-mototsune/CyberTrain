@@ -304,7 +304,7 @@ test "a DateTime keeps its time on a datetime column, and is its day on a date o
   assert_equal ["one"], names(Event.where(held_on: noon))
 end
 
-test "an Array with nil adds IS NULL; one with a Range is refused" do
+test "an Array with nil adds IS NULL, one with a Range the range" do
   seed_events
   rel = Event.where(score: [1.5, nil], state: "draft")
   assert_equal "SELECT * FROM `events` WHERE (`score` IN (?) OR `score` IS NULL) AND `state` = ?", rel.bound_sql__sql
@@ -313,7 +313,8 @@ test "an Array with nil adds IS NULL; one with a Range is refused" do
   assert_equal ["two"], names(Event.where.not(score: [1.5, nil]))
   assert_equal "SELECT * FROM `events` WHERE `score` IS NULL", Event.where(score: [nil]).bound_sql__sql
   assert_equal ["one", "two"], names(Event.where.not(score: [nil]))
-  refused("where: score takes no Array of Ranges; join them with or") { Event.where(score: [1..2, 5..6]) }
+  assert_equal ["one", "two"], names(Event.where(score: [1..2, 2.5..]))
+  assert_equal ["one", "three", "lost"], names(Event.where(score: [1..2, nil]))
   assert_equal ["one", "two"], names(Event.where(id: [Event.find(1), Event.find(2)]))
 end
 

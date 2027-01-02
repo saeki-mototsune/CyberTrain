@@ -6,28 +6,7 @@ require "cybertrain/arel"
 require "cybertrain/association_handle"
 require "cybertrain/raw_connection"
 
-# As gen/app.rb has them, whose routes and the rest are not needed here.
-class Cybertrain::Model
-  def average_stars = selected_cell__sql("average_stars")
-  def total = selected_cell__sql("total")
-end
-require_relative "../fixtures/gen_raw_sql/app/models/application_record"
-require_relative "../fixtures/gen_raw_sql/gen/models/book"
-require_relative "../fixtures/gen_raw_sql/gen/models/paper"
-require_relative "../fixtures/gen_raw_sql/gen/models/placing"
-require_relative "../fixtures/gen_raw_sql/gen/models/remark"
-require_relative "../fixtures/gen_raw_sql/gen/models/review"
-require_relative "../fixtures/gen_raw_sql/gen/models/shelf"
-require_relative "../fixtures/gen_raw_sql/gen/models/writer"
-require_relative "../fixtures/gen_raw_sql/app/models/book"
-require_relative "../fixtures/gen_raw_sql/app/models/paper"
-require_relative "../fixtures/gen_raw_sql/app/models/placing"
-require_relative "../fixtures/gen_raw_sql/app/models/remark"
-require_relative "../fixtures/gen_raw_sql/app/models/review"
-require_relative "../fixtures/gen_raw_sql/app/models/shelf"
-require_relative "../fixtures/gen_raw_sql/app/models/writer"
-require_relative "../fixtures/gen_raw_sql/app/models/letter"
-require_relative "../fixtures/gen_raw_sql/lib/handles"
+require_relative "raw_sql_models"
 
 def titles(list) = list.map { |book| book.title }.join(",")
 

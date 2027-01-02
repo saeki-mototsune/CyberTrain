@@ -466,8 +466,9 @@ NO_LISTS = {
 
 test "a grouped relation is no list of records" do
   NO_LISTS.each do |name, call|
-    assert_equal "#{name} on a grouped relation is not supported: its answers are count, sum, minimum, maximum and " \
-                 "average, Hashes (group(:kind).count.keys for the values; Post.all.group_by(&:kind) for the records)",
+    assert_equal "#{name} on a grouped relation is not supported here: its answers are count, sum, minimum, maximum " \
+                 "and average, Hashes. For a record of each group, write the whole chain in one expression of a file " \
+                 "under app/, where gen reads which of the two it is",
                  assert_raises("ArgumentError") { call.call }
   end
 end

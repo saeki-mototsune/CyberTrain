@@ -10,7 +10,7 @@ ok   a Range of Time, Date, Float and String, closed, half-open and open
 ok   a Date end on a datetime column is its midnight, a Time end on a date column its day
 ok   a value of another time class is the column's: scalars, lists, where_between, a joined table's
 ok   a DateTime keeps its time on a datetime column, and is its day on a date one
-ok   an Array with nil adds IS NULL; one with a Range is refused
+ok   an Array with nil adds IS NULL, one with a Range the range
 ok   enum and json columns keep their checks
 ok   a Relation is a subquery of its selected column, else of id
 ok   an empty Array and a none relation match no row; negated, every row

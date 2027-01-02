@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 8df4dca1c78bcac15dd3f2d9258a599fca0b8369f514efaa76a74bc575c0cd3d
+source_sha256: bf4f72c1380e60ec44d78617928e9d67d318f53efab14cc1fb293b597d307725
 ---
 # Associations et héritage
 
@@ -94,8 +94,9 @@ obligatoire qui a un scope n’est valide que si le scope laisse voir le parent.
 Un scope qui prend l’enregistrement fonctionne dans le lecteur, et dans
 `includes` avec une requête par enregistrement&nbsp;; `joins` lève une erreur,
 comme dans Rails. Le corps s’écrit comme [un scope du
-modèle](models.md#conditions-and-finders)&nbsp;; `group`, `readonly` et
-`create_with` y sont refusés.
+modèle](models.md#conditions-and-finders)&nbsp;; `readonly` y est refusé. Un scope
+avec `group` donne un enregistrement par groupe
+([Groupes](models.md#groups-group-and-having)) et ne peut pas être préchargé.
 
 ### Chaque côté tient l’autre
 
@@ -518,12 +519,11 @@ garde ses enregistrements. Un enfant préchargé tient son parent&nbsp;:
 joint alors la table&nbsp;: `Article.includes(:comments).pluck(:id)` lève une erreur, et
 `Article.preload(:comments).pluck(:id)` non ([Agrégats](models.md#aggregates)).
 
-`eager_load(*names)` est `includes` avec un LEFT OUTER JOIN de chaque
-association, pour une condition ou un ordre sur sa table&nbsp;:
-`Article.eager_load(:comments).where(comments: { approved: true })`. Chaque
-article est chargé une fois, et ses `comments` y sont tous&nbsp;; Rails ne
-charge ici que ceux qui correspondent. `includes` seul ne joint jamais, même
-avec `references`. Un nom imbriqué est préchargé sans être joint, et un
+`includes` joint aussi une association, par un LEFT OUTER JOIN, quand une condition
+nomme sa table dans un Hash (`Article.includes(:comments).where(comments: { approved:
+true })`) ou que `references(:comments)` la nomme, pour un texte SQL.
+`eager_load(*names)` joint toujours. Chaque article est chargé une fois, et ses
+`comments` y sont tous&nbsp;; Rails ne charge ici que ceux qui correspondent. Un nom imbriqué est préchargé sans être joint, et un
 `belongs_to` polymorphe lève une erreur.
 
 Les associations imbriquées prennent les formes Hash et Array de Rails, à
@@ -682,7 +682,8 @@ Ce qui se lit ou s’écrit autrement, en plus de ce que les sections ci-dessus
 disent non disponible (`docs/design.md` D273 en donne les raisons)&nbsp;:
 
 - Une association ne garde aucun enregistrement, sauf si `includes` les a
-  chargés&nbsp;: chaque lecture refait la requête, et elle n’a pas de `reload`.
+  chargés&nbsp;: chaque lecture refait la requête. `article.comments.load` répond une
+  relation qui les a, et le prochain `article.comments` en est une nouvelle.
   Avec `autosave: true` ou des attributs imbriqués, les objets que vous lisez
   sont gardés.
 - `delete` répond nil, et `<<` la relation, même quand un enregistrement est
@@ -692,7 +693,7 @@ disent non disponible (`docs/design.md` D273 en donne les raisons)&nbsp;:
 - Un nouvel enfant `has_one` invalide, un nouveau parent invalide et un enfant
   invalide d’un `has_many` avec `validate: false` font répondre false à `save`.
   Rails enregistre l’enregistrement et abandonne l’autre sans un mot.
-- Une association n’a pas de `new`&nbsp;: écrivez `build`. Celui-ci et `create`
+- `build`, `new` et `create` d’une association
   prennent un seul Hash, pas une liste&nbsp;:
   `list.each { |attributes| post.comments.build(attributes) }`.
 - `eager_load`, `joins` et `where.missing` ne donnent pas de second nom à une

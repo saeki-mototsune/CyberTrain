@@ -52,6 +52,11 @@ module Cybertrain
       end
 
       refuse_having
+      refuse_rows__group("keyset_page")
+      if @source__sql != "" || @with__sql != ""
+        raise ArgumentError, "keyset_page: a relation with from or with has no pages"
+      end
+
       terms = keyset_terms
       # The terms as SQL, but for the OWN marks what a cursor names its order by.
       order = terms.map { |t| t.order_sql_text }.join(", ")

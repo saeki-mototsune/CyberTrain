@@ -162,7 +162,12 @@ FILM_CALLS = {
   "present?" => -> { "#{Film.all.present?} #{Film.where(id: 9).present?}" },
   "presence" => -> { "#{Film.where(id: 9).presence.nil?} #{ids_of(Film.all.presence.where(id: 2))}" },
   "as_json" => -> { JSON.generate(Film.limit(2).as_json(only: [:id, :title])) },
-  "to_json" => -> { Film.limit(2).to_json(only: [:id, :title]) }
+  "to_json" => -> { Film.limit(2).to_json(only: [:id, :title]) },
+  "load" => -> { "#{ids_of(Film.limit(2).load)} #{Film.limit(2).load.loaded?}" },
+  "load_async" => -> { ids_of(Film.limit(2).load_async) },
+  "loaded?" => -> { Film.limit(2).loaded?.to_s },
+  "reset" => -> { Film.limit(2).load.reset.loaded?.to_s },
+  "reload" => -> { ids_of(Film.limit(2).load.reload) }
 }.freeze
 
 FILM_ANSWERS = {
@@ -177,6 +182,7 @@ FILM_ANSWERS = {
   "each_cons" => "12 23 34", "chunk_while" => "3|1|2 4", "slice_when" => "1 2|3 4", "inject" => "10 Delta",
   "reduce" => "24 Alpha", "sum" => "10 10.5 11", "count" => "3 3 3 4", "index_by" => "2001: 1, 2002: 4, : 3",
   "index_with" => "5 none 4", "in_groups_of" => "1 2|3 nil, 1 2|3, 1 2|3", "[]" => "Alpha Delta nil, 2 3, 3 4", "slice" => "2 3",
+  "load" => "1 2 true", "load_async" => "1 2", "loaded?" => "false", "reset" => "false", "reload" => "1 2",
   "drop" => "4", "sample" => "Beta 3 nil", "shuffle" => "1 2 3 4", "reverse" => "4 3 2 1",
   "rotate" => "2 3 4 1, 4 1 2 3", "+" => "2 1, 2 3", "-" => "1 3, 1 2 4", "&" => "2", "|" => "2 1 3 4",
   "including" => "2 3 1", "intersect?" => "true false", "zip" => "14 23 32 41, 17 2nil, 135 246", "entries" => "1 2 3 4",

@@ -1,5 +1,5 @@
 ---
-source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
+source_sha256: ba25bee70d800eb244dc7da7ad578421bf9ea82f757568f982e96b1c50e264b5
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -71,7 +71,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unknown-column` | 错误 | 指定了模型没有的列或关联的查询 |
 | `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
 | `params-name-on-value` | 错误 | 把 `params.expect` 返回的值或列表当作 Hash：向它询问名字，如 `params.expect(:id)["id"]`，或作为属性传入，如 `Post.create(params.expect(:title))` |
-| `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询，或写在 `group` 之后的 scope |
+| `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询，或写在 `group` 与聚合之间的 scope |
 | `relation-result-unused` | 错误 | 对 relation 调用的串联方法，其返回值没有被使用：单独成行的 `posts.where(draft: false)`；值可能是别的东西时为警告 |
 | `query-ambiguous-column` | 错误 | through 或 `has_and_belongs_to_many` 上的 SQL 文本，使用了所连接的表中有两个都有的列，却没有写表名：`post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | 错误 | 任何词典中都没有的翻译 |
@@ -261,7 +261,7 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-recent after group: what group answers has no scopes [query-unsupported]
+recent after group: what group answers for a calculation has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
