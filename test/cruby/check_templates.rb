@@ -106,6 +106,12 @@ test "a record's partial has a local that is not written: its layout's are not j
   assert_silent show('<%= render partial: [@article], layout: "articles/sbox" %>', files)
   app = show('<%= render partial: "articles/form", layout: "articles/sbox", locals: { article: @article, size: 1 } %>', files)
   assert_includes app.findings.join, "articles/sbox is given size"
+  # A text is no record, however it is made.
+  ['@article ? "articles/form" : "articles/note"', '"articles/" + "form"', '"articles/#{@article.id}"'].each do |name|
+    app = show("<%= render partial: #{name}, layout: \"articles/sbox\" %>", files)
+    assert_equal [name, 1], [name, app.findings.grep(%r{articles/sbox misses article}).size]
+  end
+  assert_silent show('<%= render partial: (@article ? @article : "articles/form"), layout: "articles/sbox" %>', files)
 end
 
 test "a disable comment beside it" do

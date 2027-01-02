@@ -420,7 +420,8 @@ module Cybertrain
         when Closure then seed = interp.item_value__forms(item, cached)
         end
         template = found_partial__partials(name, base)
-        key = partial_key__cache(template.name, template.digest, seed)
+        key = partial_key__cache(template.name, template.digest, seed,
+                                 FormBuilder.value_text(base["__template_format"]))
         hit = read_partial__cache(key)
         return hit unless hit.nil?
 
@@ -451,7 +452,7 @@ module Cybertrain
       end
 
       # @api private
-      def partial_key__cache(_template, _digest, _seed) = ""
+      def partial_key__cache(_template, _digest, _seed, _format) = ""
 
       # A String or nil, as the type of its value is taken from here too.
       # @api private

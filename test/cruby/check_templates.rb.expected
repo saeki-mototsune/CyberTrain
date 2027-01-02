@@ -58,4 +58,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-60 tests, 262 assertions, 0 failures
+60 tests, 266 assertions, 0 failures

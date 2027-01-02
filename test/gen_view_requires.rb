@@ -108,13 +108,17 @@ test "the kept partials of a collection need cybertrain/cache" do
                    "<%= (render partial: \"list\", collection: @a) + other(cached: true) %>\n" \
                    "<%= render partial: @articles, cached: true %>\n" \
                    "<%= render(cached: true, partial: [a, b]) %><%= render partial: articles, cached: nil %>\n" \
-                   "<%= render partial: nil, cached: true %><%= render partial: \"a\", locals: { partial: @a }, cached: true %>\n")
+                   "<%= render partial: nil, cached: true %><%= render partial: \"a\", locals: { partial: @a }, cached: true %>\n" \
+                   "<%= render partial: (@articles), cached: true %>\n" \
+                   "<%= render cached: true, partial: ((@user.articles)) %>\n" \
+                   "<%= render cached: true, partial: @articles %>\n" \
+                   "<%= render partial: (@wide ? \"a\" : \"b\"), cached: true %><%= render cached: true, partial: @wide ? \"a\" : \"b\" %>\n")
   write_bin("require \"cybertrain/core\"\nrequire \"cybertrain/streams\"\n")
   refusals = Cybertrain::Gen::ViewRequires.problems(ROOT)
   write_bin("require \"cybertrain/core\"\nrequire \"cybertrain/streams\"\nrequire \"cybertrain/cache\"\n")
   loaded = Cybertrain::Gen::ViewRequires.problems(ROOT)
   File.write(page, kept)
-  assert_equal [1, 3, 7, 8].map { |line| "app/views/articles/index.html.erb:#{line}: cached: of render needs require \"cybertrain/cache\" in bin/shop.rb" }.join("\n"),
+  assert_equal [1, 3, 7, 8, 10, 11, 12].map { |line| "app/views/articles/index.html.erb:#{line}: cached: of render needs require \"cybertrain/cache\" in bin/shop.rb" }.join("\n"),
                refusals.join("\n")
   assert_equal 0, loaded.size
 end

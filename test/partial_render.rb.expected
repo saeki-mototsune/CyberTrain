@@ -9,5 +9,6 @@ ok   an empty collection looks for its partial, as in Rails
 ok   what the block assigns with formats: stays, and the format ends with the render
 ok   formats: takes the partial's file, and holds for what that renders
 ok   cached: keeps each item's HTML under the item, or what a lambda makes of it
+ok   what is kept of one format is not served in another
 ok   cached: renders every time while perform_caching is off
-12 tests, 51 assertions, 0 failures
+13 tests, 58 assertions, 0 failures

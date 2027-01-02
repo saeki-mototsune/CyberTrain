@@ -557,7 +557,7 @@ module Cybertrain
         elsif given.key?("object")
           locals = locals.merge(local => given["object"]) if local
           read &&= !local.nil?
-        elsif TemplateUses.literal(target).nil? && !target.is_a?(T::Interp)
+        elsif !text?(target)
           # `render partial: @post`, if it is a record: it is a local too.
           read = false
         end
@@ -567,6 +567,16 @@ module Cybertrain
           add_partial(key, call, layout, **about)
         end
         add_partial(key, call, target, **about)
+      end
+
+      # Whether it can only be a text, and so no record.
+      def text?(node)
+        case node
+        when T::StrLit, T::SymLit, T::Interp then true
+        when T::Ternary then text?(node.then_expr) && text?(node.else_expr)
+        when T::BinOp then node.op.to_s == "+" && text?(node.left)
+        else false
+        end
       end
 
       def template_locals(node)

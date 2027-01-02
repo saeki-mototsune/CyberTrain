@@ -52,7 +52,8 @@ module Cybertrain
 
         part = args.empty? ? "" : Helpers.fragment_part(args[0])
         skip = Helpers.truthy?(kwargs["skip_digest"])
-        key = Helpers.fragment_key(interp.current_template_name, skip ? "" : interp.current_template_digest, part)
+        key = Helpers.fragment_key(interp.current_template_name, skip ? "" : interp.current_template_digest, part,
+                                   FormBuilder.value_text(env["__template_format"]))
         hit = Cybertrain::Cache.read(key)
         return hit unless hit.nil?
 
@@ -87,8 +88,8 @@ module Cybertrain
       def keep_partials__cache? = Cybertrain.config.perform_caching
 
       # @api private
-      def partial_key__cache(template, digest, seed)
-        Helpers.fragment_key(template, digest, Helpers.fragment_part(seed))
+      def partial_key__cache(template, digest, seed, format)
+        Helpers.fragment_key(template, digest, Helpers.fragment_part(seed), format)
       end
 
       # @api private
@@ -100,12 +101,24 @@ module Cybertrain
         nil
       end
 
-      # `views/posts/show:1a2b3c4d/posts/3-20261215090000000000`; the
-      # template's extensions dropped, no digest part with skip_digest:.
-      def self.fragment_key(template, digest, part)
+      # `views/posts/show:1a2b3c4d/posts/3-20261215090000000000`; no digest
+      # part with skip_digest:. The template's extensions are dropped, but for
+      # `posts/show.text` where it is no HTML, and `posts/_line.html+svg` where
+      # what it renders is looked up in another format (`format`) than its own:
+      # a text has nothing escaped, and may have the same source as the HTML.
+      def self.fragment_key(template, digest, part, format)
         name = template
+        own = "html"
         dot = name.index(".")
-        name = name[0, dot].to_s unless dot.nil?
+        unless dot.nil?
+          rest = name[dot + 1, name.size - dot - 1].to_s
+          name = name[0, dot].to_s
+          own = rest.delete_suffix(".erb") unless rest == "erb"
+        end
+        around = format.empty? ? "html" : format
+        if around != own then name = "#{name}.#{own}+#{around}"
+        elsif own != "html" then name = "#{name}.#{own}"
+        end
         name = "#{name}:#{digest}" unless digest.empty?
         part.empty? ? "views/#{name}" : "views/#{name}/#{part}"
       end

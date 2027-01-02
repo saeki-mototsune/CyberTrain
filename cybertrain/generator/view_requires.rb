@@ -187,13 +187,13 @@ module Cybertrain
         while true
           token = next_token(lexer)
           kind = token.tok_kind
-          return nil if kind == :eof
-
           at = line + newlines(code, 0, token.tok_at)
           text = token.tok_text
           if render.keeps?(kind, text, before, at) && missing.include?(KEPT)
             out << "#{path}:#{render.line}: cached: of render needs #{FeatureCatalog.requirement("cache", name)}"
           end
+          return nil if kind == :eof
+
           if kind == :ident || (kind == :sym && named)
             if before != "." && before != "&." && missing.include?(text)
               out << FeatureCatalog.missing_helper_message(path, at, text, name)
@@ -220,12 +220,13 @@ module Cybertrain
           @depth = 0
           @list = false
           @named = false # behind `partial:`
+          @value = false # behind the name of a variable there
           @asked = false
           @cached = false
         end
 
         # Whether the token ends the options that keep the items' partials:
-        # said once, at the value of the last of the two.
+        # said once, at the value of the last of the two or behind it.
         # @return [Boolean]
         def keeps?(kind, text, before, at)
           if kind == :ident && text == "render" && before != "." && before != "&."
@@ -233,6 +234,7 @@ module Cybertrain
             @depth = 0
             @list = false
             @named = false
+            @value = false
             @asked = false
             @cached = false
             return false
@@ -255,10 +257,14 @@ module Cybertrain
         private
 
         def option(kind, text, at)
-          if @named
+          # What is no text may be a list of records; `wide ? "a" : "b"` says
+          # no more than that the first is a condition.
+          @list = true if @value && text != "?"
+          @value = false
+          if @named && !(kind == :op && text == "(")
             @named = false
-            # What is no text may be a list of records.
-            @list = true if kind == :ivar || (kind == :ident && text != "nil") || (kind == :op && text == "[")
+            @value = kind == :ivar || (kind == :ident && text != "nil")
+            @list = true if kind == :op && text == "["
           end
           if @asked
             @asked = false
@@ -270,7 +276,7 @@ module Cybertrain
             @state = :outside if @depth < 0
           elsif kind == :label && @depth == 0
             @list = true if text == "collection"
-            @named = text == "partial"
+            @named = true if text == "partial"
             if text == "cached"
               @asked = true
               @line = at

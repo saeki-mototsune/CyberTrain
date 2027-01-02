@@ -23,8 +23,14 @@ PARTIALS = {
   "partial_notes/_partial_note.html.erb" => "<%= partial_note.word %><%= mark %>,",
   "posts/_kept.html.erb" => "<%= kept %>:<%= kept_counter %>:<%= @seen %>;",
   "posts/_chart.svg.erb" => "<svg><%= render \"row\", word: word %><%= render \"part\" %></svg>",
+  "posts/_drawing.svg.erb" => "<svg><%= render partial: \"inner\", collection: [1], cached: true %></svg>",
   "posts/_part.svg.erb" => "<g/>",
   "posts/_part.html.erb" => "html",
+  "posts/_same.html.erb" => "<%= same %>",
+  "posts/_same.text.erb" => "<%= same %>",
+  "posts/_block.html.erb" => "<% cache \"k\" do %><%= word %><% end %>",
+  "posts/_block.text.erb" => "<% cache \"k\" do %><%= word %><% end %>",
+  "posts/_inner.html.erb" => "<%= render \"part\" %><%= inner %>",
   "posts/_plain.text.erb" => "<%= word %>",
   "posts/_strict.html.erb" => "<%# locals: (word:) %><%= word %>",
   "posts/_strict_box.html.erb" => "<%# locals: (title:) %><%= title %><%= yield %>"
@@ -176,6 +182,20 @@ test "cached: keeps each item's HTML under the item, or what a lambda makes of i
   # One partial is not kept, as in Rails.
   assert_equal "x:0:6;", partial_page("<%= render partial: \"kept\", locals: { kept: \"x\", kept_counter: 0 }, cached: true %>", "6")
   assert_equal "a:0:7;&lt;b&gt;:1:7;", partial_page(list.sub("true", "false"), "7")
+end
+
+test "what is kept of one format is not served in another" do
+  Cybertrain.config.perform_caching = true
+  list = "<%= render partial: \"same\", formats: [:text], collection: [\"<i>\"], cached: true %>"
+  assert_equal "<i>", partial_page(list)
+  assert_equal "&lt;i&gt;", partial_page(list.sub("formats: [:text], ", ""))
+  assert_equal "<i>", partial_page(list)
+  block = "<%= render partial: \"block\", formats: [:text], locals: { word: words[1] } %>"
+  assert_equal "<b>", partial_page(block)
+  assert_equal "&lt;b&gt;", partial_page(block.sub("formats: [:text], ", ""))
+  # _inner has one file, but what it renders follows the format.
+  assert_equal "<svg><g/>1</svg>", partial_page("<%= render partial: \"drawing\", formats: [:svg] %>")
+  assert_equal "html1", partial_page("<%= render partial: \"inner\", collection: [1], cached: true %>")
 end
 
 test "cached: renders every time while perform_caching is off" do
