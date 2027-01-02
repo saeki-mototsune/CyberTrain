@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 771cbd15663f6a8619ac68f35ccd7829c0f5ff737ac5786fc404af3ba74ec01f
+source_sha256: 13c36a07616bc4d890aa65dad26d370f0fc51585310128be0dea4484933306ab
 ---
 # 测试应用
 
@@ -98,15 +98,15 @@ ran under CRuby, not compiled: before you call this done, run `cybertrain test -
 
 CRuby 无法运行测试时，`cybertrain test` 输出一行原因 `preview unavailable: <reason>`，并以 2 退出：`PATH` 上没有 `ruby` 或它早于 3.2，Ruby 无法加载 `fiddle`，`spin.lock` 中的某个包取不到。它绝不会改为编译测试。
 
-`cybertrain test --compiled` 在 `./build/bin/gen` 仍是最新的时候运行它。当它的某个源文件变了，如果装有 Fluxpinel（`cybertrain setup --fluxpinel`，或 `CYBERTRAIN_FLUXPINEL`），就改为用 Fluxpinel 运行 `bin/gen.rb`，二进制文件保持原样；否则和 CLI 中所有运行 `build/bin/gen` 的命令一样，先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建 gen（`CYBERTRAIN_GEN=compiled` 总是走这条路）。`cybertrain server` 的 CRuby 预览则改为在 CRuby 上运行 `bin/gen.rb`，和不带 `--compiled` 的 `cybertrain test` 一样。gen 写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后，`--compiled` 只要发现有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 和 `test/application_system_test_case.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由 `gen/tests.rb` 在测试之前加载）和 `test/fixtures/` 中没有测试。无论哪种方式，程序都在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
+`cybertrain test --compiled` 在 `./build/bin/gen` 仍是最新的时候运行它。当它的某个源文件变了，如果装有 Fluxpinel（`cybertrain setup --fluxpinel`，或 `CYBERTRAIN_FLUXPINEL`），就改为用 Fluxpinel 运行 `bin/gen.rb`，没有它时用 `PATH` 上的 `ruby`（3.2 或更高版本）运行，二进制文件保持原样；两者都没有时，和 CLI 中所有运行 `build/bin/gen` 的命令一样，先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建 gen（`CYBERTRAIN_GEN=compiled` 总是走这条路）。`cybertrain server` 的 CRuby 预览则改为在 CRuby 上运行 `bin/gen.rb`，和不带 `--compiled` 的 `cybertrain test` 一样。gen 写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后，`--compiled` 只要发现有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 和 `test/application_system_test_case.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由 `gen/tests.rb` 在测试之前加载）和 `test/fixtures/` 中没有测试。无论哪种方式，程序都在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
 
 测试程序 require 的框架部分就是 `bin/<app>.rb` 所 require 的，所以不会编译应用用不到的子系统；测试执行到引用了某个子系统却没有写它那一行的代码时，会像应用一样以 `NameError` 失败（[子系统](how-it-works.md#subsystems)）；没有测试执行到的代码，只会在 `--compiled` 时得到编译器的警告。子系统的测试辅助方法随它那一行一起加载，`test/test_helper.rb` 不需要添加任何内容：
 
 | `bin/<app>.rb` 中的行 | 测试辅助方法 |
 | --- | --- |
-| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
-| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
-| `cybertrain/mailer/later` | 上面两行的，以及 `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with`, `assert_performed_jobs`, `assert_no_performed_jobs`, `assert_performed_with`, `ActiveJob::TestCase` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `capture_emails`, `read_fixture`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | 上面两行的，以及 `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with`, `deliver_enqueued_emails` |
 | `cybertrain/streams`，来自软件包 [cybertrain-hotwire](realtime.md#adding-the-package) | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
@@ -389,15 +389,15 @@ test "a reset mails a link" do
   assert_emails 1 do
     post passwords_path, params: { email_address: users(:one).email_address }
   end
-  mail = Cybertrain::Mailer.deliveries.last
-  assert_equal "Reset your password", mail.mail_subject
-  assert_includes mail.mail_body, "/passwords/"
+  mail = ActionMailer::Base.deliveries.last
+  assert_equal "Reset your password", mail.subject
+  assert_includes mail.text_part.body.to_s, "/passwords/"
 end
 ```
 
-`assert_emails(count) { }` 统计块发送的邮件；块中用 `deliver_later` 排队的邮件会先被发送，失败的邮件作业会让断言带着它的错误失败。`assert_no_emails { }` 要求一封都没有。消息的读取方法是 `mail_to`、`mail_from`、`mail_subject`、`mail_body`、`mail_html` 和 `mail_attachments`（每个文件的 `attachment_filename`、`attachment_mime_type` 和 `attachment_content`）。
+`assert_emails(count) { }` 统计块发送的邮件；块中用 `deliver_later` 排队的邮件会先被发送，失败的邮件作业会让断言带着它的错误失败。`assert_no_emails { }` 要求一封都没有，`capture_emails { }` 返回这些邮件本身。没有邮件程序类的应用读取 `Cybertrain::Mailer.deliveries`，它是同一个列表。邮件的读取方法见[邮件程序类](external-services.md#mailer-classes)。
 
-[邮件程序类](external-services.md#mailer-classes)的动作返回渲染好的邮件，所以邮件程序的测试可以在不发送任何东西的情况下读取它，写在 `ActionMailer::TestCase` 中（`cybertrain generate mailer` 写出的就是这样）：
+读取邮件程序类的邮件会运行它的动作，所以邮件程序的测试不发送任何东西，写在 `ActionMailer::TestCase` 中（`cybertrain generate mailer` 写出的就是这样）：
 
 ```ruby test/mailers/user_mailer_test.rb
 require "test_helper"
@@ -405,48 +405,52 @@ require "test_helper"
 class UserMailerTest < ActionMailer::TestCase
   test "welcome" do
     mail = UserMailer.welcome(users(:one))
-    assert_equal "Welcome to My Site", mail.mail_subject
-    assert_equal users(:one).email_address, mail.mail_to
-    assert_match "Welcome", mail.mail_body
+    assert_equal "Welcome to My Site", mail.subject
+    assert_equal [users(:one).email_address], mail.to
+    assert_match "Welcome", mail.body.encoded
   end
 
   test "the digest is queued" do
     assert_enqueued_emails 1 do
       UserMailer.with(user: users(:one)).digest.deliver_later
     end
-    assert_enqueued_email_with UserMailer, :digest, to: users(:one).email_address
+    assert_enqueued_email_with UserMailer, :digest, params: { user: users(:one) }
   end
 end
 ```
 
-`assert_enqueued_emails(count) { }` 统计块用 `deliver_later` 入队的邮件，并且不投递其中任何一封；`assert_no_enqueued_emails { }` 要求一封都没有；`assert_enqueued_email_with(mailer, action, to:)` 要求有一封由该动作构建的已入队邮件。邮件在入队时已经渲染好，所以不会比较 Rails 的 `args:` 和 `params:`，但会比较 `to:`。 测试 SMTP 路径本身的测试会设置 `Cybertrain.config.mail_delivery_method = :smtp`，并在 `teardown` 中改回 `:test`（这个设置在测试之间不会重置），见[测试出站调用](#testing-outbound-calls)。在测试环境之外，`:test` 会带着警告启动，并且不发送任何邮件。
+`assert_enqueued_emails(count) { }` 统计块用 `deliver_later` 入队的邮件，并且不投递其中任何一封；`assert_no_enqueued_emails { }` 要求一封都没有；`assert_enqueued_email_with(mailer, action, params:, args:, queue:)` 要求队列中有一封该动作的邮件，其参数正好是这些，省略时则要求没有参数。`deliver_enqueued_emails { }` 发送其块排入队列的邮件。`UserMailerTest` 中的 `read_fixture("welcome")` 返回 `test/fixtures/user_mailer/welcome` 的各行。测试 SMTP 路径本身的测试会设置 `Cybertrain.config.mail_delivery_method = :smtp`，并在 `teardown` 中改回 `:test`（这个设置在测试之间不会重置），见[测试出站调用](#testing-outbound-calls)。在测试环境之外，`:test` 会带着警告启动，并且不发送任何邮件。
 
 ## 测试作业
 
 ```ruby test/jobs/notify_comment_job_test.rb
 require "test_helper"
 
-class NotifyCommentJobTest < ActiveSupport::TestCase
+class NotifyCommentJobTest < ActiveJob::TestCase
   test "a comment queues its notification, which runs" do
     comment = comments(:one)
     NotifyCommentJob.perform_later(comment)
-    assert_enqueued_jobs 1, "NotifyCommentJob"
-    assert_enqueued_with "NotifyCommentJob", [comment]
+    assert_enqueued_jobs 1, only: NotifyCommentJob
+    assert_enqueued_with(job: NotifyCommentJob, args: [comment])
     assert_equal 1, perform_enqueued_jobs
     assert_no_enqueued_jobs
   end
 
   test "the jobs a block queues run at once" do
-    performed = perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
-    assert_equal 1, performed
+    perform_enqueued_jobs { ReminderJob.set(wait: 1.hour).perform_later(1) }
+    assert_performed_with(job: ReminderJob, args: [1])
   end
 end
 ```
 
-- `assert_enqueued_jobs(count, kind = "")` 统计队列中的作业（指定种类时只统计该种类）；`assert_no_enqueued_jobs(kind = "")` 要求一个都没有。
-- `assert_enqueued_with(kind, [comment, 7])` 要求队列中有一个该种类的作业，其参数正好是这些。传入 Hash 的 `assert_enqueued_with(kind, user_id: 7)` 要求某个作业的关键字参数，或作为最后一个参数的 Hash，以相等的值包含每个给定的键。
-- `perform_enqueued_jobs { }` 是 Rails 的内联形式：运行块，然后运行块中排队的每个作业以及它们再排队的作业，不管其 `run_at`，并返回运行了多少个。抛出异常的作业会让测试带着它的类和错误失败，并且不会重试；应用丢弃的作业（`discard_on`）算作已运行。
-- 不带块的 `perform_enqueued_jobs(now = Time.current)` 逐个运行在 `now` 到期的作业，直到没有到期的为止。安排在以后的重试会留在队列中：用 `travel` 越过它，或传入更晚的 `now`。两种形式都会在 10,000 个作业之后让测试失败（一个不断把自己重新排队的作业）。
+这些断言就是 Rails 的 `ActiveJob::TestHelper` 中的断言，每个测试都有。带块时，每个断言针对该块的作业：
+
+- `assert_enqueued_jobs(count, only:, except:, queue:)` 统计队列中的作业；`assert_no_enqueued_jobs` 要求一个都没有。`only:` 和 `except:` 接受一个类、一个名称，或由它们组成的 Array。
+- `assert_enqueued_with(job:, args:, at:, queue:, priority:)` 要求队列中有一个与所给内容相符的作业。`args:` 是完整的参数列表。若在其位置传入 Hash，即 `args: { user_id: 7 }`，则按其中的键与关键字参数或最后一个参数比较。
+- `perform_enqueued_jobs { }` 运行块，然后运行块中排队的每个作业以及它们再排队的作业，不管安排在什么时间，并返回运行了多少个。`retry_on` 的重试也会立刻运行。
+- 不带块的 `perform_enqueued_jobs` 把当前队列中的每个作业运行一次。它们排入队列的作业以及重试会留在队列中。`only:`、`except:` 和 `queue:` 在其中选择，`at:` 取到该时间为止到期的作业。
+- 两种形式下，错误没有被任何策略接住的作业都会让测试带着它的类和错误失败；应用丢弃的作业（`discard_on`）算作已运行。测试会在 10,000 个作业之后失败（一个不断把自己重新排队的作业）。
+- `assert_performed_jobs`、`assert_no_performed_jobs` 和 `assert_performed_with` 针对已运行的作业；带块时，它们先运行块排入队列的作业。
 - `clear_enqueued_jobs` 删除队列中的作业；`WelcomeJob.perform_now(args)` 直接运行一个作业，作业的策略都不处理的异常会传到测试。
 - 计划任务用 `Cybertrain::Scheduler.run_due(Time.current.to_i)` （纪元秒数） 一次运行一轮。
 

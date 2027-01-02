@@ -15,7 +15,7 @@ module MySQLTestTables
   # A table of these programs => the tables of these programs with a
   # foreign key to it (test/mysql/models.rb, models_gen_app.rb,
   # models_nested_includes.rb, models_through.rb, models_joins.rb, dialect.rb,
-  # migrations.rb, test_database.rb).
+  # migrations.rb, test_database.rb, model_keys.rb).
   REFERENCING = {
     "posts" => ["comments", "taggings", "post_tags"],
     "users" => ["profiles", "notes", "tasks", "audits", "sessions"],
@@ -28,7 +28,9 @@ module MySQLTestTables
     "studios" => ["films"],
     "films" => ["critiques", "castings"],
     "critics" => ["critiques"],
-    "genres" => ["castings"]
+    "genres" => ["castings"],
+    "accounts" => ["posts"],
+    "members" => ["badges"]
   }
 
   # The tables the framework makes by itself. Connecting to a database makes

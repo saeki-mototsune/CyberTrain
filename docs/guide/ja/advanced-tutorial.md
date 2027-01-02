@@ -1,5 +1,5 @@
 ---
-source_sha256: 420f48fce885858d63adc822c54458717cfbc758f282556772fe958b7adce451
+source_sha256: a902bbfa43222f80e53adef0e98e5ab4ceca04f30a70e033058547e8d9b075e2
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -301,7 +301,7 @@ end
 ```ruby test/controllers/comments_controller_test.rb（抜粋）
   test "a comment queues its notification" do
     post article_comments_path(articles(:one)), params: { comment: { commenter: "Dave", body: "First!" } }
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => Comment.last.id }
+    assert_enqueued_with(job: NotifyCommentJob, args: [Comment.last])
     assert_equal 1, perform_enqueued_jobs
   end
 ```

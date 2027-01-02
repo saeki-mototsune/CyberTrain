@@ -145,7 +145,7 @@ class VrItemRelation < Cybertrain::Relation
       records.each { |r| ids << r.id }
       found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, "cover")
       records.each do |r|
-        list = found[r.id]
+        list = found[r.id.to_s]
         r.cover_attachment_preload!(list) unless list.nil?
       end
     when :scans_attachments
@@ -153,7 +153,7 @@ class VrItemRelation < Cybertrain::Relation
       records.each { |r| ids << r.id }
       found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, "scans")
       records.each do |r|
-        list = found[r.id]
+        list = found[r.id.to_s]
         r.scans_attachments_preload!(list) unless list.nil?
       end
     end

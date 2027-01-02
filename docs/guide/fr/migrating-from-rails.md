@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 4a6066c53f95b02a6e5a049c3caa243557be570bca8b1a2b591daf8c32dfd687
+source_sha256: b532ea63026d1ebe9e652e9ad86d01a32ca1e8fc84b35b8df0ccb042d25d08b5
 ---
 # Migrer depuis Rails
 
@@ -237,7 +237,7 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 <!-- list: points -->
 - Les méthodes d’Active Support sur les classes de Ruby&nbsp;: `present?`, `in?`, `index_by`, `try(:name)` et leurs semblables restent ([Les méthodes d’Active Support](#active-supports-methods)).
 - Les classes Active Job restent telles quelles dans `app/jobs`&nbsp;: `perform` et ses arguments, `queue_as`, `retry_on` et `discard_on` avec leurs blocs, les callbacks, `limits_concurrency` et les concerns. `config/recurring.yml` reste aussi. La file est une table de la base de l’application ([Travail en arrière-plan](background-and-operations.md#background-work)).
-- Les classes Action Mailer gardent leur forme&nbsp;: `mail(to:, subject:)`, les vues, `deliver_later` ([Classes de mailer](external-services.md#mailer-classes)).
+- Les classes Action Mailer restent telles quelles dans `app/mailers`&nbsp;: `mail` avec ses vues, ses en-têtes et ses blocs, `default`, les callbacks, `rescue_from`, `helper_method`, les concerns et `deliver_later`, avec leurs tests et leurs aperçus ([Classes de mailer](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` devient `Cybertrain::Cache.fetch`, avec des valeurs String ([Le magasin de cache](background-and-operations.md#the-cache-store)).
 - Les diffusions Action Cable et Turbo Streams gardent les noms de leurs helpers, dans le paquet cybertrain-hotwire, sur Server-Sent Events ou WebSocket ([Temps réel](realtime.md)).
 - Les appels `Net::HTTP` et Faraday deviennent `Cybertrain::HttpClient` ([HTTP sortant](external-services.md#outbound-http)).
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - `symbolize_keys!`, `stringify_keys!` et leurs formes deep n’existent pas&nbsp;: un Hash compilé garde la classe de ses clés. Écrivez `options = options.symbolize_keys`.
 - Sur une Time et une Date&nbsp;: `to_fs(:short)` et ses autres noms, dans `Time.zone` pour la Time UTC d’un enregistrement, `:db` en UTC. Une application ajoute un format par `Time::DATE_FORMATS[:clock] = "%H:%M"`&nbsp;; une lambda n’est pas acceptée.
 - Sur une Time et une Date&nbsp;: `past?`, `all_day`, `next_week` et leurs semblables, avec `1.month`, `1.year` et `Time.zone.now` ([Les heures et le fuseau horaire](models.md#times-and-the-time-zone)).
+- `delegate`, `class_attribute`, `mattr_accessor` et `cattr_accessor` restent tels quels dans les classes et les concerns de `app/`. gen écrit leurs méthodes dans une copie du fichier, `gen/lifted/`&nbsp;: les noms doivent donc figurer dans la ligne ou dans une constante du fichier, et gen signale la ligne qu’il ne peut pas lire. Une méthode déléguée à nil lève `Cybertrain::DelegationError`, sauf avec `allow_nil: true`.
+- Un fichier de `app/` que `gen/app.rb` ne charge pas, par exemple dans `app/services`, est pris dans sa copie quand un fichier de `app/` le requiert. Depuis `config/` ou `lib/`, requérez la copie&nbsp;: `require_relative "../gen/lifted/services/importer"`.
+- Dans `lib/`, et à la place de `delegate_missing_to` et de `thread_mattr_accessor`, écrivez les méthodes&nbsp;: `def name = user.name`.
 - `with_indifferent_access`, `extract_options!` et les autres n’existent pas. `cybertrain port --report` donne la liste des lignes qui les appellent.
 
 ## Porter le code
@@ -315,7 +318,7 @@ end
 - Modèles&nbsp;: `ApplicationRecord`, les validations, les scopes, les énumérations, les callbacks, les attributs et les concerns restent tels qu’ils sont écrits&nbsp;; gen indique la ligne des quelques formes qu’il ne prend pas ([Le fichier du modèle](models.md#the-models-file)). Parmi elles&nbsp;: `default_scope` et un `attribute` d’un type à vous. Les modèles dans des modules gardent leurs noms, leurs tables et leurs fixtures ([Modèles dans des modules et noms de tables](models.md#models-in-modules-and-table-names)). Les associations restent aussi, avec leurs scopes et leurs options, `has_and_belongs_to_many` compris ([Différences avec Rails](associations.md#differences-from-rails)). Vos propres validateurs vont dans `app/validators`. Une règle sur une association ou une méthode la lit, comme dans Rails&nbsp;; sur un nom auquel rien ne répond, elle arrête gen. `where`, `order`, `merge`, les recherches et les parcours par lots gardent leur écriture, à quelques formes près ([Formes qui lèvent une erreur](models.md#forms-that-raise)). De même pour `pluck`, `sum`, `maximum`, `group` et `having` ([Agrégats](models.md#aggregates)), et pour `map`, `group_by` et les autres méthodes d’une liste ([Les enregistrements comme une liste](models.md#the-records-as-a-list)). Une relation ne garde pas d’enregistrements&nbsp;: gardez donc un `to_a` qui est lu deux fois, et appelez en dernier `page`, qui restreint sa relation. `has_secure_password` et `generates_token_for` restent tels quels ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
 - Exceptions&nbsp;: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotUnique` et les autres restent ([Exceptions](models.md#exceptions)). gen indique la ligne de celle que rien ne lève ici.
 - Objets formulaire&nbsp;: une classe avec `include ActiveModel::Model` reste telle quelle dans `app/forms` ou `app/models`&nbsp;; déplacez-y celle qui se trouve ailleurs ([Objets formulaire](models.md#form-objects)).
-- Migrations&nbsp;: copiez `db/migrate` tel quel. Une étape sans équivalent, comme une colonne uuid ou un modèle de l’application, arrête `cybertrain db migrate`&nbsp;; [Les migrations de Rails](models.md#rails-migrations) dit quoi écrire.
+- Migrations&nbsp;: copiez `db/migrate` tel quel. Une étape sans équivalent, comme une colonne de tableau ou un modèle de l’application, arrête `cybertrain db migrate`&nbsp;; [Les migrations de Rails](models.md#rails-migrations) dit quoi écrire.
 - Vues&nbsp;: les blocs, les lambdas, les affectations, les intervalles, les expressions régulières, `local_assigns` et le commentaire `locals:` avec valeurs par défaut restent tels quels, et ont le même sens que dans Rails. Ce qu’une vue peut appeler est une liste&nbsp;: les attributs des modèles, les helpers et [les méthodes de chaque type](template-language.md#per-type-method-table). Les constantes (`Time.now`, `Post::STATES`), les heredocs, `$1` et `begin ... rescue` passent dans un helper ou dans le contrôleur ([Ce qu’un template ne peut pas dire](template-language.md#what-a-template-cannot-say)).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).
 - Traductions&nbsp;: `config/locales/*.yml` et `t(".title")` gardent leurs clés ([Internationalisation](i18n.md)).

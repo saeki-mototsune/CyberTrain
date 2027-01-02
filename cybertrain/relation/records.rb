@@ -184,7 +184,7 @@ module Cybertrain
     def include?(record)
       return false unless record.is_a?(Cybertrain::Model)
       return to_a.include?(record) if records_preloaded? || cut__find?
-      return false if record.id == 0 || record.class.table_name != @table
+      return false if record.no_key__id? || record.class.table_name != @table
 
       where(id: record.id).row_found__sql?
     end

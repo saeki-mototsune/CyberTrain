@@ -27,6 +27,7 @@ require "cybertrain/template/engine"
 require "cybertrain/template/form_builder"
 require "cybertrain/template/helper_object"
 require "cybertrain/template/helper_options"
+require "cybertrain/template/helper_owner"
 require "cybertrain/strftime"
 require "cybertrain/text_helper"
 require "cybertrain/zoned_time"
@@ -77,6 +78,7 @@ module Cybertrain
         # helpers then raise Views::OutsideRequest. A plain nil controller
         # (unit tests) keeps answering "" and empty values.
         @outside_request = false
+        @helper_owner = NO_HELPER_OWNER
         # cycle's state, name => values and position, for this render.
         @cycles = { "" => TextCycle.new(Array.new(0) { "" }) }
         @cycles.delete("")
@@ -86,6 +88,12 @@ module Cybertrain
       def outside_request!
         @outside_request = true
         nil
+      end
+
+      # The mailer whose views these helpers render: its `helper_method`s are
+      # found as a controller's are.
+      def helper_owner=(owner)
+        @helper_owner = owner
       end
 
       # Raises when a helper that needs a request runs outside one. Forms
@@ -386,6 +394,8 @@ module Cybertrain
           if !controller.nil? && controller.helper_method?(name)
             return controller.call_helper_method(name, args, kwargs)
           end
+          owner = @helper_owner
+          return owner.call_helper_method(name, args, kwargs) if owner.helper_method?(name)
 
           # A `*_url` needs no request either: it starts with
           # Cybertrain.url_root, so a mail's view can write one.

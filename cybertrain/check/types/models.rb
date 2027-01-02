@@ -77,13 +77,17 @@ module Cybertrain
 
         # --- the table --------------------------------------------------------------
 
-        # The columns' types by the names SQL knows them by, `id` among them.
+        # The columns' types by the names SQL knows them by, the key among
+        # them, which a query also takes as `id`.
         # @return [Hash{String => Symbol}]
         def columns(name)
           @columns ||= {}
-          @columns[line(name).last] ||= { "id" => :integer }.merge(
-            table(name).source_table.columns.to_h { |column| [column.name, column.type] }
-          )
+          @columns[line(name).last] ||= begin
+            source = table(name).source_table
+            { "id" => source.key_type, source.key_name => source.key_type }.merge(
+              source.columns.to_h { |column| [column.name, column.type] }
+            )
+          end
         end
 
         # The names `alias_attribute` gives the model's attributes, with what

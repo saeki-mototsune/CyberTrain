@@ -305,7 +305,7 @@ end
 
 test "a line that defines methods gen cannot read lets every name through" do
   ["%w[big old].each { |n| define_method(\"\#{n}?\") { true } }", "%w[big old].each { |n| attr_reader n }",
-   "delegate(*NAMES, to: :author)", "delegate :old, to: :author, prefix: true", "delegate_missing_to :author",
+   "delegate :old, to: :author, prefix: true", "delegate_missing_to :author",
    "send(:define_method, :big) { 1 }", "private attr_reader :big", "attr_accessor(*NAMES)", "class_eval SOURCE",
    "%w[big].each do |n|\n    define_method(n) { 1 }\n  end", "self.class_eval { flag }",
    "[Aging, Growing].each { |m| include m }", "include(Aging)", "include Aging.new(1)"].each do |line|

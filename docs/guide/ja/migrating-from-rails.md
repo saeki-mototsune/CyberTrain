@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 4a6066c53f95b02a6e5a049c3caa243557be570bca8b1a2b591daf8c32dfd687
+source_sha256: b532ea63026d1ebe9e652e9ad86d01a32ca1e8fc84b35b8df0ccb042d25d08b5
 ---
 # Rails からの移行
 
@@ -237,7 +237,7 @@ cybertrain generate authentication
 <!-- list: points -->
 - Active Support が Ruby のクラスに加えるメソッド：`present?`、`in?`、`index_by`、`try(:name)` などはそのまま使えます（[Active Support のメソッド](#active-supports-methods)）。
 - Active Job のクラスは、そのまま `app/jobs` に置けます。`perform` とその引数、`queue_as`、ブロック付きも含む `retry_on` と `discard_on`、コールバック、`limits_concurrency`、concern です。`config/recurring.yml` もそのまま使えます。キューはアプリケーションのデータベースのテーブルです（[バックグラウンド処理](background-and-operations.md#background-work)）。
-- Action Mailer のクラスは同じ形のままです：`mail(to:, subject:)`、ビュー、`deliver_later`（[メーラークラス](external-services.md#mailer-classes)）。
+- Action Mailer のクラスは `app/mailers` にそのまま置けます：ビュー、ヘッダー、ブロックを使う `mail`、`default`、コールバック、`rescue_from`、`helper_method`、concern、`deliver_later`、そのテストとプレビュー（[メーラークラス](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` は `Cybertrain::Cache.fetch` になり、値は String です（[キャッシュストア](background-and-operations.md#the-cache-store)）。
 - Action Cable と Turbo Streams のブロードキャストは、パッケージ cybertrain-hotwire にあり、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。
 - `Net::HTTP` と Faraday の呼び出しは `Cybertrain::HttpClient` になります（[外向きの HTTP](external-services.md#outbound-http)）。
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - `symbolize_keys!`、`stringify_keys!` と、それぞれの deep 版はありません。コンパイルしたハッシュは、キーのクラスを変えられないためです。`options = options.symbolize_keys` と書きます。
 - Time と Date：`to_fs(:short)` などの書式。レコードの UTC の Time は `Time.zone` の時刻で、`:db` は UTC で書きます。書式は `Time::DATE_FORMATS[:clock] = "%H:%M"` で加えられます。ラムダは使えません。
 - Time と Date：`past?`、`all_day`、`next_week` など。`1.month`、`1.year`、`Time.zone.now` もあります（[時刻とタイムゾーン](models.md#times-and-the-time-zone)）。
+- `delegate`、`class_attribute`、`mattr_accessor`、`cattr_accessor` は、`app/` のクラスと concern ではそのまま使えます。gen がファイルのコピー（`gen/lifted/`）にメソッドを書き出すので、名前はその行か、同じファイルの定数に書いてください。読めない行は gen が知らせます。委譲先が nil のときは `Cybertrain::DelegationError` が発生します。`allow_nil: true` があれば nil を返します。
+- `app/services` のように `gen/app.rb` が読み込まないファイルは、`app/` のファイルから require するとコピーのほうが読み込まれます。`config/` や `lib/` からはコピーを require してください：`require_relative "../gen/lifted/services/importer"`。
+- `lib/` の中と、`delegate_missing_to`、`thread_mattr_accessor` の代わりには、メソッドを書いてください：`def name = user.name`。
 - `with_indifferent_access`、`extract_options!` などはありません。呼び出している行は `cybertrain port --report` が一覧にします。
 
 ## コードの移植
@@ -315,7 +318,7 @@ end
 - モデル：`ApplicationRecord`、バリデーション、スコープ、enum、コールバック、属性、concern は書かれたまま使えます。受け付けない少数の形は、gen がその行を示します（[モデルのファイル](models.md#the-models-file)）。`default_scope`、独自の型の `attribute` などです。モジュールの中のモデルは、名前、テーブル、フィクスチャをそのまま使えます（[モジュールの中のモデルとテーブル名](models.md#models-in-modules-and-table-names)）。関連付けも、`has_and_belongs_to_many` を含めて、スコープやオプションごとそのまま使えます（[Rails との違い](associations.md#differences-from-rails)）。独自のバリデータは `app/validators` に置きます。関連付けやメソッドへのルールは Rails と同じくそれを読み、何も応えない名前へのルールでは gen が止まります。`where`、`order`、`merge`、検索のメソッド、一括の読み進めは、少数の形（[例外になる書き方](models.md#forms-that-raise)）を除いて書き方が変わりません。`pluck`、`sum`、`maximum`、`group`、`having`（[集計](models.md#aggregates)）も、`map`、`group_by` などの一覧のメソッド（[一覧としてのレコード](models.md#the-records-as-a-list)）も同じです。リレーションはレコードを持たないので、二度読む `to_a` は変数に入れ、呼び出したリレーションを絞る `page` は最後に呼びます。`has_secure_password` と `generates_token_for` はそのまま使えます（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 - 例外：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` などはそのまま使えます（[例外](models.md#exceptions)）。ここでは決して発生しないものは、gen がその行を示します。
 - フォームオブジェクト：`include ActiveModel::Model` のあるクラスは、`app/forms` か `app/models` にあればそのまま使えます。ほかの場所にあるものは、そこへ移してください（[フォームオブジェクト](models.md#form-objects)）。
-- マイグレーション：`db/migrate` をそのままコピーします。uuid のカラムやアプリケーションのモデルなど、対応するもののない操作は `cybertrain db migrate` を止めます。何と書けばよいかは [Rails のマイグレーション](models.md#rails-migrations)にあります。
+- マイグレーション：`db/migrate` をそのままコピーします。配列のカラムやアプリケーションのモデルなど、対応するもののない操作は `cybertrain db migrate` を止めます。何と書けばよいかは [Rails のマイグレーション](models.md#rails-migrations)にあります。
 - ビュー：ブロック、ラムダ、代入、範囲、正規表現、`local_assigns`、デフォルト値付きの `locals:` コメントは、書いてあるままで使え、意味も Rails と同じです。ビューから呼べるものは一覧で決まっています：モデルの属性、ヘルパー、そして[型ごとのメソッド](template-language.md#per-type-method-table)です。定数（`Time.now`、`Post::STATES`）、ヒアドキュメント、`$1`、`begin ... rescue` は、ヘルパーかコントローラーに移します（[テンプレートに書けないもの](template-language.md#what-a-template-cannot-say)）。
 - アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。
 - 翻訳：`config/locales/*.yml` と `t(".title")` はキーがそのままです（[国際化](i18n.md)）。

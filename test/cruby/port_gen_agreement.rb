@@ -1,6 +1,7 @@
 require "cybertrain/test"
 require "cybertrain/cli/port/scan/leftovers"
 require "cybertrain/cli/port/scan/models"
+require "cybertrain/cli/port/scan/ruby"
 require "cybertrain/cli/port/scan/services"
 require "cybertrain/generator"
 require "cybertrain/generator/runner"
@@ -180,6 +181,57 @@ module Agreement
   end
 end
 
+# The class macros of Active Support, as ClassMacros writes them out.
+CLASS_MACROS = [
+  "delegate :a, :b?, to: :c", "delegate(:a, \"b\", to: \"c.d\", prefix: :e, allow_nil: true)", "delegate :[], :a=, to: :@c",
+  "delegate *%i[a b], to: Foo::Bar", "delegate(*NAMES, to: :class, private: true)", "private delegate :a, to: :c",
+  "delegate :a, to: :c, prefix: true", "delegate :a, to: Foo, prefix: true", "delegate :a, to: c(1)",
+  "delegate(*OTHERS, to: :c)", "delegate :a, to: :c if x", "delegate :a, to: :c, as: Foo", "delegate :a, to: :c, private: x",
+  "delegate :a, to: :@c, prefix: true",
+  "class_attribute :a, :b, default: {}, instance_writer: false", "class_attribute :a, other: 1", "class_attribute(*names)",
+  "mattr_accessor :a, default: 1, instance_accessor: false", "cattr_reader :a", "mattr_writer(:a) { 1 }",
+  "thread_mattr_accessor :a", "delegate_missing_to :a"
+].freeze
+
+test "a class macro is reported when gen does not write it out, and only then" do
+  CLASS_MACROS.each do |line|
+    source = "class Post\n  NAMES = %i[x y].freeze\n  #{line}\nend\n"
+    written = begin
+      Cybertrain::Gen::ClassMacros.expand("app/models/post.rb", source) != source
+    rescue ArgumentError
+      false
+    end
+    found = Dir.mktmpdir do |root|
+      FileUtils.mkdir_p("#{root}/app/models")
+      File.write("#{root}/app/models/post.rb", source)
+      scan = Cybertrain::CLI::Port::RubyScan.new(Cybertrain::CLI::Port::Source.new(root))
+      scan.run.map { |finding| finding.rule.id }.grep(/delegate|class_macro/)
+    end
+    assert_equal [line, written], [line, found.empty?]
+  end
+end
+
+test "in a concern of the jobs or the mailers gen writes delegate out alone, and the others are reported" do
+  lines = ["delegate :a, to: :c", "class_attribute :a", "cattr_reader :a"]
+  lines.product(%w[app/jobs/concerns app/mailers/concerns]).each do |line, dir|
+    source = "module Listed\n  #{line}\nend\n"
+    path = "#{dir}/listed.rb"
+    refused = begin
+      Cybertrain::Gen::ClassMacros.refuse_attributes(path, source)
+      false
+    rescue ArgumentError
+      true
+    end
+    found = Dir.mktmpdir do |root|
+      FileUtils.mkdir_p("#{root}/#{dir}")
+      File.write("#{root}/#{path}", source)
+      scan = Cybertrain::CLI::Port::RubyScan.new(Cybertrain::CLI::Port::Source.new(root))
+      scan.run.map { |finding| finding.rule.id }.grep(/delegate|class_macro/)
+    end
+    assert_equal [line, dir, refused], [line, dir, found.any?]
+  end
+end
+
 test "a declaration that gen refuses is reported under its rule, and one it reads is not" do
   Agreement::FORMS.each do |form|
     line, rule = form.gsub('\n', "\n").split(/ #> /)
@@ -232,8 +284,8 @@ module Agreement
     ["has_many :notes\nhas_many :writers, through: :notes, source: :writer", "",
      "belongs_to :account\nbelongs_to :writer, class_name: \"Account\", foreign_key: :account_id, " \
      "inverse_of: :writers"],
-    ["has_one :note, foreign_key: :id #> models.association_option", "", ""],
-    ["", "", "belongs_to :account, foreign_key: \"id\" #> models.association_option"]
+    ["has_one :note, foreign_key: :id", "", ""],
+    ["", "", "belongs_to :account, foreign_key: \"id\""]
   ].freeze
 
   # path => text of the three models.
@@ -435,15 +487,20 @@ module MigrationAgreement
     select_value("SELECT 1") #> database.migration_step
     with_options(if_exists: true) { remove_index :a, :b } #> database.migration_step
     add_column :a, :b, :text, default: [].to_yaml #> database.migration_step
-    add_column :a, :b, :uuid #> database.migration_step
+    add_column :a, :b, :uuid
     add_column :a, :b, :string, array: true #> database.migration_step
     add_index :a, :b, using: :gin #> database.migration_step
-    add_reference :a, :b, type: :uuid #> database.migration_step
-    create_table(:a) { |t| t.uuid :b } #> database.migration_step
+    add_reference :a, :b, type: :uuid
+    create_table(:a) { |t| t.uuid :b }
     create_table(:a) { |t| t.time :b } #> database.migration_step
-    create_table(:a, id: :uuid) { |t| t.string :b } #> database.migration_step
-    create_table(:a, primary_key: :b) { |t| t.string :c } #> database.migration_step
-    create_table(:a, id: false) { |t| t.string :b, primary_key: true } #> database.migration_step
+    create_table(:a, id: :uuid) { |t| t.string :b }
+    create_table(:a, primary_key: :b) { |t| t.string :c }
+    create_table(:a, id: false) { |t| t.string :b, primary_key: true }
+    create_table(:a, id: { type: :string, limit: 20 }) { |t| t.string :b }
+    create_table(:a, id: :inet) { |t| t.string :b } #> database.migration_step
+    create_table(:a, primary_key: %i[b c]) { |t| t.string :b } #> database.migration_step
+    add_column :a, :b, :string, primary_key: true #> database.migration_step
+    add_reference :a, :b, type: :inet #> database.migration_step
     Post.update_all(b: 1) #> database.migration_code
     say Rails.env #> database.migration_code
   RUBY

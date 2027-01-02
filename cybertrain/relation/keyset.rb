@@ -58,16 +58,16 @@ module Cybertrain
       cursor = Relation.keyset_cursor_text(after)
       values = Cast.empty_binds
       unless cursor == ""
-        values = KeysetCursor.load("#{@table} #{order}", terms.size, cursor)
+        values = KeysetCursor.load("#{@table} #{order}", terms.size, cursor, text_key__id?)
         check_keyset_values(terms, values)
       end
 
       found = keyset_rows(terms, order, values, per + 1)
       more = found.size > per
-      ids = Array.new(0) { 0 }
+      ids = Cast.empty_array
       i = 0
       while i < found.size && i < per
-        id = Cast.int(found[i]["k#{terms.size - 1}"])
+        id = cell_key__id(found[i]["k#{terms.size - 1}"])
         # A join can repeat a row; the order ends in the id, so its copies
         # are neighbours.
         ids << id if ids.empty? || ids[ids.size - 1] != id
@@ -75,7 +75,7 @@ module Cybertrain
       end
       # By id, not by the condition again: a row inserted between the two
       # reads would push the last one out of the page, past the cursor.
-      add_term__where(keyset_ids_term(ids), "id", ids.size)
+      add_term__where(keyset_ids_term(ids), key_name__id, ids.size)
       @order = order
       @limit = per
       @offset = 0
@@ -100,10 +100,11 @@ module Cybertrain
     # The relation's order as terms, the id last: what follows the id cannot
     # change the order, and neither can a column named again.
     def keyset_terms
-      terms = Array.new(0) { KeysetTerm.new("", false) }
+      terms = Array.new(0) { KeysetTerm.new("", false, false) }
       names = Array.new(0) { "" }
       descending = false
-      quote = Relation.quote_ident("id")[0, 1].to_s
+      key = key_name__id
+      quote = Relation.quote_ident(key)[0, 1].to_s
       @order.split(",").each do |fragment|
         words = fragment.strip.split(" ")
         # order marks each column (OWN); anything else came from order_sql or
@@ -116,14 +117,14 @@ module Cybertrain
         end
 
         name = words[0].delete(OWN + quote)
-        next if names.include?(name) || names.include?("id")
+        next if names.include?(name) || names.include?(key)
 
         check_keyset_column(name)
         descending = words.size == 2 && words[1] == "DESC"
         names << name
-        terms << KeysetTerm.new(name, descending)
+        terms << KeysetTerm.new(name, descending, name == key)
       end
-      terms << KeysetTerm.new("id", descending) unless names.include?("id")
+      terms << KeysetTerm.new(key, descending, true) unless names.include?(key)
       terms
     end
 
@@ -140,7 +141,7 @@ module Cybertrain
     def check_keyset_values(terms, values)
       i = 0
       while i < terms.size
-        type = i == terms.size - 1 ? :integer : column_type(terms[i].keyset_column)
+        type = i < terms.size - 1 || text_key__id? ? column_type(terms[i].keyset_column) : :integer
         KeysetCursor.invalid! unless Cybertrain::DB::Dialect.relation_cursor_value?(type, values[i])
         i += 1
       end
@@ -163,7 +164,7 @@ module Cybertrain
 
       own_terms__copy
       ids.each { |id| @binds << id }
-      "#{OWN}#{Relation.quote_ident("id")} IN (#{ids.map { "?" }.join(", ")})"
+      "#{OWN}#{Relation.quote_ident(key_name__id)} IN (#{ids.map { "?" }.join(", ")})"
     end
 
     # Up to `limit` rows after `values` (all of them when empty), each as

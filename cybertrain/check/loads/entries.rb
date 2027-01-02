@@ -109,8 +109,9 @@ module Cybertrain
               method = @classes.chain(owner).method(action.action_name) or next
               ivars = {}
               code.as(owner) { code.run(method, NONE, ivars: ivars) }
-              dir = Gen::MailerScan.view_path(info.mailer_name)
-              @app.render_sites.page_keys(dir, action.action_name).each { |key| @loads.pages.mail(key, ivars) }
+              Gen::MailerScan.view_paths(info, @app.mailers).each do |dir|
+                @app.render_sites.page_keys(dir, action.action_name).each { |key| @loads.pages.mail(key, ivars) }
+              end
             end
           end
         end

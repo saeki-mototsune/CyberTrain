@@ -1,14 +1,20 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/class_macros"
+require "cybertrain/generator/concern_methods"
+require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/job_lift"
+require "cybertrain/generator/mailer_lift"
+require "cybertrain/generator/model_bases"
 
 module Cybertrain
   module Gen
     # gen/lifted/<path under app/> (docs/design.md D262): the rewritten copy of each file whose
       # closures ClosureLift made methods of, whose with_options it took apart
-      # or whose class method of 0.4 OldOpening read, and of each controller or
-      # model that loads such a file by require_relative. The application loads
-      # the copy in place of the file
+      # or whose class method of 0.4 OldOpening read, of each file under app/
+      # with a macro that ClassMacros writes out (D284), and of each of them
+      # that loads such a file by require_relative. The application loads the
+      # copy in place of the file
     # (Manifest); a file with nothing to lift has none and is loaded from
     # app/. A concern's copy is gen/concerns/** (ConcernsEmitter), which
     # every concern has.
@@ -17,7 +23,7 @@ module Cybertrain
     # backtrace's line is the file's up to the class's end; a method's
     # comment has the file and line of its closure.
     module LiftedFiles
-      # A controller's or a model's file: its path ("app/models/post.rb"),
+      # A file of the application: its path ("app/models/post.rb"),
       # the text to load and whether that differs from the file.
       class LiftedSource
         attr_reader :source_path, :source_text, :source_changed
@@ -41,24 +47,105 @@ module Cybertrain
       # "app/controllers/x.rb" => "gen/lifted/controllers/x.rb".
       def self.path_of(path) = "#{DIR}/#{path.delete_prefix("app/")}"
 
-      # The controllers and models as the scans read them.
-      def self.sources(controllers, models)
+      # The controllers and models as the scans read them, the jobs, the mailers, then the
+      # other files under root's app/ that hold a macro of ClassMacros or load
+      # a file by require_relative. `concerns`: the concerns, whose copies are
+      # ConcernsEmitter's.
+      def self.sources(root, controllers, models, concerns)
         out = Array.new(0) { LiftedSource.new("", "", false) }
-        controllers.each { |c| out << LiftedSource.new(ControllerScan.app_path(c.file), c.lift_text, c.lift_changed) }
+        controllers.each do |c|
+          from = Array.new(0) { 0 }
+          own = ConcernScan.own_concerns(c, controllers, concerns, from)
+          text = with_macros_of(ControllerScan.app_path(c.file), c.lift_text, own, from, c.include_lines)
+          out << source_of(ControllerScan.app_path(c.file), text, c.lift_changed || text != c.lift_text)
+        end
         models.each do |m|
-          out << LiftedSource.new(ControllerScan.app_path(m.file), m.lift.lift_text, m.lift.lift_changed?)
+          own = ConcernScan.concerns_named(m.concern_names, concerns)
+          # Ruby runs `included` in the topmost class that has the concern.
+          above = own.empty? ? Array.new(0) { "" } : ModelBases.concerns_above(m, models)
+          kept = ConcernScan.no_concern_infos
+          from = Array.new(0) { 0 }
+          own.each_with_index do |c, n|
+            next if above.include?(c.concern_name)
+
+            kept << c
+            from << m.concern_from[n].to_i
+          end
+          path = ControllerScan.app_path(m.file)
+          text = with_macros_of(path, m.lift.lift_text, kept, from, m.include_lines)
+          out << source_of(path, text, m.lift.lift_changed? || text != m.lift.lift_text)
+        end
+        add_jobs(out, "#{root}/app/jobs")
+        add_mailers(out, "#{root}/app/mailers")
+        read = concern_paths(concerns)
+        out.each { |s| read << s.source_path }
+        SourceText.ruby_files("#{root}/app").each do |file|
+          path = file.delete_prefix("#{root}/")
+          # A link to nothing is no matter to this.
+          next if read.include?(path) || !File.file?(file)
+
+          text = File.read(file)
+          next unless ClassMacros.in?(text) || text.include?("require_relative")
+
+          out << source_of(path, text, false)
         end
         out
       end
 
       # Adds the files of app/jobs as JobLift leaves them.
       def self.add_jobs(sources, dir)
-        SourceText.ruby_files(dir).each do |path|
-          source = SourceText.ruby_text(path)
-          text = JobLift.loaded(path, source)
-          sources << LiftedSource.new(ControllerScan.app_path(path), text, text != source)
+        SourceText.ruby_files(dir).each do |file|
+          source = SourceText.ruby_text(file)
+          text = JobLift.loaded(file, source)
+          path = ControllerScan.app_path(file)
+          ClassMacros.refuse_attributes(path, text) if JobLift.concern?(file)
+          sources << source_of(path, text, text != source)
         end
         nil
+      end
+
+      # Adds the files of app/mailers as MailerLift leaves them.
+      def self.add_mailers(sources, dir)
+        SourceText.ruby_files(dir).each do |file|
+          source = SourceText.ruby_text(file)
+          text = MailerLift.loaded(file, source)
+          path = ControllerScan.app_path(file)
+          ClassMacros.refuse_attributes(path, text) if MailerLift.concern?(file)
+          sources << source_of(path, text, text != source)
+        end
+        nil
+      end
+
+      # `text`, the file `path` of a class, with the methods of the macros in
+      # the `included` bodies of its concerns `own` after the `include` that
+      # brings each in: the one on line include_lines[from[n]].
+      def self.with_macros_of(path, text, own, from, include_lines)
+        return text if own.none? { |c| ClassMacros.in?(c.included_body.join) }
+
+        codes = SourceView.of(path, text).codes
+        lines = text.lines
+        added = Array.new(lines.size) { "" }
+        own.each_with_index do |c, n|
+          taken = Array.new(0) { "" }
+          ClassMacros.body_without(c, taken)
+          next if taken.empty?
+
+          written = ConcernMethods.qualified(c, taken.join("; "), ConcernMethods.constants_of(c))
+          at = include_lines[from[n].to_i].to_i - 1
+          added[at] = "#{added[at]}; #{written}"
+        end
+        out = +""
+        lines.each_with_index do |line, n|
+          more = added[n].to_s
+          # A comment on the line goes.
+          out << (more == "" ? line : "#{line[0, codes[n].to_s.rstrip.size]}#{more}\n")
+        end
+        out
+      end
+
+      def self.source_of(path, text, changed)
+        written = ClassMacros.expand(path, text)
+        LiftedSource.new(path, written, changed || written != text)
       end
 
       # The application's paths of the files that have a copy: those with
@@ -116,12 +203,22 @@ module Cybertrain
             line = copied_require(path, File.read(file), copied)
             next if line.zero?
 
+            wanted = copied.find { |one| copied_require(path, File.read(file), [one]) == line }.to_s
             msg = "#{path}:#{line}: gen loads this file from its copy under #{DIR}, so this line would load it a " \
                   "second time; remove it (gen/app.rb loads the controllers and the models)"
+            unless loaded?(wanted)
+              msg = "#{path}:#{line}: #{wanted} has a macro that gen writes out in a copy of the file; load the " \
+                    "copy: #{path_of(wanted)}"
+            end
             raise ArgumentError, msg
           end
         end
         nil
+      end
+
+      # Whether gen/app.rb loads the file `path` of app/ by itself (Manifest).
+      def self.loaded?(path)
+        %w[controllers models helpers components jobs mailers validators forms].include?(path.split("/")[1].to_s)
       end
 
       # The copy's path => its source, for the files that have one.

@@ -5,46 +5,53 @@ require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/job_scan"
+require "cybertrain/generator/mailer_body"
+require "cybertrain/generator/mailer_lift"
 
 module Cybertrain
   module Gen
     # One action of a mailer class: its name, its parameter list as
     # written between the parentheses (`user, greeting = "Hi", copy: false`,
-    # "" for none), and the arguments that pass those parameters on
-    # (`user, greeting, copy: copy`).
+    # "" for none). A `*` or `**` without a name has one there.
     class MailerAction
-      attr_reader :action_name, :action_params, :action_args
+      attr_reader :action_name, :action_params
 
-      def initialize(action_name, action_params, action_args)
+      def initialize(action_name, action_params)
         @action_name = action_name
         @action_params = action_params
-        @action_args = action_args
       end
     end
 
-    # What the scan found for one mailer class (docs/design.md D98): its
-    # full name and file, its superclass's full name
-    # ("Cybertrain::Mailer::Base", "ApplicationMailer" or another mailer),
-    # its public actions, the instance variables its methods assign, its
-    # `default from:` expression ("" without one), its `layout` (the name;
-    # "" for `layout false`; layout_declared false without the line), and
-    # the keyword of each enclosing name segment (JobInfo#scope_keywords).
+    # What the scan found for one mailer class (docs/design.md D98, D292):
+    # its full name and file, its superclass's full name
+    # ("Cybertrain::Mailer::Base", "ActionMailer::Base", "ApplicationMailer"
+    # or another mailer), what its body declares and defines (MailerBody), the
+    # keyword of each enclosing name segment (JobInfo#scope_keywords) and its
+    # name as its line has it (JobInfo#own_name).
     class MailerInfo
-      attr_reader :mailer_file, :mailer_name, :mailer_super, :mailer_actions, :mailer_ivars, :mailer_from,
-                  :mailer_layout_name, :mailer_layout_declared, :mailer_scopes
+      attr_reader :mailer_file, :mailer_name, :mailer_super, :mailer_body, :mailer_scopes, :mailer_own
 
-      def initialize(mailer_file, mailer_name, mailer_super, mailer_actions, mailer_ivars, mailer_from,
-                     mailer_layout_name, mailer_layout_declared, mailer_scopes)
+      def initialize(mailer_file, mailer_name, mailer_super, mailer_body, mailer_scopes, mailer_own)
         @mailer_file = mailer_file
         @mailer_name = mailer_name
         @mailer_super = mailer_super
-        @mailer_actions = mailer_actions
-        @mailer_ivars = mailer_ivars
-        @mailer_from = mailer_from
-        @mailer_layout_name = mailer_layout_name
-        @mailer_layout_declared = mailer_layout_declared
+        @mailer_body = mailer_body
         @mailer_scopes = mailer_scopes
+        @mailer_own = mailer_own
       end
+
+      def mailer_actions = @mailer_body.mailer_actions
+
+      def mailer_ivars = @mailer_body.mailer_ivars
+
+      # The name of a layout written as a String, "" for none.
+      def mailer_layout_name
+        code = @mailer_body.mailer_layout_code
+        code.start_with?("\"") ? code[1, code.size - 2].to_s : ""
+      end
+
+      # Whether a method answers the layout's name.
+      def mailer_layout_method? = @mailer_body.mailer_layout_code.end_with?(".to_s")
     end
 
     # Reads app/mailers/**/*.rb as text (docs/design.md D4, D98), as JobScan
@@ -55,36 +62,57 @@ module Cybertrain
     # up to a `public` one is skipped, and so is `private def x`), each
     # with its parameter list on its line (or continued over the lines its
     # parentheses stay open), the `@name =` assignments of its whole body,
-    # `default from: EXPR` on one line, and `layout "name"` / `layout
-    # false`. A module (the mailers `generate authentication` writes) or a
-    # class that descends from none of these is left alone. A superclass
-    # must load before its subclass: application_mailer.rb loads first,
-    # then the other files in path order.
+    # its declarations (MailerDeclarations) and those of the concerns of
+    # app/mailers/concerns it includes. The files are read as MailerLift
+    # leaves them: a closure is a method's name. A module (the mailers
+    # `generate authentication` writes) or a class that descends from none of
+    # these is left alone. A superclass must load before its subclass:
+    # application_mailer.rb loads first, then the other files in path order.
     module MailerScan
       class Error < StandardError
       end
 
       BASE = "Cybertrain::Mailer::Base"
-      MACROS = ["default", "layout"].freeze
+      # BASE and its other name (cybertrain/action_mailer.rb).
+      BASES = [BASE, "ActionMailer::Base"].freeze
+      MACROS = MailerLift::MACROS
 
       # The instance methods Mailer::Base defines and gen/mailers.rb writes:
       # an action may not take one of these names (script/check-reserved-names
       # keeps the list in step with cybertrain/mailer/base.rb).
-      RESERVED_ACTIONS = ["action_name", "attachments", "email_address_with_name", "mail", "mailer_class_name",
-                          "mailer_default_from",
-                          "mailer_layout", "mailer_path", "mailer_result", "mailer_setup", "params", "view_assigns"]
+      RESERVED_ACTIONS = ["action_name", "attachments", "call_helper_method", "default_i18n_subject",
+                          "deliver_callbacks", "email_address_with_name", "find_view", "headers",
+                          "helper_method?", "mail", "mail_format=", "mail_halted?", "mail_halts?",
+                          "mail_options", "mail_rescued?", "mail_views", "mailer_class_name", "mailer_default",
+                          "mailer_default_names", "mailer_layout", "mailer_path", "mailer_process",
+                          "mailer_result", "mailer_setup", "mailer_view_dirs", "message", "missing_view",
+                          "params", "process", "render", "render_named", "render_parts", "render_view",
+                          "rescue_mail", "view_assigns"]
 
       # The class methods gen/mailers.rb writes, Mailer::Base's macros, and
       # the class's own constructor: no action may be named so either.
-      RESERVED_CLASS_METHODS = ["default", "default_subject", "layout", "new", "with"]
+      RESERVED_CLASS_METHODS = ["after_action", "after_deliver", "around_action", "around_deliver",
+                                "before_action", "before_deliver", "default", "deliveries", "helper",
+                                "helper_method", "html_body?", "layout", "new", "perform_deliveries",
+                                "perform_deliveries=", "register_interceptor", "register_observer",
+                                "rescue_from", "skip_after_action", "skip_around_action", "skip_before_action", "with"]
+      # A `def` behind a visibility or `helper_method`, in order.
+      DEF_LINE = /\A((?:(?:private|protected|public|helper_method)\s+)*)def\s/
+      INCLUDE = /\Ainclude[\s(]+([A-Z][\w:]*(?:\s*,\s*[A-Z][\w:]*)*)\s*\)?\z/
 
       def self.empty_action
-        MailerAction.new("", "", "")
+        MailerAction.new("", "")
       end
 
       def self.empty_info
-        MailerInfo.new("", "", "", Array.new(0) { empty_action }, Array.new(0) { "" }, "", "", false,
-                       Array.new(0) { "" })
+        MailerInfo.new("", "", "", MailerBody.new, Array.new(0) { "" }, "")
+      end
+
+      # The text of a file of app/mailers as the scan reads it.
+      def self.mailer_text(path)
+        MailerLift.lifted(path, SourceText.ruby_text(path)).lift_text
+      rescue ArgumentError => e
+        raise Error, e.message
       end
 
       # Every mailer class under dir (app/mailers), in load order.
@@ -96,17 +124,59 @@ module Cybertrain
         base_file = "#{dir}/application_mailer.rb"
         ordered = Array.new(0) { "" }
         ordered << base_file if files.include?(base_file)
-        files.each { |path| ordered << path unless path == base_file }
+        files.each { |path| ordered << path unless path == base_file || MailerLift.concern?(path) }
         spans = Array.new(0) { JobScan.empty_class }
-        ordered.each { |path| JobScan.class_definitions(path, SourceText.ruby_text(path)).each { |d| spans << d } }
+        ordered.each { |path| JobScan.class_definitions(path, mailer_text(path)).each { |d| spans << d } }
         parents = mailer_parents(spans)
+        return infos if parents.all? { |parent| parent == "" }
+
+        names = Array.new(0) { "" }
+        concerns = Array.new(0) { MailerBody.new }
+        errors = error_classes(dir, files, base_file)
+        files.each do |path|
+          next unless MailerLift.concern?(path)
+
+          names << JobScan.concern_name(path, "#{dir}/concerns/")
+          concerns << scan_concern(path, names.last.to_s, errors)
+        end
         spans.each_with_index do |d, i|
           next if parents[i] == ""
 
           check_parent(d, spans, parents[i], ordered)
-          infos << scan_body(d, mailer_view(d.defined_file, SourceText.ruby_text(d.defined_file)), parents[i])
+          view = mailer_view(d.defined_file, mailer_text(d.defined_file))
+          refuse_outside(d.defined_file, view)
+          body = MailerBody.new
+          read_body(body, view, d, names, concerns, errors) unless d.defined_one_line
+          infos << MailerInfo.new(d.defined_file, d.defined_name, parents[i], body, d.defined_scopes, d.defined_own)
         end
         infos
+      end
+
+      # What a `rescue_from` may name (JobScan.resolve_class): the classes of
+      # the application, and the files that are loaded before the mailers.
+      class ErrorClasses
+        attr_reader :known_classes, :known_early, :known_base
+
+        def initialize(known_classes, known_early, known_base)
+          @known_classes = known_classes
+          @known_early = known_early
+          @known_base = known_base
+        end
+      end
+
+      def self.error_classes(dir, files, base_file)
+        app = File.dirname(dir)
+        root = File.dirname(app)
+        early = SourceText.ruby_files("#{app}/models") + SourceText.ruby_files("#{app}/jobs")
+        JobScan.config_files(root).each { |path| early << path unless early.include?(path) }
+        sources = SourceText.ruby_files(app)
+        (SourceText.ruby_files("#{root}/lib") + early).each { |path| sources << path unless sources.include?(path) }
+        defined = Array.new(0) { JobScan.empty_class }
+        sources.each do |path|
+          text = files.include?(path) ? mailer_text(path) : SourceText.ruby_text(path)
+          JobScan.class_definitions(path, text).each { |d| defined << d }
+        end
+        ErrorClasses.new(defined, early, base_file)
       end
 
       # SourceView's refusal as an Error of this scan.
@@ -117,30 +187,18 @@ module Cybertrain
       end
 
       # Raises Error for a macro of a mailer's file outside every class,
-      # where scan_body does not look (D190).
+      # where read_body does not look (D190), and for one on a `class` line.
       def self.refuse_outside(file, view)
-        at = Unread.outside_line(view, MACROS, Unread.class_spans(view))
-        return nil if at == 0
-
-        macro = Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS)
-        raise Error, "#{file}:#{at}: " + Unread.outside_text(view, macro)
-      end
-
-      # Raises Error for a macro of line `number` that scan_body passes over:
-      # behind another statement, or below an `end` that is not aligned with
-      # its `def` (def_indent, -1 outside a method).
-      def self.refuse_unread(file, view, number, def_indent)
-        raw = view.codes[number - 1].to_s
-        code = raw.strip
-        macro = Unread.macro_at(code, MACROS)
-        if def_indent >= 0
-          return nil if macro == "" || SourceText.indent_of(raw) > def_indent
-
-          raise Error, "#{file}:#{number}: " + Unread.swallowed_text(macro)
+        spans = Unread.class_spans(view)
+        at = Unread.outside_line(view, MACROS, spans)
+        unless at == 0
+          macro = Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS)
+          raise Error, "#{file}:#{view.origin_of(at)}: " + Unread.outside_text(view, macro)
         end
-        hidden = Unread.hidden_macro(code, MACROS, macro == "")
-        raise Error, "#{file}:#{number}: " + Unread.hidden_text(hidden) if hidden != ""
-
+        spans.each do |span|
+          hidden = Unread.hidden_macro(view.codes[span.span_first - 1].to_s.strip, MACROS, false)
+          raise Error, "#{file}:#{view.origin_of(span.span_first)}: " + Unread.hidden_text(hidden) if hidden != ""
+        end
         nil
       end
 
@@ -171,7 +229,7 @@ module Cybertrain
         return "" if written == ""
 
         name = written.start_with?("::") ? written[2, written.size - 2].to_s : written
-        return BASE if name == BASE
+        return name if BASES.include?(name)
 
         JobScan.lexical_candidates(written, d.defined_name).each do |candidate|
           spans.each_with_index do |other, j|
@@ -185,7 +243,7 @@ module Cybertrain
 
       # A mailer whose mailer superclass loads after it is refused.
       def self.check_parent(d, spans, parent, ordered)
-        return nil if parent == BASE
+        return nil if BASES.include?(parent)
 
         spans.each do |p|
           next unless p.defined_name == parent
@@ -202,97 +260,143 @@ module Cybertrain
         nil
       end
 
-      # The body of mailer class `d`: its actions, macros and ivars, with
-      # nested classes and modules skipped (a nested mailer is a span of
-      # its own) and method bodies read for ivars only.
-      def self.scan_body(d, view, parent)
+      # What the concern `name` declares in its `included do` and defines.
+      def self.scan_concern(path, name, errors)
+        view = mailer_view(path, mailer_text(path))
+        body = MailerBody.new
+        none = Array.new(0) { "" }
+        own = name.split("::").last.to_s
+        view.codes.each_with_index do |code, i|
+          if code.match?(JobLift::INCLUDED)
+            block = DefinedClass.new(name, path, i + 1, "", SourceText.indent_of(code), false, none)
+            read_body(body, view, block, none, Array.new(0) { body }, errors)
+          elsif code.match?(JobLift::CLASS_METHODS)
+            body.mailer_modules << name
+          elsif code.strip.start_with?("module ") && code.strip.split("::").last.to_s.delete_prefix("module ") == own
+            block = DefinedClass.new(name, path, i + 1, "", SourceText.indent_of(code), false, none)
+            read_body(body, view, block, none, Array.new(0) { body }, errors)
+          end
+        end
+        body
+      end
+
+      # Reads the body of mailer class `d` into `body`: its declarations,
+      # actions, methods and instance variables, with nested classes and
+      # modules skipped (a nested mailer is a span of its own) and method
+      # bodies read for instance variables only.
+      def self.read_body(body, view, d, names, concerns, errors)
         file = d.defined_file
-        lines = view.lines
-        refuse_outside(file, view)
-        refuse_unread(file, view, d.defined_line, -1)
-        class_indent = d.defined_indent
         skip_indent = -1
         def_indent = -1
         hidden = false
-        actions = Array.new(0) { empty_action }
-        ivars = Array.new(0) { "" }
-        from = ""
-        layout_name = ""
-        layout_declared = false
-        lineno = d.defined_line
-        while !d.defined_one_line && lineno < lines.size
-          raw = lines[lineno]
-          lineno += 1
-          line = raw.strip
-          next if line == "" || line.start_with?("#")
+        i = d.defined_line
+        while i < view.codes.size
+          code = view.codes[i].to_s
+          at = i
+          i += 1
+          line = code.strip
+          next if line == ""
 
-          indent = SourceText.indent_of(raw)
+          indent = SourceText.indent_of(code)
           if skip_indent >= 0
             skip_indent = -1 if indent == skip_indent && SourceText.closing_end?(line)
             next
           end
-          break if indent <= class_indent && SourceText.closing_end?(line)
+          break if indent <= d.defined_indent && SourceText.closing_end?(line)
 
-          ControllerScan.ivar_names(view.assignment_code(lineno - 1)).each { |n| ivars << n unless ivars.include?(n) }
-          refuse_unread(file, view, lineno, def_indent)
+          ControllerScan.ivar_names(view.assignment_code(at)).each do |n|
+            body.mailer_ivars << n unless body.mailer_ivars.include?(n)
+          end
+          place = "#{file}:#{view.origin_of(at + 1)}"
+          macro = Unread.macro_at(line, MACROS)
           if def_indent >= 0
+            raise Error, "#{place}: " + Unread.swallowed_text(macro) if macro != "" && indent <= def_indent
+
             def_indent = -1 if indent <= def_indent && SourceText.closing_end?(line)
             next
           end
-          if SourceText.opens_block?(line)
+          behind = Unread.hidden_macro(line, MACROS, macro == "")
+          raise Error, "#{place}: " + Unread.hidden_text(behind) if behind != ""
+
+          if SourceText.opens_block?(line) || code.match?(JobLift::INCLUDED) || code.match?(JobLift::CLASS_METHODS)
             skip_indent = indent unless SourceText.one_line_block?(line)
             next
           end
-          if line == "private" || line == "protected"
-            hidden = true
+          hidden = line != "public" if %w[private protected public].include?(line)
+          if macro != ""
+            last = view.statement_end(at)
+            defines = line.match?(DEF_LINE)
+            last = at if defines
+            i = last + 1
+            from = errors_at(errors, d, view, at)
+            declare(body, macro, view.text_of(at, last), view.code_of(at, last), place, from)
+            next unless defines
+          end
+          included = line.match(INCLUDE)
+          unless included.nil?
+            included[1].to_s.split(",").each { |written| include_concern(body, d, written.strip, names, concerns) }
             next
           end
-          if line == "public"
-            hidden = false
-            next
-          end
-          text = line
-          inline_hidden = false
-          inline_public = false
-          words = ["private ", "protected ", "public "]
-          w = 0
-          while w < words.size
-            word = words[w]
-            if text.start_with?(word) && text[word.size, text.size - word.size].to_s.lstrip.start_with?("def ")
-              inline_hidden = word != "public "
-              inline_public = word == "public "
-              text = text[word.size, text.size - word.size].to_s.lstrip
-            end
-            w += 1
-          end
-          if text.start_with?("def ")
-            joined = text
-            j = lineno
-            while HelperScan.open_parens(joined) > 0 && j < lines.size
-              joined = "#{joined} #{lines[j].to_s.strip}"
-              j += 1
-            end
-            name = ModelScan.def_name(joined)
-            if (inline_public || !hidden) && !inline_hidden && action_name?(name)
-              actions << action_at(file, lineno, joined, name)
-            elsif text.start_with?("def self.")
-              reserved_class_method!(file, lineno, text)
-            end
-            def_indent = indent if ModelScan.def_opens_body?(joined)
-            lineno = j if j > lineno
-            next
-          end
-          if macro?(line, "default")
-            raise Error, "#{file}:#{lineno}: default is declared twice" unless from == ""
+          words = line.match(DEF_LINE)
+          next if words.nil?
 
-            from = default_from(file, lineno, line)
-          elsif macro?(line, "layout")
-            layout_name = layout_value(file, lineno, line)
-            layout_declared = true
-          end
+          read_def(body, view, d, at, words[1].to_s, hidden)
+          def_indent = indent if ModelScan.def_opens_body?(line.delete_prefix(words[1].to_s))
         end
-        MailerInfo.new(file, d.defined_name, parent, actions, ivars, from, layout_name, layout_declared,
-                       d.defined_scopes)
+        nil
+      end
+
+      def self.include_concern(body, d, written, names, concerns)
+        JobScan.lexical_candidates(written, "#{d.defined_name}::_").each do |name|
+          k = names.index(name)
+          next if k.nil?
+
+          body.absorb(concerns[k])
+          return nil
+        end
+        nil
+      end
+
+      def self.errors_at(errors, d, view, at)
+        JobErrorNames.new(d.defined_file, at + 1, view.origin_of(at + 1), d.defined_name, errors.known_classes,
+                          errors.known_early, errors.known_base)
+      end
+
+      def self.declare(body, macro, text, code, place, errors)
+        MailerDeclarations.read_declaration(body, macro, text, code, place, errors)
+      rescue ArgumentError => e
+        raise Error, e.message
+      rescue JobScan::Error => e
+        # JobScan.resolve_class's refusal.
+        text = e.message.sub("before this job", "before this mailer")
+        raise Error, text.sub("app/jobs/application_job.rb", "app/mailers/application_mailer.rb")
+      end
+
+      # Notes the method that line `at` (an index) defines; `words` stands
+      # before its `def`.
+      def self.read_def(body, view, d, at, words, hidden)
+        text = view.lines[at].to_s.strip
+        text = text[words.size, text.size - words.size].to_s
+        k = at + 1
+        while HelperScan.open_parens(text) > 0 && k < view.lines.size
+          text = "#{text} #{view.lines[k].to_s.strip}"
+          k += 1
+        end
+        line = view.origin_of(at + 1)
+        name = ModelScan.def_name(text)
+        if name == ""
+          reserved_class_method!(d.defined_file, line, text) if text.start_with?("def self.")
+          return nil
+        end
+        body.mailer_methods[name] = MailerMethod.new(d.defined_file, line, text)
+        hidden = words.include?("private ") || words.include?("protected ") || (hidden && !words.include?("public "))
+        return nil if hidden || !action_name?(name) || name.match?(MailerDeclarations::LIFTED)
+        # A module's method is no action of the concern itself, but of the
+        # class that includes it, as in Rails.
+        return nil if body.mailer_actions.any? { |a| a.action_name == name }
+
+        body.mailer_actions << action_at(d.defined_file, line, text, name)
+        nil
       end
 
       # A name an action may have: a plain method name (not a setter, an
@@ -320,27 +424,27 @@ module Cybertrain
               !rest.lstrip.start_with?("#") && rest.strip != ""
           params = MailerScan.before_semicolon(HelperScan.strip_comment(rest)).strip
         end
-        args = Array.new(0) { "" }
+        written = Array.new(0) { "" }
         HelperScan.split_params(params).each do |raw_param|
           param = raw_param.strip
           next if param == ""
 
-          if param.start_with?("*") || param.start_with?("&") || param == "..."
-            message = "#{file}:#{lineno}: #{name}: a mailer action takes named parameters only (no *, ** or &), " \
-                      "so gen/mailers.rb can pass them on"
+          if param.start_with?("&") || param == "..."
+            message = "#{file}:#{lineno}: #{name}: a mailer action takes no block and no `...`: its mail may be built " \
+                      "later, by a job"
             raise Error, message
           end
-          km = param.match(/\A([a-z_]\w*):/)
-          if km
-            args << "#{km[1]}: #{km[1]}"
-          else
-            om = param.match(/\A([a-z_]\w*)/)
-            raise Error, "#{file}:#{lineno}: #{name}: cannot read the parameter '#{param}'" if om.nil?
-
-            args << om[1].to_s
-          end
+          param = "*rest__args" if param == "*"
+          param = "**rest__options" if param == "**"
+          written << param
         end
-        MailerAction.new(name, params, args.join(", "))
+        text = written.join(", ")
+        begin
+          JobParams.list_of(text)
+        rescue ArgumentError => e
+          raise Error, "#{file}:#{lineno}: #{e.message.sub("perform:", "#{name}:")}"
+        end
+        MailerAction.new(name, text)
       end
 
       # `text` up to its first `;` outside quotes and brackets (the end of a
@@ -377,59 +481,6 @@ module Cybertrain
         raise Error, "#{file}:#{lineno}: #{name} is a class method gen/mailers.rb writes into every mailer; give the method another name"
       end
 
-      # Whether `line` calls `word` as a macro (`default from: ...`,
-      # `layout("mailer")`), not a local of that name.
-      def self.macro?(line, word)
-        return false unless line.start_with?(word)
-
-        rest = line[word.size, line.size - word.size].to_s
-        return false unless rest.start_with?(" ") || rest.start_with?("(")
-
-        tail = rest.lstrip
-        !(tail.start_with?("=") && !tail.start_with?("=>")) && !tail.start_with?(".")
-      end
-
-      # The expression of `default from: EXPR` (one line, from: alone).
-      def self.default_from(file, lineno, line)
-        bad = "#{file}:#{lineno}: #{line} -- write `default from: \"address\"` on one line (only from: is read)"
-        text = HelperScan.strip_comment(line).strip
-        raise Error, bad if ModelScan.continued?(text)
-
-        rest = text["default".size, text.size - "default".size].to_s.strip
-        if rest.start_with?("(")
-          raise Error, bad unless rest.end_with?(")")
-
-          rest = rest[1, rest.size - 2].to_s.strip
-        end
-        parts = HelperScan.split_params(rest)
-        raise Error, bad unless parts.size == 1
-
-        piece = parts[0].to_s.strip
-        raise Error, bad unless piece.start_with?("from:")
-
-        value = piece[5, piece.size - 5].to_s.strip
-        raise Error, bad if value == ""
-
-        value
-      end
-
-      # `layout "mailer"` -> "mailer"; `layout false` -> "".
-      def self.layout_value(file, lineno, line)
-        text = HelperScan.strip_comment(line).strip
-        rest = text["layout".size, text.size - "layout".size].to_s.strip
-        if rest.start_with?("(") && rest.end_with?(")")
-          rest = rest[1, rest.size - 2].to_s.strip
-        end
-        return "" if rest == "false"
-
-        size = ModelScan.quoted_literal?(rest) ? ModelScan.literal_size(rest) : 0
-        if size == 0 || size != rest.size
-          raise Error, "#{file}:#{lineno}: #{line} -- write layout \"name\" (a literal String) or layout false"
-        end
-
-        ModelScan.literal_text(rest).to_s
-      end
-
       # The subject a mail without one gets when the dictionary has none
       # ("welcome_email" -> "Welcome email"), as Mailer::Base.default_subject
       # writes it.
@@ -445,11 +496,50 @@ module Cybertrain
         Inflector.underscore(name)
       end
 
+      # As JobScan.class_names.
+      def self.class_names(root)
+        scan_dir("#{root}/app/mailers").map { |info| JobScan::WrittenName.new(info.mailer_name, info.mailer_own) } +
+          JobScan.concern_names("#{root}/app/mailers/concerns")
+      end
+
+      # As JobScan.framework_files, for the classes the `rescue_from`s name.
+      def self.framework_files(infos)
+        files = Array.new(0) { "" }
+        infos.each do |info|
+          info.mailer_body.mailer_rescues.each do |taken|
+            taken.taken_errors.each do |name|
+              file = JobScan.framework_file(name)
+              next if file == "" || files.include?(file) || JobScan::PRELOADED_FILES.include?(file)
+
+              files << file
+            end
+          end
+        end
+        files.sort
+      end
+
+      # The directories of app/views the class's views are in, each with its
+      # "/": what an ancestor prepends after the class's own, and what it
+      # appends before.
+      def self.view_dirs(info, infos)
+        dirs = [""]
+        ([info] + ancestors(info, infos)).reverse.each do |owner|
+          dirs = owner.mailer_body.mailer_prepended + dirs + owner.mailer_body.mailer_appended
+        end
+        dirs.uniq
+      end
+
+      # Where the views of its actions may be ("user_mailer",
+      # "mailers/user_mailer").
+      def self.view_paths(info, infos)
+        view_dirs(info, infos).map { |dir| "#{dir}#{view_path(info.mailer_name)}" }
+      end
+
       # The mailers `info` inherits from, nearest first.
       def self.ancestors(info, infos)
         out = Array.new(0) { empty_info }
         name = info.mailer_super
-        while name != BASE && out.size < infos.size
+        while !BASES.include?(name) && out.size < infos.size
           found = false
           infos.each do |other|
             next unless other.mailer_name == name

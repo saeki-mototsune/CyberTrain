@@ -544,21 +544,14 @@ test "a rebuild refuses a table with constructs the schema does not model" do
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, post_id INTEGER REFERENCES posts(id) ON UPDATE CASCADE)")
   assert_equal "#{prefix}an ON DELETE SET DEFAULT action#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, post_id INTEGER REFERENCES posts(id) ON DELETE SET DEFAULT)")
-  assert_equal "#{prefix}a foreign key to posts(title)#{suffix}",
-               refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, post_title VARCHAR REFERENCES posts(title))")
-  assert_equal "#{prefix}a foreign key to posts(title)#{suffix}",
-               refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, t VARCHAR, FOREIGN KEY (t) REFERENCES \"posts\" (\"title\"))")
+  assert_equal "#{prefix}a foreign key to posts(id, title)#{suffix}",
+               refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, n INTEGER, t VARCHAR, FOREIGN KEY (n, t) REFERENCES \"posts\" (\"id\", \"title\"))")
   assert_equal "#{prefix}the untyped column stuff#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, stuff)")
   assert_equal "#{prefix}the untyped column stuff#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT, \"stuff\" NOT NULL DEFAULT 1)")
   assert_equal "#{prefix}a primary key on code#{suffix}",
-               refusal("CREATE TABLE things (code TEXT PRIMARY KEY, note TEXT)")
-  # Rails' id: :uuid / id: :string: the rebuild would make id an INTEGER.
-  assert_equal "#{prefix}a non-integer primary key on id#{suffix}",
-               refusal("CREATE TABLE things (\"id\" varchar NOT NULL PRIMARY KEY, note TEXT)")
-  assert_equal "#{prefix}a non-integer primary key on id#{suffix}",
-               refusal("CREATE TABLE things (id TEXT PRIMARY KEY, note TEXT)")
+               refusal("CREATE TABLE things (code DATE PRIMARY KEY, note TEXT)")
   assert_equal "#{prefix}the table option WITHOUT#{suffix}",
                refusal("CREATE TABLE things (id INTEGER PRIMARY KEY, note TEXT) WITHOUT ROWID")
   assert_equal "#{prefix}an ON CONFLICT clause#{suffix}",

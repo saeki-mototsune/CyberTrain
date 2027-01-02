@@ -739,10 +739,11 @@ module Cybertrain
         option_names(option[at + 1, option.size - at - 1].to_s.strip)
       end
 
-      # The names of `:a`, `[:a, :b]` or `%i[a b]`, [] for anything else.
+      # The names of `:a`, `[:a, :b]` or `%i[a b]` (`%i(a b)`), [] for anything
+      # else.
       def self.option_names(value)
         list = value
-        if value.end_with?("]") && value.start_with?("%i[")
+        if value.start_with?("%i") && %w|[] () {} <>|.include?("#{value[2, 1]}#{value[value.size - 1, 1]}")
           return value[3, value.size - 4].to_s.split
         elsif value.end_with?("]") && value.start_with?("[")
           list = value[1, value.size - 2].to_s

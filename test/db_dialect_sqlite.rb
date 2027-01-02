@@ -55,7 +55,7 @@ test "upsert_tail is ON CONFLICT ... DO UPDATE SET c = excluded.c, DO NOTHING wi
   assert_equal " ON CONFLICT (`x`, `y`) DO NOTHING", Dialect.upsert_tail(["`x`", "`y`"], Array.new(0) { "" })
   assert_equal " ON CONFLICT (`k`) DO UPDATE SET `n` = `n` + 1",
                Dialect.bulk_writes_upsert_tail(["`k`"], ["`n` = `n` + 1"])
-  assert_equal " ON CONFLICT DO NOTHING", Dialect.bulk_writes_ignore_tail
+  assert_equal " ON CONFLICT DO NOTHING", Dialect.bulk_writes_ignore_tail("id")
   assert_equal " RETURNING `id`, `title`", Dialect.bulk_writes_returning_tail(["`id`", "`title`"])
   assert_equal true, Dialect.returning?
 end

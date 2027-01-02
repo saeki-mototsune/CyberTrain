@@ -1,0 +1,13 @@
+ok   the checked-in files are what gen writes
+ok   gen/app.rb opens the modules that only a file's name and directory make
+ok   default gives a mail what its call does not, Arrays as a list
+ok   the views call the mailer's helper methods, in the layout a lambda names
+ok   an around callback with a condition, and a block that names the parts
+ok   content_type makes the body the HTML part
+ok   a before callback that renders the mail ends the action, the after callbacks too
+ok   a before callback whose mail has a body: lets the action run
+ok   rescue_from takes an error of the action; the mail is skipped
+ok   a line break in a header's value is refused when it is sent
+ok   headers of a thread, a skipped callback
+ok   a mailer named in a class: a concern, an appended view path, splats
+12 tests, 46 assertions, 0 failures

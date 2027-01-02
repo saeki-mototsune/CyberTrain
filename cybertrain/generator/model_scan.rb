@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/ident"
 require "cybertrain/generator/association_options"
+require "cybertrain/generator/class_macros"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/model_bases"
 require "cybertrain/generator/enum_scan"
@@ -792,6 +793,10 @@ module Cybertrain
         grouped__calc grouped_binds__calc grouped_sql__calc joined_column__calc joined_with__calc knows_columns__calc?
         loaded_cells__calc maximum minimum named_column__calc names__calc no_rows__calc operation__calc plucked__calc
         read_cell__calc refuse_column__calc repeated_include__calc sql_column__calc typed_cell
+        primary_key primary_key= implicit_order_column implicit_order_column= collection_text_ids nested_text_id
+        asked_key__id cell_key__id collection_ids__id default_order__id given_id__write id_asked__find
+        id_order__order? id_rows__id implicit_order__id key_name__id key_named__bulk keyed_row__bulk keyed_rows__bulk
+        set_default_order__id text_key__id? uuid_key__id?
         hash inspect to_s then raise fail
       ]
 
@@ -1136,6 +1141,15 @@ module Cybertrain
                   concern_names << inner
                   concern_from << includes.size - 1
                 end
+              end
+            end
+          elsif def_indent < 0 && ClassMacros.in?(line)
+            ClassMacros.methods_at(view, lineno - 1, ControllerScan.app_path(file), source).each do |name|
+              defined << name unless defined.include?(name)
+              if name.end_with?("=")
+                writers << name.delete_suffix("=")
+              elsif !hidden_def && !methods.include?(name)
+                methods << name
               end
             end
           elsif def_indent < 0 && ModelBases.database_call?(line)

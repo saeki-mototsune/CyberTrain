@@ -87,6 +87,9 @@ module Cybertrain
           return own if own.nil? || own != UNDEFINED
         end
         context = @sites.context(key)
+        # A mailer's `helper_method`, where no request renders the template.
+        return nil if (context.nil? || context.detached) && mailer_helper?(use.name)
+
         above = @helpers[use.name] || UNDEFINED
         tables = controllers(key).map { |name| @routed.helper_methods(name) }
         return nil if tables.include?(nil)
@@ -115,6 +118,8 @@ module Cybertrain
       end
 
       private
+
+      def mailer_helper?(name) = @app.mailers.any? { |info| info.mailer_body.mailer_helpers.include?(name) }
 
       def component_meaning(info, use)
         # A block given to a component, or a partial it renders: whose

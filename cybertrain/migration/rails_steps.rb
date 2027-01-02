@@ -17,13 +17,13 @@ module Cybertrain
         decimal: :decimal, numeric: :decimal, boolean: :boolean, bool: :boolean,
         datetime: :datetime, timestamp: :datetime, timestamptz: :datetime,
         date: :date, binary: :binary, blob: :binary, json: :json, jsonb: :json,
-        exact_decimal: :exact_decimal
+        exact_decimal: :exact_decimal, uuid: :string
       }.freeze
       ENDS = "a column for each end"
       NUMBERS = "t.float for each number"
       # What to write for the types of other databases.
       OTHER_TYPES = {
-        uuid: "t.string with limit: 36", inet: "t.string", cidr: "t.string", citext: "t.string",
+        inet: "t.string", cidr: "t.string", citext: "t.string",
         hstore: "t.json", tsvector: "a virtual table for the search (execute)", vector: "t.binary or t.json",
         time: "t.string or t.integer", virtual: "the expression in the model",
         macaddr: "t.string", ltree: "t.string", enum: "t.string", bit: "t.integer", bit_varying: "t.binary",
@@ -34,7 +34,8 @@ module Cybertrain
         tinyint: "t.integer, or t.boolean", tinytext: "t.text", mediumtext: "t.text", longtext: "t.text",
         tinyblob: "t.binary", mediumblob: "t.binary", longblob: "t.binary"
       }.freeze
-      PLAIN_IDS = [:primary_key, :integer, :bigint, :serial, :bigserial].freeze
+      KEYS = [:primary_key, :integer, :bigint, :serial, :bigserial, :uuid, :string].freeze
+      REFERENCES = [:integer, :bigint, :uuid, :string].freeze
       # Rails' longest derived index name, in bytes.
       LONGEST_NAME = 62
 
@@ -56,7 +57,7 @@ module Cybertrain
           scale = -1
         end
         o.refuse("no column is an array here; use t.json, or a table of its own") if o.flag(:array, false)
-        o.refuse("the primary key is always id") if o.flag(:primary_key, false)
+        o.refuse("a table that exists keeps its primary key") if o.flag(:primary_key, false)
         not_kept(o, "a column", [:collation, :comment, :unsigned, :size, :charset, :after, :first])
         default = ColumnDefault.sql(o.value(:default), kind)
         null = o.flag(:null, true)
@@ -78,7 +79,7 @@ module Cybertrain
       def limit_of(type, kind, options)
         limit = options.whole(:limit, 0)
         case kind
-        when :string then limit
+        when :string then type == :uuid ? Cybertrain::Schema::Table::UUID_LIMIT : limit
         when :integer
           return 8 if type == :bigint || limit > 4
 
@@ -212,7 +213,6 @@ module Cybertrain
         column = o.text_of(:column)
         column = Cybertrain::Schema::ForeignKey.default_column(to_table) if column == ""
         key = o.text_of(:primary_key)
-        o.refuse("a foreign key refers to the id, not to #{key}") if key != "" && key != "id"
         on_update = o.symbol(:on_update, :restrict)
         if on_update != :restrict && on_update != :no_action
           note("on_update: of a foreign key is not kept (an id never changes)")
@@ -228,9 +228,10 @@ module Cybertrain
         validated(o)
         o.pass(:to_table)
         close(o)
-        foreign_key = Cybertrain::Schema::ForeignKey.new(table, column, to_table, on_delete)
-        foreign_key.assign_key_name(name)
-        foreign_key
+        made = Cybertrain::Schema::ForeignKey.new(table, column, to_table, on_delete)
+        made.assign_to_key(key) if key != ""
+        made.assign_key_name(name)
+        made
       end
 
       def check(step, table, condition, given)
@@ -257,11 +258,15 @@ module Cybertrain
         keyed = o.flag(:foreign_key, false)
         o.refuse("a polymorphic reference has no foreign key") if polymorphic && keyed
         type = o.symbol(:type, :integer)
-        o.refuse("a reference is an integer here, not a #{type}") unless type == :integer || type == :bigint
+        o.refuse("a reference is an integer, a :uuid or a :string, not a #{type}") unless REFERENCES.include?(type)
         limit = o.whole(:limit, 0)
-        o.refuse("a reference has no limit: #{limit}") if limit != 0 && limit != 8 && limit != 4
-        note("limit: of a reference is not kept") if limit != 0
         rest = StepOptions.none
+        if type == :string
+          rest[:limit] = limit if limit != 0
+        else
+          o.refuse("a reference has no limit: #{limit}") if limit != 0 && limit != 8 && limit != 4
+          note("limit: of a reference is not kept") if limit != 0
+        end
         given.each do |key, v|
           rest[key] = v unless [:polymorphic, :index, :foreign_key, :type, :limit].include?(key)
         end

@@ -23,4 +23,4 @@ ok   an attribute has its predicate as a column has
 ok   an if: of validates may name what every subclass of an STI parent has
 ok   a subclass whose method gen cannot see still has the arm its parent leaves to it
 ok   a concern's own included hook is kept, and tells the model its place first
-25 tests, 184 assertions, 0 failures
+25 tests, 183 assertions, 0 failures

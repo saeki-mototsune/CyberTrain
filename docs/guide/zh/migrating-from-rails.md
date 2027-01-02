@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 4a6066c53f95b02a6e5a049c3caa243557be570bca8b1a2b591daf8c32dfd687
+source_sha256: b532ea63026d1ebe9e652e9ad86d01a32ca1e8fc84b35b8df0ccb042d25d08b5
 ---
 # 从 Rails 迁移
 
@@ -237,7 +237,7 @@ cybertrain generate authentication
 <!-- list: points -->
 - Active Support 加在 Ruby 类上的方法：`present?`、`in?`、`index_by`、`try(:name)` 等保持原样（[Active Support 的方法](#active-supports-methods)）。
 - Active Job 的类原样留在 `app/jobs` 中：`perform` 及其参数、`queue_as`、带块的 `retry_on` 和 `discard_on`、回调、`limits_concurrency` 以及 concern。`config/recurring.yml` 也可以保留。队列是应用数据库中的一张表（[后台任务](background-and-operations.md#background-work)）。
-- Action Mailer 的类保持原有形式：`mail(to:, subject:)`、视图、`deliver_later`（[邮件类](external-services.md#mailer-classes)）。
+- Action Mailer 的类原样留在 `app/mailers`：带视图、邮件头和块的 `mail`、`default`、回调、`rescue_from`、`helper_method`、concern 和 `deliver_later`，以及它们的测试和预览（[邮件类](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` 变成 `Cybertrain::Cache.fetch`，值为 String（[缓存存储](background-and-operations.md#the-cache-store)）。
 - Action Cable 和 Turbo Streams 的广播位于软件包 cybertrain-hotwire 中，保留辅助方法的名字，通过 Server-Sent Events 或 WebSocket 传送（[实时](realtime.md)）。
 - `Net::HTTP` 和 Faraday 的调用变成 `Cybertrain::HttpClient`（[出站 HTTP](external-services.md#outbound-http)）。
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - 没有 `symbolize_keys!`、`stringify_keys!` 及其 deep 形式：编译后的哈希会保持键的类。请写 `options = options.symbolize_keys`。
 - Time 和 Date：`to_fs(:short)` 及其他格式名。记录的 UTC 时间按 `Time.zone` 书写，`:db` 按 UTC 书写。应用可用 `Time::DATE_FORMATS[:clock] = "%H:%M"` 添加格式，但不接受 lambda。
 - Time 和 Date：`past?`、`all_day`、`next_week` 等，以及 `1.month`、`1.year` 和 `Time.zone.now`（[时间与时区](models.md#times-and-the-time-zone)）。
+- `delegate`、`class_attribute`、`mattr_accessor` 和 `cattr_accessor` 在 `app/` 下的类和 concern 中可以原样保留。gen 把它们的方法写进该文件的副本（`gen/lifted/`），因此名称必须写在这一行里，或写在同一文件的常量里；无法读取的行，gen 会指出来。委托目标为 nil 时会引发 `Cybertrain::DelegationError`，写了 `allow_nil: true` 则返回 nil。
+- `gen/app.rb` 不加载的文件（例如 `app/services` 中的文件），由 `app/` 下的文件 require 时会加载它的副本。从 `config/` 或 `lib/` 中请 require 副本：`require_relative "../gen/lifted/services/importer"`。
+- 在 `lib/` 中，以及代替 `delegate_missing_to` 和 `thread_mattr_accessor` 时，请直接写方法：`def name = user.name`。
 - 没有 `with_indifferent_access`、`extract_options!` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
 
 ## 移植代码
@@ -315,7 +318,7 @@ end
 - 模型：`ApplicationRecord`、校验、作用域、枚举、回调、属性和 concern 都保持原样；对少数不接受的形式，gen 会指出所在的行（[模型文件](models.md#the-models-file)）。其中有 `default_scope`，以及使用自定义类型的 `attribute`。模块中的模型保留其名字、表和夹具（[模块中的模型与表名](models.md#models-in-modules-and-table-names)）。关联连同其作用域和选项也保持原样，包括 `has_and_belongs_to_many`（[与 Rails 的不同](associations.md#differences-from-rails)）。自己的校验器放在 `app/validators`。针对关联或方法的规则与 Rails 一样读取它；针对没有任何东西回应的名字的规则会让 gen 停下。`where`、`order`、`merge`、查找方法和分批方法保持原来的写法，只有少数形式例外（[会抛出异常的写法](models.md#forms-that-raise)）。`pluck`、`sum`、`maximum`、`group` 和 `having` 也是如此（[聚合](models.md#aggregates)），还有 `map`、`group_by` 等列表的方法（[把记录当作列表](models.md#the-records-as-a-list)）。relation 不保存记录，所以要读两次的 `to_a` 请存入变量；`page` 会收窄它的 relation，请最后调用。`has_secure_password` 和 `generates_token_for` 保持原样（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 - 异常：`rescue ActiveRecord::RecordNotFound`、`RecordInvalid`、`RecordNotUnique` 等保持原样（[异常](models.md#exceptions)）。对在这里不会被抛出的异常，gen 会指出所在的行。
 - 表单对象：带有 `include ActiveModel::Model` 的类在 `app/forms` 或 `app/models` 中保持原样；放在别处的请移到那里（[表单对象](models.md#form-objects)）。
-- 迁移：原样复制 `db/migrate`。没有对应写法的操作，例如 uuid 列或应用的模型，会让 `cybertrain db migrate` 停止；应该怎么写，见 [Rails 的迁移](models.md#rails-migrations)。
+- 迁移：原样复制 `db/migrate`。没有对应写法的操作，例如数组列或应用的模型，会让 `cybertrain db migrate` 停止；应该怎么写，见 [Rails 的迁移](models.md#rails-migrations)。
 - 视图：块、lambda、赋值、范围、正则表达式、`local_assigns` 以及带默认值的 `locals:` 注释都保持原样，含义也与 Rails 中相同。视图能调用的内容是一份清单：模型的属性、辅助方法，以及[各类型的方法](template-language.md#per-type-method-table)。常量（`Time.now`、`Post::STATES`）、heredoc、`$1` 和 `begin ... rescue` 要移到辅助方法或控制器中（[模板中不能写的内容](template-language.md#what-a-template-cannot-say)）。
 - 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。
 - 翻译：`config/locales/*.yml` 和 `t(".title")` 保持原有的键（[国际化](i18n.md)）。

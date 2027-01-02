@@ -42,10 +42,9 @@ module Cybertrain
                doc: models
         define "database.migration_step", :rewrite, :M,
                found: "a step, a column type or an option of a migration that is not offered: `enable_extension`, " \
-                      "`create_view`, `t.uuid`, `t.time`, `array: true`, `using: :gin`, a primary key other than " \
-                      "an integer `id`, `select_value`, `with_options`, a default of `[].to_yaml`",
-               write: "what the models guide, \"Rails' migrations\", says: `t.string` with `limit: 36` for a " \
-                      "uuid, `t.json` for an array, a plain index or none, the options on each line, the text " \
+                      "`create_view`, `t.time`, `array: true`, `using: :gin`, a primary key of several columns or " \
+                      "of another type than an integer, a uuid or a string, `select_value`, `with_options`, a default of `[].to_yaml`",
+               write: "what the models guide, \"Rails' migrations\", says: `t.json` for an array, a plain index or none, the options on each line, the text " \
                       "itself for a default, `execute` with the SQL for the rest",
                doc: models, marks: false
         define "database.migration_code", :rewrite, :M,
@@ -73,14 +72,17 @@ module Cybertrain
                write: "compute the value in Ruby and keep it in a column",
                doc: "cybertrain/db/sqlite/connection.rb"
         define "database.key_type", :unsupported, :L,
-               found: "a table whose `id` is not an integer (`id: :uuid`)",
-               write: "an integer `id`, with the old key in a column of its own; without one the table gets no model",
+               found: "a key of several columns, or of another type than an integer, a uuid or a string, and a uuid " \
+                      "as the key of Active Storage's or Action Text's own tables",
+               write: "an integer, uuid or string key, and the columns a unique index; integers in the framework's " \
+                      "tables, whose `record_id` takes a uuid",
                decide: "Convert the keys at the switch, or keep these tables in Rails",
                doc: models
         define "database.no_id", :rewrite, :M,
-               found: "a table without an `id` column (`id: false`, `primary_key:`) that no " \
-                      "`has_and_belongs_to_many` reads",
-               write: "it gets no model: `has_and_belongs_to_many` for a join table, `Cybertrain::DB.with`, or an `id`",
+               found: "a table without a key (`id: false`) that no `has_and_belongs_to_many` reads, and whose model names " \
+                      "none with `self.primary_key =`",
+               write: "it gets no model: `has_and_belongs_to_many` for a join table, `self.primary_key =` with a String " \
+                      "column, `Cybertrain::DB.with`, or an `id`",
                doc: models
         define "database.decimal", :check, :S,
                found: "a `decimal` column",
@@ -120,10 +122,11 @@ module Cybertrain
                found: "a `table_name` or `table_name_prefix` worked out at run time, and `table_name_suffix`",
                write: "the table's name as a String: `self.table_name = \"display_ads\"`",
                doc: "cybertrain/generator/model_places.rb"
-        define "models.primary_key", :unsupported, :L,
-               found: "`self.primary_key =`",
-               write: "an integer `id`; a table without one gets no model",
-               decide: "Add an `id`, or keep the table in Rails",
+        define "models.primary_key", :rewrite, :M,
+               found: "a `self.primary_key =` worked out at run time, of several columns, or that names another " \
+                      "column than the key of db/schema.rb",
+               write: "the key in db/schema.rb (`create_table \"codes\", primary_key: \"code\", id: :string`), and its " \
+                      "name as a String",
                doc: models
         define "models.class_setting", :rewrite, :S,
                found: "`self.ignored_columns =`, `inheritance_column` and other class settings",

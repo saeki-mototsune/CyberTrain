@@ -95,7 +95,12 @@ what to write instead.
 | `retry_on Klass, attempts: 3` in a job with another `retry_on` | each line counts the runs that its own errors ended | every run of the job counts, whatever ended it | operations guide, "Retries and discards"; D291; [example](#recurring-tasks-and-limits) | test/gen_jobs_compiles.rb |
 | `limits_concurrency duration: 1.hour` | the slot is freed after an hour, whatever the job does | accepted and unused: the slot is free when the job ends or its process's heartbeat is stale | operations guide, "Concurrency per kind and per key"; D291; [example](#recurring-tasks-and-limits) | test/gen_jobs.rb |
 | `config/recurring.yml`: `schedule: every 90 minutes`, and ERB | runs every hour (Fugit's reading), and ERB is evaluated at the boot | `spin run gen` refuses both, with the line: the file is compiled in | operations guide, "config/recurring.yml"; D291; [example](#recurring-tasks-and-limits) | test/gen_recurring.rb |
-| `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98; [example](#mailers) | test/mailer_classes.rb |
+| `deliver_later` and a mail server that times out, refuses the connection or answers `4xx` | the job fails, unless the application has a `retry_on` for it | sent again after 60 seconds, five attempts in all | external services guide, "Sending later"; D57, D293; [example](#mailers) | test/mailer_job.rb |
+| `mail.to`, `mail.body`, `mail.attachments` | objects of the `mail` gem, with all its methods | the readers Rails' guides and tests use: addresses, subject, parts, `body.encoded`, headers by `mail["Name"]` and `attachments` | external services guide, "Mailer classes"; D293; [example](#mailers) | test/gen_mail_delivery.rb |
+| `perform_enqueued_jobs`, `assert_enqueued_jobs` with a Proc as `only:` or `except:` | a Proc is given each job | classes and names | testing guide, "Testing jobs"; D293; [example](#mailers) | test/job_helpers.rb |
+| `headers["X-Tag"] = "b"` after another value, in a mailer | two `X-Tag` headers, except for the names RFC 5322 allows once | the second value replaces the first | external services guide, "Headers, defaults and callbacks"; D292; [example](#mailers) | test/mail_message.rb |
+| A line break in a mail's header or subject | encoded into the value (`=0D=0A`) | `ArgumentError`, from `headers[...] =` or the delivery | external services guide, "Headers, defaults and callbacks"; D292; [example](#mailers) | test/mail_message.rb, test/gen_mailers_declared.rb |
+| `mail(delivery_method:, parts_order:, mime_version:)` | taken | `ArgumentError`: one delivery method for all mail, the text part first | external services guide, "Headers, defaults and callbacks"; D292; [example](#mailers) | test/mailer_classes.rb |
 | Concerns | included at run time | expanded by `spin run gen` into the including classes | requests guide, "Concerns and `helper_method`"; D60; [example](#concerns) | test/gen_concerns.rb, test/gen_model_concerns.rb |
 | System tests (`ActionDispatch::SystemTestCase`) | Capybara, through Selenium or another driver | Chrome or Chromium over the DevTools Protocol, with no gem; Capybara's action, finder (`find`, `all`), predicate (`has_*?`) and assertion names, with a CSS selector only for `find`, `all` and `within` (no `:xpath`, no element); `evaluate_script` answers a String; `test/system/` runs only when named | testing guide, "System tests"; D179, D182; [example](#system-tests) | test/system_test_case.rb |
 | ERB | Ruby | Ruby's grammar, interpreted, with a list of methods per type and no constants (below) | template language reference; D9, D275; [example](#templates) | test/template_*.rb, test/rails_views.rb |
@@ -857,13 +862,33 @@ end
 ### Mailers
 
 ```ruby
-# Rails: the job renders, and reads the name saved by then
-UserMailer.welcome(user).deliver_later
-user.update(name: "Later")
+# Rails: what CyberTrain's mail job does without being asked
+ActionMailer::MailDeliveryJob.retry_on Net::OpenTimeout, wait: 60, attempts: 5
 
-# CyberTrain: `welcome` renders where it is called, so change the record first
-user.update(name: "Later")
-UserMailer.welcome(user).deliver_later
+# Rails: the mail gem's own readers
+mail.body.raw_source
+
+# CyberTrain: the text as it is sent
+mail.body.encoded
+
+# Rails: the jobs a Proc takes
+assert_enqueued_jobs(1, only: ->(job) { job["queue_name"] == "low" }) { account.sync }
+
+# CyberTrain: the queue by name
+assert_enqueued_jobs(1, queue: :low) { account.sync }
+
+# Rails: two X-Tag headers
+headers["X-Tag"] = "a"
+headers["X-Tag"] = "b"
+
+# CyberTrain: one header holds both
+headers["X-Tag"] = "a, b"
+
+# Rails: a mail's own way out
+mail(to: user.email, delivery_method: :file)
+
+# CyberTrain: one for the application, in config/app.rb
+Cybertrain.config.mail_delivery_method = :log
 ```
 
 ### Concerns

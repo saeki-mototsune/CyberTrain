@@ -1,5 +1,5 @@
 ---
-source_sha256: 2660fe27df3fd29c7e2aad5fe088c9ed490d5f7f9494e68388fe623f722ff7ff
+source_sha256: 98e9add180328c68cd749726878214191f20265e50ac1f962ee6ce4c4120dc9e
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -346,8 +346,9 @@ gen (`build/bin/gen`, скомпилированный из `bin/gen.rb`) чит
 `db/migrate/*.rb` и перезаписывает `db/schema.rb`. CLI сам запускает оба
 бинарника и просит spin собрать один из них (`SPIN_DEBUG=1 spin build gen`, в
 отладочном режиме spin), только если изменился файл, из которого он
-компилируется. Если установлен Fluxpinel (`cybertrain setup --fluxpinel`), не
-свежий gen не компилируется, а запускается им из исходников
+компилируется. Если установлен Fluxpinel (`cybertrain setup --fluxpinel`) или
+в `PATH` есть `ruby` 3.2 или новее, не свежий gen не компилируется, а
+запускается им из исходников
 (`CYBERTRAIN_GEN=compiled` это отключает). Порядок важен: первый запуск gen помещает
 новую миграцию в `gen/migrations.rb`, который подключает `bin/db.rb`, а второй
 строит модели по перезаписанному `db/schema.rb`.

@@ -386,8 +386,9 @@ Each of these is a subsystem the application requires in `bin/<app>.rb`
   `limits_concurrency` and concerns. `config/recurring.yml` stays too. The queue is a
   table of the application's
   database ([Background work](background-and-operations.md#background-work)).
-- Action Mailer classes keep their shape: `mail(to:, subject:)`, views,
-  `deliver_later` ([Mailer classes](external-services.md#mailer-classes)).
+- Action Mailer classes stay in `app/mailers` as they are: `mail` with its views,
+  headers and blocks, `default`, callbacks, `rescue_from`, `helper_method`,
+  concerns and `deliver_later`, with their tests and previews ([Mailer classes](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` is `Cybertrain::Cache.fetch`, with String values
   ([The cache store](background-and-operations.md#the-cache-store)).
 - Action Cable and Turbo Streams broadcasts keep their helper names, in the
@@ -491,6 +492,18 @@ moderator = Current.user.try(:moderator?)
 - On a Time and a Date, `past?`, `all_day`, `next_week` and their kin, with
   `1.month`, `1.year` and `Time.zone.now`
   ([Times and the time zone](models.md#times-and-the-time-zone)).
+- `delegate`, `class_attribute`, `mattr_accessor` and `cattr_accessor` stay in
+  the classes and concerns under `app/`. gen writes their methods out in a copy
+  of the file, `gen/lifted/`, so the names have to be in the line or in a
+  constant of the file; gen names the line of one that it cannot read. A
+  delegated method called on nil raises `Cybertrain::DelegationError`, unless
+  the line has `allow_nil: true`.
+- A file under `app/` that `gen/app.rb` does not load, such as one of
+  `app/services`, is taken from its copy when a file under `app/` requires it.
+  From `config/` or `lib/`, require the copy:
+  `require_relative "../gen/lifted/services/importer"`.
+- In `lib/`, and in place of `delegate_missing_to` and `thread_mattr_accessor`,
+  write the methods: `def name = user.name`.
 - `with_indifferent_access`, `extract_options!` and the rest are not there.
   `cybertrain port --report` lists the lines that call them.
 
@@ -557,7 +570,7 @@ end
   `app/forms` or `app/models`; move one that lives elsewhere there
   ([Form objects](models.md#form-objects)).
 - Migrations: copy `db/migrate` as it is. A step that has no counterpart, such as
-  a uuid column or a model of the application, stops `cybertrain db migrate`;
+  an array column or a model of the application, stops `cybertrain db migrate`;
   [Rails' migrations](models.md#rails-migrations) says what to write.
 - Views: blocks, lambdas, assignments, Ranges, regular expressions, `local_assigns` and
   the `locals:` comment with defaults stay as they are written, and mean what

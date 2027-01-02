@@ -15,11 +15,17 @@ module Cybertrain
         @tables = Array.new(0) { Table.new("") }
       end
 
-      # `id: false` declares a table with no implicit `id` primary key (a
-      # join table): SqliteDDL writes none, and the generator makes no model.
-      def create_table(name, id: true)
+      # `id: false` declares a table with no primary key (a join table): the
+      # DDL writes none, and the generator makes no model. `id: :uuid` or
+      # `id: :string`, with a `limit:`, gives it a String key, and
+      # `primary_key:` the key another name.
+      def create_table(name, id: true, primary_key: "id", limit: 0)
         table = Table.new(name)
-        table.mark_without_id unless id
+        case id
+        when false then table.mark_without_id
+        when Symbol then table.assign_key(primary_key, id, limit)
+        else table.assign_key(primary_key, :integer)
+        end
         yield TableDef.new(table)
         @tables << table
         resort_tables!
@@ -61,15 +67,17 @@ module Cybertrain
 
       # Returns nil for the same reason as `add_index` above. Raises when
       # the table is unknown, for the same reason as `add_index` above.
-      # `on_delete:` is :no_action, :cascade, :nullify or :restrict, `name:` the
-      # constraint's on MySQL (SQLite has it without one).
-      def add_foreign_key(from_table, to_table, column: "", on_delete: :no_action, name: "")
+      # `on_delete:` is :no_action, :cascade, :nullify or :restrict,
+      # `primary_key:` the column it refers to, `name:` the constraint's on
+      # MySQL (SQLite has it without one).
+      def add_foreign_key(from_table, to_table, column: "", on_delete: :no_action, primary_key: "id", name: "")
         Cybertrain::Schema::ForeignKey.check_on_delete(on_delete)
         col = column
         col = Cybertrain::Schema::ForeignKey.default_column(to_table) if col == ""
         target = table(from_table)
         raise ArgumentError, "unknown table #{from_table.to_s}" if target.nil?
         foreign_key = ForeignKey.new(from_table, col, to_table, on_delete)
+        foreign_key.assign_to_key(primary_key.to_s)
         foreign_key.assign_key_name(name.to_s)
         target.add_foreign_key(foreign_key)
         nil

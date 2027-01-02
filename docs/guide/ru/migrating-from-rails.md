@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 4a6066c53f95b02a6e5a049c3caa243557be570bca8b1a2b591daf8c32dfd687
+source_sha256: b532ea63026d1ebe9e652e9ad86d01a32ca1e8fc84b35b8df0ccb042d25d08b5
 ---
 # Переход с Rails
 
@@ -237,7 +237,7 @@ cybertrain generate authentication
 <!-- list: points -->
 - Методы Active Support на классах Ruby: `present?`, `in?`, `index_by`, `try(:name)` и им подобные остаются как есть ([Методы Active Support](#active-supports-methods)).
 - Классы Active Job остаются в `app/jobs` как есть: `perform` и его аргументы, `queue_as`, `retry_on` и `discard_on` с их блоками, колбэки, `limits_concurrency` и concerns. `config/recurring.yml` тоже остаётся. Очередь — таблица в базе данных приложения ([Фоновая работа](background-and-operations.md#background-work)).
-- Классы Action Mailer сохраняют свою форму: `mail(to:, subject:)`, представления, `deliver_later` ([Классы почтовиков](external-services.md#mailer-classes)).
+- Классы Action Mailer остаются в `app/mailers` как есть: `mail` с представлениями, заголовками и блоками, `default`, колбэки, `rescue_from`, `helper_method`, concerns и `deliver_later`, с их тестами и предпросмотром ([Классы почтовиков](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` становится `Cybertrain::Cache.fetch` со значениями-строками ([Хранилище кеша](background-and-operations.md#the-cache-store)).
 - Рассылки Action Cable и Turbo Streams находятся в пакете cybertrain-hotwire, сохраняют имена хелперов и идут через Server-Sent Events или WebSocket ([Реальное время](realtime.md)).
 - Вызовы `Net::HTTP` и Faraday становятся `Cybertrain::HttpClient` ([Исходящий HTTP](external-services.md#outbound-http)).
@@ -284,6 +284,9 @@ moderator = Current.user.try(:moderator?)
 - `symbolize_keys!`, `stringify_keys!` и их deep-вариантов нет: скомпилированный хеш сохраняет класс своих ключей. Пишите `options = options.symbolize_keys`.
 - У Time и Date: `to_fs(:short)` и другие имена форматов; время записи, хранимое в UTC, пишется в `Time.zone`, а `:db` — в UTC. Приложение добавляет формат так: `Time::DATE_FORMATS[:clock] = "%H:%M"`; лямбда не принимается.
 - У Time и Date: `past?`, `all_day`, `next_week` и подобные, а также `1.month`, `1.year` и `Time.zone.now` ([Время и часовой пояс](models.md#times-and-the-time-zone)).
+- `delegate`, `class_attribute`, `mattr_accessor` и `cattr_accessor` остаются как есть в классах и concern в `app/`. gen записывает их методы в копию файла, `gen/lifted/`, поэтому имена должны стоять в самой строке или в константе того же файла; строку, которую gen не может прочитать, он называет. Делегированный метод, вызванный у nil, вызывает `Cybertrain::DelegationError`, если в строке нет `allow_nil: true`.
+- Файл из `app/`, который `gen/app.rb` не загружает, например из `app/services`, берётся из копии, когда его подключает файл из `app/`. Из `config/` или `lib/` подключайте копию: `require_relative "../gen/lifted/services/importer"`.
+- В `lib/`, а также вместо `delegate_missing_to` и `thread_mattr_accessor` напишите методы: `def name = user.name`.
 - `with_indifferent_access`, `extract_options!` и остальных нет. Строки, которые их вызывают, перечисляет `cybertrain port --report`.
 
 ## Перенос кода
@@ -315,7 +318,7 @@ end
 - Модели: `ApplicationRecord`, валидации, скоупы, перечисления, колбэки, атрибуты и concerns остаются такими, как написаны; для немногих форм, которых gen не принимает, он называет строку ([Файл модели](models.md#the-models-file)). Среди них `default_scope` и `attribute` с вашим собственным типом. Модели в модулях сохраняют свои имена, таблицы и фикстуры ([Модели в модулях и имена таблиц](models.md#models-in-modules-and-table-names)). Ассоциации тоже остаются, со скоупами и опциями, включая `has_and_belongs_to_many` ([Отличия от Rails](associations.md#differences-from-rails)). Свои валидаторы кладите в `app/validators`. Правило для ассоциации или метода читает их, как в Rails; на правиле для имени, на которое ничего не отвечает, gen останавливается. `where`, `order`, `merge`, методы поиска и обход пачками пишутся как прежде, кроме немногих форм ([Формы, которые вызывают ошибку](models.md#forms-that-raise)). Так же и `pluck`, `sum`, `maximum`, `group` и `having` ([Агрегаты](models.md#aggregates)), и `map`, `group_by` и другие методы списка ([Записи как список](models.md#the-records-as-a-list)). Relation не хранит записей, поэтому сохраняйте `to_a`, который читается дважды, и вызывайте последним `page`, который сужает свой relation. `has_secure_password` и `generates_token_for` остаются как есть ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
 - Исключения: `rescue ActiveRecord::RecordNotFound`, `RecordInvalid`, `RecordNotUnique` и остальные остаются как есть ([Исключения](models.md#exceptions)). Для того, которое здесь никто не возбуждает, gen называет строку.
 - Объекты форм: класс с `include ActiveModel::Model` остаётся как есть в `app/forms` или `app/models`; класс из другого места перенесите туда ([Объекты форм](models.md#form-objects)).
-- Миграции: скопируйте `db/migrate` как есть. Шаг, которому нет соответствия, например столбец uuid или модель приложения, останавливает `cybertrain db migrate`; что написать, сказано в разделе [Миграции Rails](models.md#rails-migrations).
+- Миграции: скопируйте `db/migrate` как есть. Шаг, которому нет соответствия, например столбец-массив или модель приложения, останавливает `cybertrain db migrate`; что написать, сказано в разделе [Миграции Rails](models.md#rails-migrations).
 - Представления: блоки, лямбды, присваивания, диапазоны, регулярные выражения, `local_assigns` и комментарий `locals:` со значениями по умолчанию остаются как написаны и значат то же, что в Rails. То, что представление может вызвать, — это список: атрибуты моделей, хелперы и [методы каждого типа](template-language.md#per-type-method-table). Константы (`Time.now`, `Post::STATES`), heredoc, `$1` и `begin ... rescue` переносите в хелпер или контроллер ([Чего нельзя написать в шаблоне](template-language.md#what-a-template-cannot-say)).
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).

@@ -10,17 +10,30 @@ module Cybertrain
       class SchemaReader
         # `options` are the options of create_table: name => Prism node.
         Table = Struct.new(:name, :path, :line, :options, :columns, keyword_init: true) do
-          # The type of `id`: "bigint" unless `id: :uuid` or
-          # `id: { type: :uuid, ... }` says another; "" when there is none.
+          # The type of the key: "bigint" unless `id: :uuid` or
+          # `id: { type: :uuid, ... }` says another, "composite" for a key of
+          # several columns, and "" when there is none.
           def key_type
+            return "composite" if options["primary_key"].is_a?(Prism::ArrayNode)
+
             node = options["id"]
-            return "" if node.is_a?(Prism::FalseNode) || (node.nil? && options.key?("primary_key"))
+            return "" if node.is_a?(Prism::FalseNode)
 
             if node.is_a?(Prism::HashNode)
               pair = node.elements.grep(Prism::AssocNode).find { |element| Ast.key(element.key) == "type" }
               node = pair&.value
             end
             (node && Ast.literal(node)) || "bigint"
+          end
+
+          def key_name = (options["primary_key"] && Ast.literal(options["primary_key"])) || "id"
+
+          # Whether gen takes `self.primary_key = name`: it is the table's key,
+          # or a text column of a table without one.
+          def key?(name)
+            return key_name == name unless key_type == ""
+
+            columns.any? { |column| column.name == name && %w[string uuid].include?(column.type) }
           end
         end
         # `default` is the column's `default:` as a Prism node, or nil.

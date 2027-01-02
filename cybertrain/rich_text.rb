@@ -44,7 +44,7 @@ module Cybertrain
     attr_reader :name
     # @return [String] the record's base model name
     attr_reader :record_type
-    # @return [Integer]
+    # @return [Integer, String]
     attr_reader :record_id
     # @return [String] the HTML as stored (unsanitized)
     attr_reader :body
@@ -62,18 +62,18 @@ module Cybertrain
     # The body of `record_type` `record_id`'s `name`: its row, or an empty
     # one (a new record's, or one never written).
     # @param record_type [String]
-    # @param record_id [Integer]
+    # @param record_id [Integer, String]
     # @param name [String]
     # @return [RichText]
     # @api private
     def self.find_for(record_type, record_id, name)
       text = RichText.new(Cybertrain::Model::NO_ATTRIBUTES)
       text.place__text(record_type, record_id, name)
-      return text if record_id == 0
+      return text if record_id.to_s == "0" || record_id.to_s == ""
 
       rows = DB.with do |c|
         c.execute("SELECT id, body FROM action_text_rich_texts WHERE record_type = ? AND record_id = ? AND name = ?",
-                  Cast.binds(record_type, record_id, name))
+                  Cast.binds(record_type, record_id.to_s, name))
       end
       unless rows.empty?
         text.loaded__text(Cast.int(rows[0]["id"]), Cast.str(rows[0]["body"]))
@@ -83,17 +83,17 @@ module Cybertrain
 
     # Deletes the rows of `names` of a record.
     # @param record_type [String]
-    # @param record_id [Integer]
+    # @param record_id [Integer, String]
     # @param names [Array<String>]
     # @return [nil]
     # @api private
     def self.delete_for(record_type, record_id, names)
-      return nil if record_id == 0
+      return nil if record_id.to_s == "0" || record_id.to_s == ""
 
       names.each do |name|
         DB.with do |c|
           c.execute("DELETE FROM action_text_rich_texts WHERE record_type = ? AND record_id = ? AND name = ?",
-                    Cast.binds(record_type, record_id, name))
+                    Cast.binds(record_type, record_id.to_s, name))
         end
       end
       nil
@@ -132,7 +132,7 @@ module Cybertrain
     # Writes the body assigned, for the record `record_id` (known once the
     # record is saved): an INSERT the first time, an UPDATE after.
     # @param record_type [String]
-    # @param record_id [Integer]
+    # @param record_id [Integer, String]
     # @param tracked [Boolean] whether settle__text is called at the end of
     #   the transaction
     # @return [nil]
@@ -147,7 +147,7 @@ module Cybertrain
       if @id == 0
         made = DB.with do |c|
           c.execute("INSERT INTO action_text_rich_texts (name, body, record_type, record_id, created_at, updated_at) " \
-                    "VALUES (?, ?, ?, ?, ?, ?)", Cast.binds(@name, @body, record_type, record_id, now, now))
+                    "VALUES (?, ?, ?, ?, ?, ?)", Cast.binds(@name, @body, record_type, record_id.to_s, now, now))
           c.last_insert_id
         end
         set_id(made)

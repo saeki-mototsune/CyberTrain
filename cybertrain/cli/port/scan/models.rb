@@ -80,6 +80,16 @@ module Cybertrain
           /\ARails\.application/ => "models.url_helpers"
         }.freeze
 
+        # The name `self.primary_key =` gives in the class's body, or nil.
+        def self.written_key(entry)
+          body = entry.node.body
+          body = body.statements if body.is_a?(Prism::BeginNode)
+          return nil unless body.is_a?(Prism::StatementsNode)
+
+          call = body.body.find { |node| node.is_a?(Prism::CallNode) && node.name == :primary_key= }
+          call && Ast.literal(call.arguments&.arguments&.first)
+        end
+
         def initialize(source)
           super
           @schema = SchemaReader.new(source)
@@ -190,7 +200,7 @@ module Cybertrain
           statements(entry.node).each do |node|
             case node
             when Prism::CallNode
-              next if table_written?(node)
+              next if table_written?(node) || key_written?(entry, node)
 
               rule = SETTINGS[node.name] if node.receiver.is_a?(Prism::SelfNode)
               hit(rule, entry.path, node) if rule
@@ -205,6 +215,18 @@ module Cybertrain
         # `self.table_name = "display_ads"`, which gen reads.
         def table_written?(call)
           %i[table_name= table_name_prefix=].include?(call.name) && !Ast.literal(call.arguments&.arguments&.first).nil?
+        end
+
+        # `self.primary_key = "code"` for a key gen takes, and
+        # `self.implicit_order_column = "created_at"`.
+        def key_written?(entry, call)
+          return false unless %i[primary_key= implicit_order_column=].include?(call.name)
+
+          name = Ast.literal(call.arguments&.arguments&.first)
+          return !name.nil? if name.nil? || call.name == :implicit_order_column=
+
+          table = @schema.tables[table(entry)]
+          table.nil? || table.key?(name)
         end
 
         # A method that answers one String.

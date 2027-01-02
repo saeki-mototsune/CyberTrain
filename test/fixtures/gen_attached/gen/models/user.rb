@@ -44,7 +44,7 @@ class UserRelation < Cybertrain::Relation
       records.each { |r| ids << r.id }
       found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, "avatar")
       records.each do |r|
-        list = found[r.id]
+        list = found[r.id.to_s]
         r.avatar_attachment_preload!(list) unless list.nil?
       end
     when :photos_attachments
@@ -52,7 +52,7 @@ class UserRelation < Cybertrain::Relation
       records.each { |r| ids << r.id }
       found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, "photos")
       records.each do |r|
-        list = found[r.id]
+        list = found[r.id.to_s]
         r.photos_attachments_preload!(list) unless list.nil?
       end
     end

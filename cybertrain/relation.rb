@@ -232,7 +232,7 @@ module Cybertrain
       @association_through = through
       @whole__assoc = true
       @owner_keys = @create_with.dup
-      return nil unless owner.id == 0 && owner.unsaved__assoc? && @waiting_key == ""
+      return nil unless owner.no_key__id? && owner.unsaved__assoc? && @waiting_key == ""
 
       link = owner.found_link__assoc(name)
       @waiting_key = link.link_key unless link.nil? || link.link_kind == :through
@@ -546,7 +546,7 @@ module Cybertrain
       case value
       when Model
         association_target__where(rel, name, value.model_names__sti, value.model_name)
-        return add_condition__where(rel, table, key, Cast.empty_array, positive) if value.id == 0
+        return add_condition__where(rel, table, key, Cast.empty_array, positive) if value.no_key__id?
 
         add_condition__where(rel, table, key, value.id, positive)
       when Relation
@@ -560,7 +560,7 @@ module Cybertrain
           case v
           when Model
             association_target__where(rel, name, v.model_names__sti, v.model_name)
-            ids << v.id unless v.id == 0
+            ids << v.id unless v.no_key__id?
           else ids << v
           end
         end
@@ -607,7 +607,7 @@ module Cybertrain
       case value
       when Model
         stored = association_target__where(rel, name, value.model_names__sti, value.model_name)
-        return add_condition__where(rel, table, key, Cast.empty_array, positive) if value.id == 0
+        return add_condition__where(rel, table, key, Cast.empty_array, positive) if value.no_key__id?
 
         add_condition__where(rel, table, type, stored, positive)
         add_condition__where(rel, table, key, value.id, positive)
@@ -630,7 +630,7 @@ module Cybertrain
         case v
         when Model
           of = association_target__where(rel, name, v.model_names__sti, v.model_name)
-          next if v.id == 0
+          next if v.no_key__id?
 
           id = v.id
         end
@@ -731,7 +731,7 @@ module Cybertrain
     # The one column a subquery of this relation selects: select's, else id.
     # @api private
     def subquery_column__where
-      return "id" if @select_names.empty?
+      return key_name__id if @select_names.empty?
       return @select_names[0] if @select_names.size == 1
 
       raise ArgumentError, "where: a subquery selects one column, not #{@select_names.size} (#{@select_names.join(", ")})"
@@ -787,6 +787,46 @@ module Cybertrain
         value.exclude_end? ? (from...to) : (from..to)
       else rel.normalize_where_value__norm(name, value)
       end
+    end
+
+    # --- the primary key (docs/design.md D277) -------------------------------
+    #
+    # The generated Relation of a table whose key has another name, or is a
+    # String (TextKeyRelation), writes these over.
+
+    # The name of the key's column.
+    # @api private
+    def key_name__id = "id"
+
+    # Whether the key is a String.
+    # @api private
+    def text_key__id? = false
+
+    # Whether a new row is given a UUID as its key.
+    # @api private
+    def uuid_key__id? = false
+
+    # The model's `implicit_order_column`, "" for none.
+    # @api private
+    def implicit_order__id = ""
+
+    # The cell of a key, as the record's `id` answers it.
+    # @api private
+    def cell_key__id(cell) = Cast.int(cell)
+
+    # The key that `find` looks for when it is given `value`, nil for none.
+    # @api private
+    def asked_key__id(value) = Relation.row_id__find(value)
+
+    # The ids that a writer as `tag_ids=` is given.
+    # @api private
+    def collection_ids__id(value) = Model.collection_ids(value)
+
+    # What the records are in the order of when nothing else says.
+    # @api private
+    def default_order__id
+      id = OWN + Relation.quote_ident(key_name__id)
+      implicit_order__id == "" ? id : "#{OWN}#{Relation.quote_ident(implicit_order__id)}, #{id}"
     end
 
     # The column that `name` stands for: another one for a name that the
@@ -1037,7 +1077,7 @@ module Cybertrain
       list.each do |v|
         case v
         when nil then nil
-        when Model then @binds << v.id unless v.id == 0
+        when Model then @binds << v.id unless v.no_key__id?
         else @binds << rel.bind_for(name, v)
         end
       end
@@ -1272,8 +1312,9 @@ module Cybertrain
       names.each do |name|
         check_way__assoc(Key.string_of(name))
         table = join_through(Key.string_of(name), missing ? " LEFT OUTER JOIN " : " INNER JOIN ")
-        id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
-        add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
+        key = Relation.of_table__where(table).key_name__id
+        id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident(key)}"
+        add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.#{key}", 0)
       end
       check_named_joins__rewrite
     end
@@ -1656,13 +1697,14 @@ module Cybertrain
       raise ArgumentError, "select: name at least one column" if names.empty?
 
       list = Array.new(0) { "" }
-      list << "id"
-      @select_columns.each { |name| list << name unless name == "id" }
+      key = key_name__id
+      list << key
+      @select_columns.each { |name| list << name unless name == key }
       asked = Array.new(0) { "" }
       @select_names.each { |name| asked << name }
       names.each do |n|
         name = column_name__alias(Key.string_of(n))
-        if name != "id" && column_type(name) == :unknown
+        if name != key && column_type(name) == :unknown
           raise ArgumentError, "select: #{name.inspect} is not a column of #{@table}"
         end
 
@@ -1681,8 +1723,9 @@ module Cybertrain
       out = Array.new(0) { "" }
       return out if @select_columns.empty?
 
-      out << "id" if idless__sql?
-      all.each { |c| out << c unless @select_columns.include?(c) }
+      idless = idless__sql?
+      out << "id" if idless
+      all.each { |c| out << c unless @select_columns.include?(c) && !(idless && c == key_name__id && c != "id") }
       out
     end
 
@@ -1697,7 +1740,7 @@ module Cybertrain
     # Whether the records come without their id: under distinct it would make
     # every row another one, so select's columns stand alone, as in Rails.
     # @api private
-    def idless__sql? = @distinct && !@rows_joined && !@select_names.empty? && !@select_names.include?("id")
+    def idless__sql? = @distinct && !@rows_joined && !@select_names.empty? && !@select_names.include?(key_name__id)
 
     # Loads the association `name` of `records` in one query per chunk of
     # ids and stores it in each record's cache. The generated subclass
@@ -2324,10 +2367,7 @@ module Cybertrain
         return target.target_records.select { |record| record.persisted? }.map { |record| record.id }
       end
 
-      id = OWN + Relation.quote_ident("id")
-      columns = "#{id} AS v"
-      sql = select_sql(columns, order_or_id, @limit, @offset)
-      found = locked_cells__sql(sql, binds, statement_name__sql("Ids"))
+      found = id_rows__id
       out = Array.new(0) { 0 }
       i = 0
       while i < found.size
@@ -2337,13 +2377,20 @@ module Cybertrain
       out
     end
 
+    # The cells of `ids`, each as "v".
+    # @api private
+    def id_rows__id
+      columns = "#{OWN}#{Relation.quote_ident(key_name__id)} AS v"
+      locked_cells__sql(select_sql(columns, order_or_id, @limit, @offset), binds, statement_name__sql("Ids"))
+    end
+
     private
 
     # The relation's ORDER BY text, or the quoted primary key when it has
     # none: first_row, last_row and a windowed delete_all all pick rows by
     # id then, so they agree on which row is "first".
     def order_or_id
-      @order == "" ? OWN + Relation.quote_ident("id") : @order
+      @order == "" ? default_order__id : @order
     end
 
     # Whether a limit or offset narrows the relation to a window of rows.
@@ -2373,7 +2420,7 @@ module Cybertrain
       if windowed? || !@joins.empty?
         # With joins too (D148): SQLite's UPDATE and DELETE name one table,
         # so the joined rows' ids are picked by a subselect, as Rails does.
-        id = Relation.quote_ident("id")
+        id = Relation.quote_ident(key_name__id)
         window = select_sql(OWN + id, windowed? ? order_or_id : "", @limit, @offset)
         ids = Cybertrain::DB::Dialect.relation_window_ids(id, window)
         return " WHERE #{id} IN (#{ids})"
@@ -2407,7 +2454,7 @@ module Cybertrain
     def select_from_sql(columns, order, limit, offset, always = false)
       once = record_cells__order?(columns) && !(limit == 1 && offset == 0) && repeats_records__order?
       return qualify(ranked_sql__order(columns, order) + Relation.window_sql__order(limit, offset)) if
-        once && order != "" && !Relation.id_order__order?(order)
+        once && order != "" && !id_order__order?(order)
 
       sql = +"#{@distinct || once ? "SELECT DISTINCT" : "SELECT"} #{columns}"
       sql << from_sql__order
@@ -2450,6 +2497,7 @@ require "cybertrain/relation/rewrite"
 require "cybertrain/relation/typed"
 require "cybertrain/relation/association_writes"
 require "cybertrain/relation/finders"
+require "cybertrain/relation/text_key"
 require "cybertrain/relation/records"
 require "cybertrain/relation/batches"
 require "cybertrain/key"

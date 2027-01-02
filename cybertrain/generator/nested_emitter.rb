@@ -59,17 +59,18 @@ module Cybertrain
       end
 
       def self.many_assigner(model, n, plan)
+        none = ModelsEmitter.key_seed(plan.target_text)
         src = +"  def #{n.name}_attributes=(value)\n"
         src << "    Cybertrain::Model.nested_entries(value).each do |attrs|\n"
-        src << "      id = Cybertrain::Model.nested_id(attrs)\n"
-        src << "      if id == 0\n"
+        src << "      id = Cybertrain::Model.nested_#{plan.target_text ? "text_" : ""}id(attrs)\n"
+        src << "      if id == #{none}\n"
         src << "        next if Cybertrain::Model.nested_all_blank?(attrs)\n" if n.reject_all_blank
         src << "        next if Cybertrain::Model.nested_destroy?(attrs)\n"
         src << "        self.#{n.name}.build(Cybertrain::Model.nested_assignable(attrs))\n"
         src << "        next\n"
         src << "      end\n"
         src << "      rec = self.#{n.name}.nested_row__assoc(id)\n"
-        src << "      Cybertrain::Model.nested_not_found!(\"#{plan.model}\", id, \"#{model}\", @id) if rec.nil?\n"
+        src << "      Cybertrain::Model.nested_not_found!(\"#{plan.model}\", id, \"#{model}\", #{plan.own_ivar}) if rec.nil?\n"
         src << assign_lines(n, "      ")
         src << "    end\n"
         src << "    nil\n"
@@ -81,15 +82,16 @@ module Cybertrain
       # as Rails' build_profile: a form that is refused has changed nothing.
       def self.one_assigner(model, n, plan)
         name = n.name
+        none = ModelsEmitter.key_seed(plan.target_text)
         src = +"  def #{name}_attributes=(value)\n"
         src << "    attrs = Cybertrain::Model.nested_single(value)\n"
-        src << "    id = Cybertrain::Model.nested_id(attrs)\n"
+        src << "    id = Cybertrain::Model.nested_#{plan.target_text ? "text_" : ""}id(attrs)\n"
         src << "    rec = self.#{name}\n"
-        src << "    if !rec.nil? && #{n.update_only ? "(id == 0 || rec.id == id)" : "id != 0 && rec.id == id"}\n"
+        src << "    if !rec.nil? && #{n.update_only ? "(id == #{none} || rec.id == id)" : "id != #{none} && rec.id == id"}\n"
         src << assign_lines(n, "      ")
         src << "      return nil\n"
         src << "    end\n"
-        src << "    Cybertrain::Model.nested_not_found!(\"#{plan.model}\", id, \"#{model}\", @id) if id != 0\n"
+        src << "    Cybertrain::Model.nested_not_found!(\"#{plan.model}\", id, \"#{model}\", #{plan.own_ivar}) if id != #{none}\n"
         src << "    return nil if Cybertrain::Model.nested_all_blank?(attrs)\n" if n.reject_all_blank
         src << "    return nil if Cybertrain::Model.nested_destroy?(attrs)\n\n"
         src << "    made = new_#{name}__assoc(Cybertrain::Model.nested_assignable(attrs))\n"

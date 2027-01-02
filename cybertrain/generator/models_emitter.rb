@@ -11,6 +11,7 @@ require "cybertrain/generator/enum_emitter"
 require "cybertrain/generator/attachment_emitter"
 require "cybertrain/generator/rich_text_emitter"
 require "cybertrain/generator/dirty_emitter"
+require "cybertrain/generator/key_emitter"
 require "cybertrain/generator/nested_emitter"
 require "cybertrain/generator/collection_emitter"
 require "cybertrain/generator/attributes_emitter"
@@ -444,7 +445,7 @@ module Cybertrain
         src << "      rel = rel.where_sql(\"LOWER(\#{column}) = LOWER(?)\", [value])\n"
         src << "    end\n"
         src << "    rel = rel.where({ scope_attr => scope_value }) unless scope_attr.nil?\n"
-        src << "    rel = rel.where.not(id: exclude_id) unless exclude_id == 0\n"
+        src << "    rel = rel.where.not(id: exclude_id) unless exclude_id == #{table.text_key? ? "\"\"" : "0"}\n"
         src << "    rel.exists?\n"
         src << "  end\n"
         src
@@ -647,7 +648,7 @@ module Cybertrain
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
         src << emit_typed_relation_hooks(model, chain, initializes && plans.any? { |plan| plan.inverse_read? },
-                                         listed)
+                                         listed, KeyEmitter.relation_include(table))
         src << emit_exact_relation(table)
         # The records `preloaded` keeps (includes, docs/design.md D47), seeded
         # with the model's type (NOTES rule 9).
@@ -655,7 +656,8 @@ module Cybertrain
         src << "    super(table)\n"
         src << "    @preloaded = Array.new(0) { #{model}.new }\n"
         src << "  end\n"
-        src << AttributesEmitter.relation_hook(model, normalizes, aliases)
+        src << KeyEmitter.relation_hooks(table)
+        src << AttributesEmitter.relation_hook(model, normalizes, aliases, table.key_name)
         src << "\n"
         src << emit_column_types(table)
         # The counters move the optimistic locking column on (D147).
@@ -666,7 +668,8 @@ module Cybertrain
         src << emit_throughs(plans) if chain.empty?
         src << emit_where_hooks(plans)
         src << emit_inverse_hook(plans)
-        src << emit_preload_association(model, table, plans, AttachmentEmitter.preload_branches(attachments))
+        src << emit_preload_association(model, table, plans,
+                                        AttachmentEmitter.preload_branches(attachments, table.text_key?))
         src << AttachmentEmitter.relation_methods(attachments)
         # The scopes, after a blank line (none: the file is unchanged).
         src << "\n" unless scopes.empty?
@@ -693,9 +696,11 @@ module Cybertrain
       # (D164); empty for a table's model. `owned`: whether what build makes
       # has after_initialize callbacks and may have an owner for them to see.
       # `listed`: whether a has_many leads to the model.
-      def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" }, owned = false, listed = false)
+      def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" }, owned = false, listed = false,
+                                         key = "")
         src = +"  include Cybertrain::TypedRelation\n"
         src << "  include Cybertrain::TypedAssociation\n" if listed
+        src << key
         src << "\n"
         src << "  def record_from_row(row) = #{model}.from_row(row)\n"
         src << "  def empty_records = Array.new(0) { #{model}.new }\n"
@@ -735,7 +740,8 @@ module Cybertrain
         src << "  def column_type(name)\n"
         src << "    case name\n"
         COLUMN_TYPES.each do |type|
-          names = type == :integer ? ["\"id\""] : Array.new(0) { "" }
+          names = Array.new(0) { "" }
+          names << "\"#{table.key_name}\"" if type == KeyEmitter.column_type(table)
           table.columns.each { |c| names << "\"#{c.name}\"" if c.type == type }
           next if names.empty?
 
@@ -916,16 +922,18 @@ module Cybertrain
         # assign_attributes, then create, create! and from_row (D222).
         src << "  include Cybertrain::TypedRecord\n"
         src << "  extend Cybertrain::TypedRecord::ClassMethods\n"
+        src << KeyEmitter.model_include(table)
         src << "  extend Cybertrain::ExactDecimal::Delegation\n" unless exact_columns(table).empty?
         src << "  inherit_declarations__callbacks\n" if !validated.nil? && validated.inherits_rules?
         src << "\n"
         src << "  def self.table_name = \"#{table.name}\"\n"
-        src << "  def self.column_names = [\"id\", #{quoted}]\n"
+        src << "  def self.column_names = [\"#{table.key_name}\", #{quoted}]\n"
         src << "  def model_name = \"#{model}\"\n"
         # Rails' Post.human_attribute_name(:title), through the model's
         # dictionary key.
         src << "  def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name(\"#{Inflector.underscore(model)}\", attr)\n"
         src << "\n"
+        src << KeyEmitter.model_methods(table)
         # Plain attr_writer, on purpose, but for the normalized, date and
         # datetime columns, whose `def x=(value)` casts (AttributesEmitter.
         # column_writers). On older builds of Spinel a `def x=` on one class
@@ -982,6 +990,7 @@ module Cybertrain
         src << emit_association_rules(plans)
         src << "  def initialize(attrs = {})\n"
         src << "    super()\n"
+        src << KeyEmitter.ivars(table)
         table.columns.each do |c|
           e = enum_named(enums, c.name)
           src << "    #{ivar_name(c.name)} = #{first_value(c, enums)}\n"
@@ -1005,7 +1014,7 @@ module Cybertrain
         src << emit_sti_from_row(model, validated.sti_subclasses) unless validated.nil?
         src << emit_start_copy(table, enums, related, lines.attribute_decls)
         src << "  def load_row(row)\n"
-        src << "    set_id(Cybertrain::Cast.int(row[\"id\"]))\n"
+        src << "    #{KeyEmitter.assign(table, "row[\"#{table.key_name}\"]")}\n"
         table.columns.each do |c|
           if lazy_json?(c)
             src << "    #{json_text_ivar(c.name)} = Cybertrain::Cast.str_or_nil(row[\"#{c.name}\"])\n"
@@ -1030,7 +1039,7 @@ module Cybertrain
         src << "  def read_attribute(name)\n"
         src << "    require_attribute_key!(name)\n"
         src << "    case name\n"
-        src << "    when :id then @id\n"
+        src << "    when #{KeyEmitter.keys(table)} then #{KeyEmitter.key_ivar(table)}\n"
         table.columns.each do |c|
           # `self.`: a column named `name` would otherwise read the parameter.
           value = lazy_json?(c) || enum_names.include?(c.name) ? "self.#{reader_name(c.name)}" : ivar_name(c.name)
@@ -1048,7 +1057,7 @@ module Cybertrain
         src << "    attribute_written!(name)\n"
         src << "    case name\n"
         # The id, as set_id sets it (issue #368).
-        src << "    when :id then set_id(Cybertrain::Cast.int(value))\n"
+        src << "    when #{KeyEmitter.keys(table)} then #{KeyEmitter.assign(table, "value")}\n"
         table.columns.each do |c|
           if enum_names.include?(c.name)
             src << "    when #{attribute_keys(c.name)} then #{c.name}__enum_assign(value)\n"
@@ -1166,7 +1175,7 @@ module Cybertrain
       def self.emit_bulk_writes(model, table, encrypted, enums = ModelInfo.no_enums, normalizes = false)
         src = +""
         src << "  COLUMN_TYPES = {\n"
-        pairs = ["    \"id\" => :integer"]
+        pairs = ["    \"#{table.key_name}\" => :#{KeyEmitter.column_type(table)}"]
         table.columns.each do |c|
           type = COLUMN_TYPES.include?(c.type) ? c.type : :unknown
           pairs << "    \"#{c.name}\" => :#{type}"
@@ -1200,10 +1209,14 @@ module Cybertrain
       # A bulk write's `rows` or `attrs`, with the values as the model's
       # `normalizes` has them.
       def self.normal_bulk(given, model, table, normalizes)
+        rel = "#{model}Relation.new(\"#{table.name}\")"
+        row = given == "rows" ? "rows" : "row"
+        # The key's name, and a new UUID.
+        keyed = table.uuid_key? || KeyEmitter.renamed?(table)
+        given = "Cybertrain::Model.keyed_#{row}__bulk(#{given}, #{rel})" if keyed
         return given unless normalizes
 
-        method = given == "rows" ? "normal_rows__bulk" : "normal_row__bulk"
-        "Cybertrain::Model.#{method}(#{given}, #{model}Relation.new(\"#{table.name}\"))"
+        "Cybertrain::Model.normal_#{row}__bulk(#{given}, #{rel})"
       end
 
       # The bulk writes of an STI subclass: the table's model's, whose rows
@@ -1331,7 +1344,7 @@ module Cybertrain
       # the same ones those three use: a renamed column under both its
       # names (attribute_keys).
       def self.emit_attribute_or_method(table, assoc_names, methods)
-        columns = [":id"]
+        columns = [KeyEmitter.keys(table)]
         table.columns.each { |c| columns << attribute_keys(c.name) }
         src = +"  def attribute_or_method?(name)\n"
         src << "    case name\n"

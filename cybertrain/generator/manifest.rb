@@ -6,6 +6,7 @@ require "cybertrain/generator/recurring_emitter"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_places"
 require "cybertrain/generator/job_scan"
+require "cybertrain/generator/mailer_lift"
 require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
 require "cybertrain/generator/try_emitter"
@@ -140,8 +141,9 @@ module Cybertrain
         # controllers and jobs.
         mailers = rb_files(root, "app/mailers")
         mailer_base = "app/mailers/application_mailer"
-        lines << "../#{mailer_base}" if mailers.include?(mailer_base)
-        mailers.each { |f| lines << "../#{f}" unless f == mailer_base }
+        mailers.each { |f| lines << app_line(f, lifted) if MailerLift.concern?(f) }
+        lines << app_line(mailer_base, lifted) if mailers.include?(mailer_base)
+        mailers.each { |f| lines << app_line(f, lifted) unless f == mailer_base || MailerLift.concern?(f) }
         mailer_classes = mailer_classes?(root)
         # The mailer previews (test/mailers/previews, D156), whose
         # registrations end gen/mailers.rb.
@@ -185,10 +187,13 @@ module Cybertrain
           out << "class ApplicationRecord < Cybertrain::Model\nend\n"
         end
 
-        JobScan.missing_namespaces(root).each { |name| out << "module #{name}\nend\n" }
+        JobScan.missing_namespaces(root, JobScan.class_names(root) + MailerScan.class_names(root)).each do |name|
+          out << "module #{name}\nend\n"
+        end
         ModelPlaces.modules_opened(places, model_names(model_files)).each { |text| out << text }
         lines.each_with_index do |l, n|
           out << opened if n == bases.size
+          l = app_line(l.delete_prefix("../"), lifted) if l.start_with?("../app/")
           out << "require_relative \"#{l}\"\n"
         end
         out
@@ -210,10 +215,9 @@ module Cybertrain
         infos = ModelScan.scan_dir(models, concerns)
         forms = FormsEmitter.read_forms(root, concerns, model_names(rb_files(root, "gen/models")))
         infos = FormsEmitter.declared(infos, forms)
-        loaded = LiftedFiles.sources(ControllerScan.scan_dir(controllers), infos)
-        LiftedFiles.add_jobs(loaded, "#{root}/app/jobs")
-        LiftedFiles.copied_paths(loaded,
-                                 ConcernScan.scan_dir(controllers) + concerns)
+        concerns = ConcernScan.scan_dir(controllers) + concerns
+        LiftedFiles.copied_paths(LiftedFiles.sources(root, ControllerScan.scan_dir(controllers), infos, concerns),
+                                 concerns)
       end
 
       # The classes of "gen/models/post".
@@ -232,7 +236,10 @@ module Cybertrain
         JobScan.framework_files(JobScan.scan_dir("#{root}/app/jobs")).each { |file| out << "cybertrain/#{file}" }
         # Mailer classes inherit Cybertrain::Mailer::Base, which renders
         # views and so is not part of cybertrain/mailer (D98).
-        out << "cybertrain/mailer/base" if mailer_classes?(root)
+        mailers = MailerScan.scan_dir("#{root}/app/mailers")
+        out << "cybertrain/mailer/base" unless mailers.empty?
+        out << "cybertrain/action_mailer" if mailers.any? { |info| info.mailer_super.delete_prefix("::") == "ActionMailer::Base" }
+        MailerScan.framework_files(mailers).each { |file| out << "cybertrain/#{file}" unless out.include?("cybertrain/#{file}") }
         RailsErrors.framework_specs(root).each { |spec| out << spec }
         Extensions.requires(root).each { |spec| out << spec }
         out

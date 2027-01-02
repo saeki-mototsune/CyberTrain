@@ -261,7 +261,7 @@ module Cybertrain
         elsif keys[0].records__calc == ""
           out[keys[0].read__calc(row["cybertrain_k0"])] = value
         else
-          out[records[Cast.int(row["cybertrain_k0"])]] = value
+          out[records[row["cybertrain_k0"].to_s]] = value
         end
       end
       out
@@ -280,7 +280,7 @@ module Cybertrain
     def grouped_sql__calc(operation, column, name, keys, once)
       check_key_names__calc(keys)
       cell = column.sql__calc
-      cell = OWN + Relation.quote_ident("id") if once && cell == "*"
+      cell = OWN + Relation.quote_ident(key_name__id) if once && cell == "*"
       quoted = Relation.quote_ident(name)
       sql = +"SELECT #{Relation.function__calc(operation)}(#{"DISTINCT " if once}#{cell}) AS #{quoted}"
       i = -1
@@ -320,9 +320,9 @@ module Cybertrain
       Relation.joined_binds__copy(Relation.joined_binds__copy(@binds, @having_binds), @order_binds)
     end
 
-    # The records that the groups of a belongs_to stand for, by id.
+    # The records that the groups of a belongs_to stand for, by id as text.
     def group_records__calc(column, found)
-      out = { 0 => Relation.no_owners__assoc[0] }
+      out = { "" => Relation.no_owners__assoc[0] }
       out.clear
       return out if column.records__calc == ""
 

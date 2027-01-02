@@ -38,6 +38,7 @@ ok   names with a meaning: locals, blocks, assigns, instance variables
 ok   locals that are not literal, at any render: that partial's bare names are left alone
 ok   a controller's template rendered by another object, with locals of its own
 ok   a component nothing renders: its own names, and a warning for another
+ok   a mailer's helper_method, callbacks, appended view path and layout by lambda
 ok   a partial only a job, a model or a mailer renders has its locals alone
 ok   a bare name that only an instance variable has: an error, and its edit
 ok   a bare name that the instance variable of some pages alone has: no edit
@@ -54,4 +55,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-56 tests, 251 assertions, 0 failures
+57 tests, 253 assertions, 0 failures

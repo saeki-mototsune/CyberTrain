@@ -1,5 +1,5 @@
 ---
-source_sha256: 420f48fce885858d63adc822c54458717cfbc758f282556772fe958b7adce451
+source_sha256: a902bbfa43222f80e53adef0e98e5ab4ceca04f30a70e033058547e8d9b075e2
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -301,7 +301,7 @@ end
 ```ruby test/controllers/comments_controller_test.rb（节选）
   test "a comment queues its notification" do
     post article_comments_path(articles(:one)), params: { comment: { commenter: "Dave", body: "First!" } }
-    assert_enqueued_with "NotifyCommentJob", { "comment_id" => Comment.last.id }
+    assert_enqueued_with(job: NotifyCommentJob, args: [Comment.last])
     assert_equal 1, perform_enqueued_jobs
   end
 ```

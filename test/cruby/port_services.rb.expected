@@ -1,5 +1,5 @@
 ok   jobs
-ok   a base job or mailer that nothing inherits is one to delete
+ok   a base job or mailer stands as it is
 ok   mailers and mailboxes
 ok   channels
 ok   configuration

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 3a94db8f69178200f17850eb9b6918a6850a8acf83021697ee1389b99310bfcf
+source_sha256: 4d260943cec8a80a83ca81f0bb3dfd8dd0797d4f4b2d16f82876f8b51bc8fefd
 ---
 # Mise à jour
 
@@ -682,6 +682,12 @@ Noms et tables&nbsp;:
 <!-- list: points -->
 - Les modèles peuvent se trouver dans des modules et lire une table d’un autre nom ([Modèles dans des modules et noms de tables](models.md#models-in-modules-and-table-names)).
 - **gen lit les fixtures dans les répertoires de `test/fixtures`**, qu’il ignorait, et refuse un fichier qui n’y mène à aucune table.
+- Une clé peut être un UUID ou une autre String, ou porter un autre nom ([Clés qui
+  ne sont pas un `id` entier](models.md#keys-that-are-not-an-integer-id)).
+- **Une table avec une telle clé figurait dans `db/schema.rb` avec `id: false` et
+  n’avait pas de modèle.** `cybertrain db schema` et la migration suivante
+  écrivent sa clé, et gen crée alors son modèle. Les références à une table dont
+  l’`id` n’est pas un entier demandent `type: :uuid` ou `type: :string`.
 
 ### Depuis 0.6.1&nbsp;: les arguments des jobs
 
@@ -804,6 +810,7 @@ Migrations&nbsp;:
 - `compact_blank` de `params` retire un `false` d’un corps JSON, comme dans Rails. `require` et `expect` l’acceptent toujours.
 - Là où l’application ajoute dans `lib/` une méthode d’un de ces noms à `Object`, `String` ou `Hash`, c’est toujours la sienne qui répond, aussi pour le framework. Supprimez-la, sauf si elle doit différer.
 - Lancez `cybertrain spin run gen` et commitez `gen/try.rb`, que gen écrit dès que l’application appelle `try(:name)`.
+- `delegate`, `class_attribute`, `mattr_accessor` et les macros voisines fonctionnent dans les classes et les concerns de `app/`. gen écrit leurs méthodes dans une copie du fichier sous `gen/lifted/`&nbsp;: commitez-la aussi.
 - Un texte que `truncate_bytes` coupe finit par "…", trois de ses octets, comme dans Rails, et un emoji de plusieurs points de code reste ou part en entier. Écrivez `omission: ""` pour la coupe sans marque d’avant&nbsp;; `cybertrain check` signale les appels (`truncate-bytes-omission`).
 - `date + 1.week` est la Date une semaine plus tard, comme dans Rails. Une Date prenait l’entier pour des jours, et `1.week` vaut 604&nbsp;800. Un multiple de 86&nbsp;400 est donc lu comme des secondes&nbsp;: pour autant de jours, écrivez `date.next_day(n)`.
 
@@ -850,6 +857,54 @@ Les templates acceptent maintenant presque toute la grammaire de Ruby, avec le s
 - **Le message de `Mailer::RejectedError` ne contient plus l’adresse du destinataire ni la réponse du serveur.** C’est `smtp.example.com:465: RCPT TO rejected with 550`, là où 0.6.1 écrivait `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Cherchez le code et les tests qui découpent le message ou y cherchent la réponse, et lisez à la place `smtp_step`, `smtp_reply` et `smtp_recipient` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
 - C’est aussi ce message qu’un job `deliver_later` laisse dans `last_error`, dans le journal et dans un rapport d’erreur&nbsp;: ils ne disent plus pourquoi le serveur a refusé, seulement l’étape et le code. S’il vous faut le texte du serveur, envoyez avec `deliver` depuis votre propre classe de job, interceptez l’erreur et conservez `smtp_reply`&nbsp;; il cite souvent l’adresse.
 - Les messages de `TimeoutError`, `ConnectError` et `ProtocolError` nomment eux aussi l’étape sans l’adresse, et l’étape `AUTH (authentication)` s’appelle maintenant `AUTH`.
+
+### Depuis 0.6.1&nbsp;: classes de mailer
+
+Les mailers s’écrivent comme dans Rails&nbsp;: `class ApplicationMailer < ActionMailer::Base`,
+en-têtes propres, callbacks, `rescue_from`, `helper_method`, `default` avec des
+lambdas, `mail` avec un bloc, concerns
+([En-têtes, valeurs par défaut et callbacks](external-services.md#headers-defaults-and-callbacks)).
+`Cybertrain::Mailer::Base` est toujours la même classe.
+
+<!-- list: points -->
+- `mail(subject: "")` envoie un sujet vide. En 0.6.1, c’était la même chose que
+  sans `subject:`. Omettez l’option pour le sujet du dictionnaire.
+- `mail(from: nil)` est un mail sans le `default from:` de la classe, envoyé depuis
+  `CYBERTRAIN_SMTP_FROM`.
+- Une action de mailer ne peut pas porter le nom d’une des nouvelles méthodes&nbsp;:
+  `headers`, `message`, `render`, `process`, `default_i18n_subject`, ou celui d’un
+  callback. gen nomme la ligne.
+- **Un courriel est rendu dans le job.** `UserMailer.welcome(user).deliver_later`
+  enregistre les arguments, et l’action s’exécute dans le job. Cherchez une action qui lit
+  ce que seule la requête a, comme `Current.user`, et donnez-le en argument. Un argument
+  doit être de ceux qu’un job accepte&nbsp;: un enregistrement, un String, un nombre, et
+  des Arrays et des Hash de ceux-ci, pas un objet à vous. Les courriels mis en file par la
+  version précédente sont envoyés tels quels.
+- **L’action s’exécute quand le courriel est lu ou envoyé**&nbsp;: `UserMailer.welcome(user)`
+  seul ne lève plus rien, et un `rescue` a sa place autour de `deliver_now`. Un courriel
+  déjà lu lève une exception à `deliver_later`.
+- **Un job de courriel qui lève une exception est `failed`**, et non `discarded`, quand les
+  réglages SMTP ou le message sont en cause. Regardez `./<app> jobs list failed`.
+- `deliver_later` prend `wait_until:`, `queue:` et `priority:`. `deliver_now` répond le
+  message&nbsp;; c’était `nil`.
+
+### Depuis 0.6.1&nbsp;: tests des jobs et des courriels
+
+Les helpers prennent les arguments de Rails
+([Tester les jobs](testing.md#testing-jobs), [Tester les courriels](testing.md#testing-mail)).
+Les formes de 0.6.1 lèvent une `ArgumentError`&nbsp;:
+
+| 0.6.1 | Maintenant |
+| --- | --- |
+| `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
+| `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
+| `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
+| `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
+
+`perform_enqueued_jobs` sans bloc exécute une fois chaque job en file, même dû plus tard,
+et fait échouer le test quand un job échoue. Pour le test d’un job qui échoue, appelez
+`Cybertrain::Job.work_due(Time.current.to_i)`, qui exécute ce qui est dû, comme un worker.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

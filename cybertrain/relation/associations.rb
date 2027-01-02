@@ -210,7 +210,8 @@ module Cybertrain
 
     # The rows of a through for several owners, each with the owner's key it
     # was reached by as cybertrain_owner: in the order of the scopes, then of
-    # the ids of the tables `ways` (comma-separated) and the target's own.
+    # the keys of the tables `ways` (comma-separated, each with the name of its
+    # key after a dot unless that is id) and the target's own.
     # @api private
     def owner_rows__assoc(as, column, ways)
       if @rows_joined
@@ -220,9 +221,13 @@ module Cybertrain
       order = Array.new(0) { "" }
       order << @order unless @order == ""
       # Rows that are equal but for these are one under distinct.
-      id = Relation.quote_ident("id")
-      ways.split(",").each { |way| order << "#{Relation.quote_ident(way)}.#{id}" } unless @distinct
-      order << OWN + id
+      unless @distinct
+        ways.split(",").each do |way|
+          name, key = way.split(".")
+          order << "#{Relation.quote_ident(name.to_s)}.#{Relation.quote_ident(key.nil? ? "id" : key)}"
+        end
+      end
+      order << OWN + Relation.quote_ident(key_name__id)
       owner = "#{Relation.quote_ident(as)}.#{Relation.quote_ident(column)} AS cybertrain_owner"
       sql = select_sql("#{record_columns_sql}, #{owner}", order.join(", "), -1, 0)
       Relation.select_models(sql, binds, statement_name__sql("Load"))
@@ -307,7 +312,7 @@ module Cybertrain
     # Whether the join finds the row of `table` by its id.
     def self.by_id__assoc?(join, table)
       name = Relation.quote_ident(table)
-      Relation.condition_of__assoc(join).start_with?("#{name}.#{Relation.quote_ident("id")} = ")
+      Relation.condition_of__assoc(join).start_with?("#{name}.#{Relation.quote_ident(Relation.of_table__where(table).key_name__id)} = ")
     end
 
     # The ON of a join without the comments that name associations.

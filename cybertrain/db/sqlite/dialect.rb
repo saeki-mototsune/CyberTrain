@@ -198,9 +198,16 @@ module Cybertrain
         value = ""
         unless column.empty?
           found = conn.execute("SELECT \"#{column}\" AS v FROM \"#{table}\" WHERE rowid = ?", [rowid])
-          value = Cybertrain::Cast.int(found[0]["v"]).to_s unless found.empty?
+          value = Cybertrain::Cast.str(found[0]["v"]) unless found.empty?
         end
-        "#{table} row with id #{rowid} has #{column} #{value}, which names no row of #{parent}"
+        id = rowid.to_s
+        conn.execute("PRAGMA table_info(\"#{table}\")").each do |f|
+          next unless Cybertrain::Cast.int(f["pk"]) == 1
+
+          found = conn.execute("SELECT \"#{f["name"]}\" AS v FROM \"#{table}\" WHERE rowid = ?", [rowid])
+          id = Cybertrain::Cast.str(found[0]["v"]) unless found.empty?
+        end
+        "#{table} row with id #{id} has #{column} #{value}, which names no row of #{parent}"
       end
 
       # Whether DDL rolls back with its transaction. MySQL: false (each DDL
@@ -448,8 +455,9 @@ module Cybertrain
       # The tail of Model.insert_all: a row that collides on any unique key
       # is skipped. MySQL: " ON DUPLICATE KEY UPDATE `id` = `id`" (not
       # INSERT IGNORE, which would also turn other errors into warnings).
+      # @param _key [String] the name of the primary key
       # @return [String]
-      def self.bulk_writes_ignore_tail
+      def self.bulk_writes_ignore_tail(_key)
         " ON CONFLICT DO NOTHING"
       end
 

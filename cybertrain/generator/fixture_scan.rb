@@ -33,6 +33,7 @@
 require "cybertrain/schema"
 require "cybertrain/generator/inflector"
 require "cybertrain/generator/crc32"
+require "cybertrain/generator/label_uuid"
 require "cybertrain/generator/locale_yaml"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_naming"
@@ -49,9 +50,11 @@ module Cybertrain
     # in column order, and row_encrypted_columns those columns: each is a
     # `?` of row_values, all before the timestamps' (D110). row_file is the
     # file under test/fixtures without its .yml ("posts", "account/imports").
+    # row_key is the id as text: of a table with a String key it is the key,
+    # row_text_key? is true and row_id is 0.
     class FixtureRow
       attr_reader :row_table, :row_label, :row_id, :row_columns, :row_values, :row_line, :row_timestamps, :row_refs,
-                  :row_encrypted, :row_encrypted_columns, :row_file
+                  :row_encrypted, :row_encrypted_columns, :row_file, :row_key
 
       def initialize(table, label, id, columns, values, line, timestamps, refs)
         @row_table = table
@@ -65,6 +68,17 @@ module Cybertrain
         @row_encrypted = Array.new(0) { "" }
         @row_encrypted_columns = Array.new(0) { "" }
         @row_file = table
+        @row_key = id.to_s
+        @row_text_key = false
+      end
+
+      def row_text_key? = @row_text_key
+
+      # The key of a row whose table has a String one.
+      def assign_text_key(key)
+        @row_key = key
+        @row_text_key = true
+        nil
       end
 
       def assign_file(name)
@@ -103,6 +117,7 @@ module Cybertrain
       # require (CLI::ToolBinary.requirement), and one it cannot follow
       # costs gen its reuse.
       TAKEN_NAMES = (%w[assert assert_broadcasts assert_changes assert_difference assert_emails assert_empty assert_enqueued_jobs
+                       assert_performed_jobs assert_no_performed_jobs assert_performed_with capture_emails deliver_enqueued_emails read_fixture
                        assert_enqueued_email_with assert_enqueued_emails assert_no_enqueued_emails assert_enqueued_with assert_equal assert_in_delta assert_includes assert_match assert_nil
                        assert_no_broadcasts assert_no_difference assert_no_emails assert_no_enqueued_jobs assert_no_match
                        assert_not assert_not_empty assert_not_equal assert_not_includes assert_not_nil assert_nothing_raised
@@ -199,10 +214,10 @@ module Cybertrain
           hit = true
         end
         FixtureScan.refuse_fixture(path, line, "#{row.row_table}: #{name} #{label.inspect} names no label of #{parent_path}") unless hit
-        id = Crc32.fixture_id(label)
-        unless found.row_id == id
+        id = parts[4].to_s
+        unless found.row_key == id
           message = "#{row.row_table}: #{name} #{label.inspect} stands for id #{id} (Rails' id for the label), but that label has " \
-                    "id: #{found.row_id} in #{parent_path}; write #{name}_id: #{found.row_id}"
+                    "id: #{found.row_key} in #{parent_path}; write #{name}_id: #{found.row_key}"
           FixtureScan.refuse_fixture(path, line, message)
         end
         nil
@@ -307,20 +322,13 @@ module Cybertrain
         refs = Array.new(0) { "" }
         encrypted = Array.new(0) { "" }
         encrypted_columns = Array.new(0) { "" }
-        id = 0
-        given = false
+        id = ""
         keys.each do |k|
           name = k.entry_key
           target = name
           literal = "NULL"
-          if name == "id" && !table.without_id?
-            unless k.entry_null
-              positive = FixtureScan.int64_text?(k.entry_text) && !k.entry_text.start_with?("-") &&
-                k.entry_text.to_i > 0
-              FixtureScan.refuse_type(path, k, table.name, "a positive integer") unless positive
-              id = k.entry_text.to_i
-              given = true
-            end
+          if name == table.key_name && !table.without_id?
+            id = FixtureScan.given_key(path, table, k) unless k.entry_null
             next
           end
           column = table.column(name)
@@ -342,8 +350,16 @@ module Cybertrain
             else
               target = association.foreign_key.empty? ? "#{name}_id" : association.foreign_key
               unless k.entry_null
-                literal = Crc32.fixture_id(k.entry_text).to_s
-                refs << "#{FixtureScan.table_led_to(association, info, schema)}\t#{k.entry_text}\t#{k.entry_line}\t#{name}"
+                led = FixtureScan.table_led_to(association, info, schema)
+                parent = schema.table(led)
+                key = parent.nil? ? Crc32.fixture_id(k.entry_text).to_s : FixtureScan.label_key(parent, k.entry_text)
+                literal = !parent.nil? && parent.text_key? ? "'#{key}'" : key
+                refs << "#{led}\t#{k.entry_text}\t#{k.entry_line}\t#{name}\t#{key}"
+                # The foreign key is the key itself (`foreign_key: :id`).
+                if target == table.key_name
+                  id = key
+                  next
+                end
               end
             end
           elsif !k.entry_null && !FixtureScan.enum_named(info, name).nil?
@@ -364,8 +380,8 @@ module Cybertrain
           columns << target
           values << literal
         end
-        id = Crc32.fixture_id(label) unless given
-        id = -1 if table.without_id?
+        id = FixtureScan.label_key(table, label) if id == ""
+        id = "-1" if table.without_id?
         timestamps = Array.new(0) { "" }
         TIMESTAMPS.each do |t|
           next if table.column(t).nil? || columns.include?(t)
@@ -375,12 +391,33 @@ module Cybertrain
           timestamps << t
         end
         unless table.without_id?
-          columns.unshift("id")
-          values.unshift(id.to_s)
+          columns.unshift(table.key_name)
+          values.unshift(table.text_key? ? "'#{id.gsub("'", "''")}'" : id)
         end
-        row = FixtureRow.new(table.name, label, id, columns, values, line, timestamps, refs)
+        row = FixtureRow.new(table.name, label, table.text_key? ? 0 : id.to_i, columns, values, line, timestamps, refs)
+        row.assign_text_key(id) if table.text_key?
         row.assign_encrypted(encrypted, encrypted_columns)
         row
+      end
+
+      # The id a label stands for in `table`, as Rails gives it: a number,
+      # its digits in a string key, or a UUID.
+      def self.label_key(table, label)
+        return LabelUuid.of(label) if table.uuid_key?
+
+        Crc32.fixture_id(label).to_s
+      end
+
+      # The id a fixture writes itself.
+      def self.given_key(path, table, key)
+        text = key.entry_text
+        if table.text_key?
+          FixtureScan.refuse_type(path, key, table.name, "a String without NUL bytes") if text == "" || text.include?("\0")
+          return text
+        end
+        positive = FixtureScan.int64_text?(text) && !text.start_with?("-") && text.to_i > 0
+        FixtureScan.refuse_type(path, key, table.name, "a positive integer") unless positive
+        text.to_i.to_s
       end
 
       # Two labels of one file with one id, named at the second's line.
@@ -389,8 +426,8 @@ module Cybertrain
         while i < rows.size
           j = 0
           while j < i
-            if rows[i].row_id >= 0 && rows[i].row_id == rows[j].row_id
-              message = "#{table_name}: labels #{rows[j].row_label.inspect} and #{rows[i].row_label.inspect} (line #{rows[j].row_line}) have the same id #{rows[i].row_id}"
+            if rows[i].row_id >= 0 && rows[i].row_key == rows[j].row_key
+              message = "#{table_name}: labels #{rows[j].row_label.inspect} and #{rows[i].row_label.inspect} (line #{rows[j].row_line}) have the same id #{rows[i].row_key}"
               FixtureScan.refuse_fixture(path, rows[i].row_line, message)
             end
             j += 1

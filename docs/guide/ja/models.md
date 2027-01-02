@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 1a4b4dfdc7063a14829df06837066a7a0959920ac93eb0280b562383271c4755
+source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
 ---
 # モデルとデータベース
 
@@ -93,6 +93,39 @@ end
 - ポリモーフィックな型は完全な名前です（`"Account::Import"`）。フォーム、ルート、DOM の id は `account_import`、パーシャルは `account/imports/_import`、辞書は `account/import` です。
 - どのクラスも読まないテーブルには、テーブルの名前から決まるモデルができます（`audit_lines` なら `AuditLine`）。
 - gen はプログラムが動く前に名前を必要とします。そのため、文字列かシンボルで書かれていない `table_name` と `table_name_prefix`、そして `table_name_suffix` を拒否します。一つのテーブルに二つのモデルがあるときと、モデルの中に抽象クラスがあるときも拒否します。抽象クラスはモジュールに入れてください。
+
+### 整数の `id` でない主キー
+
+主キーは Rails と同じく、UUID、ほかの文字列、別の名前の整数にできます：
+
+```ruby
+# マイグレーション
+create_table :accounts, id: :uuid do |t|
+  t.string :name, null: false
+  t.datetime :created_at, null: false
+end
+create_table :posts, id: :uuid do |t|
+  t.references :account, type: :uuid, null: false, foreign_key: true
+end
+create_table :countries, primary_key: :code, id: :string, limit: 2 do |t|
+  t.string :name, null: false
+end
+
+# app/models/account.rb
+class Account < ApplicationRecord
+  self.implicit_order_column = "created_at"
+  has_many :posts
+end
+```
+
+- UUID は、SQLite でも MySQL でも 36 文字の文字列です。アプリケーションが INSERT の前に作ります（バージョン 4）。`before_create` が入れたものはそのまま使います。`t.uuid` はその長さの文字列カラムです。
+- UUID 以外の文字列の主キーは、自分で入れます。`code` のない新しい `Country` を保存すると `ArgumentError` になります。
+- 別の名前の主キーは `country.code` でも `country.id` でも読め、`where` はどちらも受け取ります。
+- `first` と `last` は主キーの順です。UUID の順は作られた順ではないので、並べるカラムを `self.implicit_order_column =` で指定してください。
+- `self.primary_key = "key"` は、`id: false` のテーブルの文字列カラムを主キーにします。ほかのテーブルでは、`db/schema.rb` の主キーの名前でなければなりません。
+- Active Storage と Action Text のテーブルの主キーは整数のままです。`record` の型を自分の主キーに合わせてください：`t.references :record, polymorphic: true, type: :uuid`。整数の主キーのレコードもそのカラムに入ります。
+- フィクスチャのラベルは、Rails と同じ UUID を表します。
+- ないもの：複数のカラムの主キーと、ほかの型の主キー。文字列の主キーを持つテーブルへの整数の参照も、gen が拒否します。
 
 ## マイグレーション
 
@@ -238,8 +271,7 @@ Rails のマイグレーションがあるプログラムは、いくらか大�
 
 | ないもの | 書き方 |
 | --- | --- |
-| `t.uuid`、`type: :uuid` | `limit: 36` を付けた `t.string` |
-| `id: :uuid`、`id` 以外の `primary_key:` | 整数の `id` と、一意インデックスを付けたカラム |
+| 複数のカラムの `primary_key:`、整数でも `:uuid` でも `:string` でもない `id:` | そのどれかと、カラムの一意インデックス |
 | `array: true`、`t.hstore` | `t.json`、または独立したテーブル |
 | `t.inet`、`t.cidr`、`t.citext` | `t.string` |
 | `t.time` | `t.string` か `t.integer` |
@@ -277,6 +309,7 @@ Rails との違い：
 | スキーマ DSL | SQL | Ruby の属性 |
 | --- | --- | --- |
 | `t.string`, `t.text` | `VARCHAR(n)` / `VARCHAR`, `TEXT` | String |
+| `t.uuid` | `VARCHAR(36)` | String |
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float。保存時に scale に丸められ、有効数字 15 桁まで正確 |
@@ -1632,7 +1665,7 @@ Rails 8 のアプリケーションが作った SQLite のファイルは、そ�
 3. Rails の `db/migrate/*.rb` をテストのためにコピーします。`cybertrain test` は `db/migrate` だけからデータベースを作るからです。ファイル名も中身もそのままにします（マイグレーションを止めるものは [Rails のマイグレーション](#rails-migrations)にあります）。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンは、再び実行されません。ここにファイルがないバージョンは実行もロールバックもされず、`db status` は `applied (no file)` と一覧します。
 4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`）、decimal（REAL のセル、整数値なら INTEGER のセルで、どちらも Float として読めます。有効数字 15 桁を超える値は、Rails が保存した時点ですでに Float に丸められています）、json（TEXT で、Hash として読めます）、ポリモーフィックのカラムの組、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
 5. 正しく読めるものの、条件で見つけるには一手間が要るもの（Rails でも同じです）：Rails の `insert_all` と `upsert_all` が自分で埋めるタイムスタンプは小数が三桁で（`2026-03-01 09:00:00.250`）、`where` に渡したどの Time とも等しくならないので、`cybertrain db normalize` を一度実行します。古い Rails が `t` / `f` として保存した真偽値は `where(active: true)` では見つからないので、SQL で書き直します（`UPDATE shops SET active = 1 WHERE active = 't'`、`f` も同様）。`time` カラムは `t.text` としてダンプされ、Rails が保存した文字列 `2000-01-01 09:30:00` として読めます。
-6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`has_and_belongs_to_many` が使わないテーブルなら、`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。`has_and_belongs_to_many` は、モデルがなくても結合テーブルを読み書きします（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
+6. 制限：一つのカラムの主キーがないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`has_and_belongs_to_many` が使わないテーブルなら、`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。`has_and_belongs_to_many` は、モデルがなくても結合テーブルを読み書きします（[has_and_belongs_to_many](associations.md#has_and_belongs_to_many)）。整数か文字列の主キーは、その名前と型でダンプされます（[整数の `id` でない主キー](#keys-that-are-not-an-integer-id)）。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
 
 そのうえで、Rails のモデルにあったバリデーション、関連付け、スコープを、このページの形で `app/models/*.rb` に書きます。
 
