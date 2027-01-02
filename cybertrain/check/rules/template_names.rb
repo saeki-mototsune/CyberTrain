@@ -1,5 +1,5 @@
 require "cybertrain/template/ast"
-require "cybertrain/template/form_parts"
+require "cybertrain/template/form_own"
 
 module Cybertrain
   module Check

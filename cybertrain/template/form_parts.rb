@@ -3,6 +3,7 @@
 require "cybertrain/cast"
 require "cybertrain/html"
 require "cybertrain/http/header_name"
+require "cybertrain/template/form_own"
 
 module Cybertrain
   module Template
@@ -10,9 +11,6 @@ module Cybertrain
     # reads itself, and its attributes.
     # @api private
     class FormParts
-      # What form_with and form_for read on their own.
-      OWN = %w[model scope url format html local remote namespace index as skip_enforcing_utf8].freeze
-
       # form_token: nil for the session's. nowhere: whether the form has no address.
       attr_accessor :form_verb, :form_token, :file_form, :remote_form
       attr_reader :nowhere, :utf8_mark
