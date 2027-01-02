@@ -205,7 +205,8 @@ else is an error naming the template and line.
   parameters, no `_path` / `_url` ending, not named like a
   framework helper; narrow arguments with `Cybertrain::Cast`),
   then render simple values.
-- `link_to ... method: :delete` does not exist: use `button_to`.
+- `link_to ..., method: :delete` needs rails-ujs in the page, as in Rails:
+  use `button_to`, or `data: { turbo_method: :delete }` with Turbo.
 - Strict locals are `<%# locals: (post:) %>` on line 1, with no
   defaults.
 - Components are rendered by name:

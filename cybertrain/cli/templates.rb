@@ -785,7 +785,8 @@ module Cybertrain
             parameters, no `_path` / `_url` ending, not named like a
             framework helper; narrow arguments with `Cybertrain::Cast`),
             then render simple values.
-          - `link_to ... method: :delete` does not exist: use `button_to`.
+          - `link_to ..., method: :delete` needs rails-ujs in the page, as in Rails:
+            use `button_to`, or `data: { turbo_method: :delete }` with Turbo.
           - A partial reads the locals it is given, not its caller's.
             `<%# locals: (post:, size: 1) %>` declares them.
           - Components are rendered by name:
