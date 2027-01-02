@@ -28,9 +28,10 @@ def scan(files)
 end
 
 # path => the ids of its rules, sorted.
-def texts_of(findings, rule) = findings.select { |found| found.rule.id == rule }.map(&:text)
-
 def rules_of(findings) = findings.group_by(&:path).transform_values { |found| found.map { |f| f.rule.id }.sort }
+
+# The texts of the findings of one rule.
+def texts_of(findings, rule) = findings.select { |found| found.rule.id == rule }.map(&:text)
 
 # Lines a template holds as they are.
 AS_IS = <<~'ERB'.lines(chomp: true)
@@ -496,10 +497,12 @@ end
 test "the names of a request are read, and a method they do not have is reported" do
   found, facts, = scan("app/views/a/b.html.erb" => "<%= request.path %><%= request.format.html? %><%= controller_name %>" \
                                                    "<%= request.headers[\"X\"] %><%= controller.action_name %>" \
-                                                   "<%= request.cookie_jar %><%= controller.helpers %><%= response.body %>",
+                                                   "<%= request.cookie_jar %><%= controller.helpers %><%= response.body %>" \
+                                                   "<%= request.format.to_s %><%= request.format.symbol %><%= request.format.nil? %>" \
+                                                   "<%= request.format.size %><%= request.format.to_s.upcase %>",
                        "app/views/a/_row.html.erb" => "<%= request.title %>",
                        "app/views/a/c.html.erb" => "<%= render \"row\", request: @request %>")
-  assert_equal ["request.cookie_jar", "controller.helpers", "response.body"], texts_of(found, "views.request_objects")
+  assert_equal ["request.cookie_jar", "controller.helpers", "response.body", "request.format.size"], texts_of(found, "views.request_objects")
   assert_equal 1, facts[:names_to_check][:bare]
 end
 

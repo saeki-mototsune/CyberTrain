@@ -414,7 +414,7 @@ module Cybertrain
           elsif subject == "params" then found("views.params_method", node) unless T::PARAMS.include?(name)
           elsif T::REQUEST_METHODS.key?(subject) && !local?(subject) && !@names.helpers.key?(subject)
             request_method(node, name, subject)
-          elsif format_method?(receiver) then nil
+          elsif format_of_request?(receiver) then request_method(node, name, "request.format")
           elsif subject == "flash" && !local?(subject) && T::FLASH.include?(name) then nil
           elsif receiver.is_a?(Prism::CallNode) && receiver.receiver && receiver.name == :errors then errors(node, name)
           else value(node, name)
@@ -425,12 +425,13 @@ module Cybertrain
         def request_method(node, name, subject)
           return if @mail.key?(@path)
 
-          found("views.request_objects", node) unless T::REQUEST_METHODS[subject].include?(name)
+          found("views.request_objects", node) unless T.request_answers?(subject, name)
         end
 
         # `request.format.html?`
-        def format_method?(node)
-          node.is_a?(Prism::CallNode) && node.name == :format && simple_name(node.receiver) == "request"
+        def format_of_request?(node)
+          node.is_a?(Prism::CallNode) && node.name == :format && simple_name(node.receiver) == "request" &&
+            !local?("request") && !@names.helpers.key?("request")
         end
 
         # The name of a local, or of a call without a receiver and arguments.

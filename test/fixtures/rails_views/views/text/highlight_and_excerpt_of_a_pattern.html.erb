@@ -1,0 +1,4 @@
+<%= highlight "ab12 <i class=\"12\">cd</i> 34", /\d+/ %> <%= highlight "abc ABC", /b/ %> <%= highlight "abc ABC", /b/i %>
+<%= highlight "abc ABC x. xy", [/b(c)/, "x."], highlighter: "[\\1]" %> <%= highlight "aaa", /(?=a)/ %> <%= highlight "abc", [/z/, /y/] %> <%= highlight "é12é", /é\d/ %>
+<%= excerpt "one two three four", /t\w+/, radius: 2 %> <%= excerpt("abc", /B/).nil? %> <%= excerpt "abc", /B/i, radius: 1 %> <%= excerpt "one two three four", /thr/, radius: 1, separator: " " %>
+<%= excerpt "aXbXc", /x/i, radius: 0 %> <%= excerpt "ééx1éé", /\d/, radius: 1 %> <%= excerpt "a,b,c,d", "a", radius: 1, separator: "," %> <%= excerpt "a,b,c,d", /[cz]/, radius: 1, separator: "," %>

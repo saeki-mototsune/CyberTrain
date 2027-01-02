@@ -199,6 +199,32 @@ test "an option the helper does not read" do
   assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= rails_blob_path(nil, plural: \"y\") %>")
 end
 
+test "an option the helper refuses" do
+  app = show("<%= truncate(\"All of them\", lenght: 5) %>")
+  assert_equal ["#{SHOW}:1 warning template-ignored-argument"], app.findings.map { |found| found[/\A.*?ignored-argument/] }
+  assert_equal "truncate does not take lenght: (it takes escape:, length:, omission:, separator:)", app.report.findings.first.message
+  assert_equal ["length"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+  { "pluralize(2, \"ox\", pural: \"oxen\")" => "plural", "sanitize(\"x\", tag: [])" => "tags", "cycle(\"a\", \"b\", nam: \"c\")" => "name",
+    "number_with_precision(1, precison: 2)" => "precision", "turbo_frame_tag(\"x\", clas: \"y\")" => "class",
+    "path_to_image(\"a.png\", hots: \"b\")" => "host", "time_ago_in_words(1, include_second: true)" => "include_seconds", "number_to_percentage(1, precison: 2)" => "precision",
+    "excerpt(\"x\", \"y\", radus: nil)" => "radius", "content_for(:a, \"x\", flsh: true)" => "flush" }.each do |call, near|
+    assert_equal [call, [near]], [call, show("<%= #{call} %>").report.findings.flat_map(&:did_you_mean)]
+  end
+end
+
+test "silent: what a helper that refuses options takes, and options that are not all known" do
+  assert_silent show("<% given = { lenght: 5 } %><% name = :length %><%= truncate(\"x\", lenght: 5, **given) %>" \
+                     "<%= truncate(\"x\", name => 5, lenght: 5) %><%= truncate(\"x\", escape: false) { \"more\" } %>" \
+                     "<%= simple_format(\"x\", class: \"a\", lang: \"b\") %><%= simple_format(\"x\", {}, wrapper_tag: \"div\") %>" \
+                     "<%= time_tag(1, rel: \"x\") %><%= cycle(\"a\", \"b\", name: \"c\") %><%= sanitize(\"x\", tags: [], attributes: []) %>" \
+                     "<%= number_with_precision(1, precision: 2, strip_insignificant_zeros: true) %>" \
+                     "<%= number_to_currency(1, unit: \"x\", format: \"%n\") %><%= distance_of_time_in_words(1, 2, scope: \"a\", locale: :en) %>" \
+                     "<%= highlight(\"x\", \"y\", highlighter: \"z\", sanitize: false) %><%= word_wrap(\"x\", line_width: 2) %>" \
+                     "<%= path_to_image(\"a.png\", host: \"b\") %><%= auto_discovery_link_tag(:rss, \"/f\", title: \"x\") %>" \
+                     "<%= image_tag(\"/a.png\", loading: \"lazy\") %><%= turbo_frame_tag(\"x\", data: { a: 1 }) %>")
+end
+
 test "the host of an address, under a key written as text" do
   app = show("<%= link_to \"All\", { controller: \"articles\", action: \"index\", \"host\" => \"a.example\" } %>")
   assert_equal ["link_to takes \"host\" for a parameter of the page, ?host=..."], app.report.findings.map(&:message)

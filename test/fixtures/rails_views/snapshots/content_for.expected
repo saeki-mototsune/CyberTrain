@@ -17,6 +17,8 @@ new
 new
 new+ last
 true z
+=== content_for/flush_with_nothing
+[x] x |[]
 === content_for/in_a_loop
 
 <ul><li>0apple</li><li>1&lt;fig&gt;</li><li>2cherry</li></ul>

@@ -52,6 +52,11 @@ it\&#39;s \&quot;x\&quot; &lt;\/script&gt; \`a\` \$b \\ c
 it\'s \"x\" <\/script> \`a\` \$b a\nb\nc\nd
 &#x2028;|&#x2029;|日本 [] 5 sym false true
 <script>var a = '<p class=\"b\">it&#39;s<\/p>';</script>
+=== text/highlight_and_excerpt_of_a_pattern
+ab<mark>12</mark> <i class="12">cd</i> <mark>34</mark> a<mark>b</mark>c ABC a<mark>b</mark>c A<mark>B</mark>C
+a[bc] ABC [x.] xy <mark></mark>a<mark></mark>a<mark></mark>a abc <mark>é1</mark>2é
+...e two t... true abc ...two three four
+...X... ...x1é... a,b... ...b,c,d
 === text/html_escape
 Tea &amp; &lt;b&gt;cake&lt;/b&gt; <b> | 5 true
 === text/pluralize
@@ -84,6 +89,11 @@ Tea &amp; &lt;b&gt;cake&lt;/b&gt; <b> | 5 true
 Fish and &lt;b&gt;chips&lt;/b&gt; Fish <b>and</b> chips
 false [] [] <abbr>y</abbr> plain
 a &amp; b <i class="c">d</i> &amp; e
+=== text/strip_links_and_bare_signs
+&lt;script&gt;x&lt;/script&gt; &lt;i&gt;q&lt;/i&gt; &amp;lt;b&amp;gt;
+a &lt; b &gt; c &lt; 1&lt;2 3|x|x|
+x <!-- <a>c</a> --> y <b title="a b &amp; c">d</b> t
+<script>1 < 2 && 3</script> <abbr>k</abbr> n
 === text/strip_tags
 Fish &amp; chips Tea &amp; cake true
 [] [] a &lt; b &amp; c y

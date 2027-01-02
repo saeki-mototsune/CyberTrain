@@ -113,7 +113,7 @@ module Cybertrain
           every_stylesheet__assets! favicon_link_tag__assets preload_link_tag__assets directive_nonce__assets
           auto_discovery_link_tag__assets whole_url__assets csp_meta_tag__assets
           own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text
-          slot__text escape_javascript__text strip_tags__text cycle_items__text distance_helper__text
+          slot__text escape_javascript__text strip_tags__text pattern__text? pattern_sources__text cycle_items__text distance_helper__text
           words_between__text request_name__text
         ].freeze
 
@@ -135,6 +135,20 @@ module Cybertrain
           "response" => %w[status code content_type headers],
           "controller" => %w[controller_name controller_path action_name request response]
         }.freeze
+
+        # What it can ask of `request.format`, `html?` and the like aside.
+        FORMAT_METHODS = %w[symbol to_sym ref to_s to_str].freeze
+        # Any value answers these.
+        ANY_VALUE = %w[nil? present? blank? presence in?].freeze
+
+        # Whether a template's `request`, `response`, `controller` or
+        # `request.format` answers a method, for `cybertrain check` too.
+        def self.request_answers?(subject, name)
+          return true if ANY_VALUE.include?(name)
+          return name.end_with?("?") || FORMAT_METHODS.include?(name) if subject == "request.format"
+
+          REQUEST_METHODS.fetch(subject).include?(name)
+        end
 
         # The helpers that read their options from a Hash in braces behind
         # their arguments too.

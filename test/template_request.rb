@@ -19,6 +19,11 @@ Cybertrain::Views.configure_embedded({
                            "<%= request.ssl? %> <%= request.format %> <%= request.format.html? %> " \
                            "<%= request.format.json? %> <%= request.format.symbol %> " \
                            "<% if request.format == :html %>h<% end %>",
+  "notes/format.html.erb" => "<%= request.format.to_s %> <%= request.format.to_str %> <%= request.format.to_sym %> " \
+                             "<%= request.format.ref %> <%= request.format.to_s.upcase %> <%= request.format.HTML? %> " \
+                             "<%= request.format.pdf? %> <%= request.format.nil? %> <%= request.format.present? %> " \
+                             "<%= \"x-\#{request.format}\" %>",
+  "notes/format_size.html.erb" => "<%= request.format.size %>",
   "notes/headers.html.erb" => "<%= request.headers[\"X-Name\"] %> <%= request.env[\"HTTP_X_NAME\"] %> " \
                               "<%= request.headers[\"X-None\"].nil? %> <%= request.user_agent %> <%= request.referer %> " \
                               "<%= request.remote_ip.nil? %> <%= request.request_id.nil? %>",
@@ -108,6 +113,7 @@ test "request's address, kind and headers, escaped" do
   assert_equal "http://a.b.example.test:8080/notes/5?q=%3Ci%3E http://a.b.example.test:8080 http:// a.b.example.test 8080 " \
                "a.b.example.test:8080 example.test a.b 2 q=%3Ci%3E &lt;i&gt; &lt;i&gt;", page("address")
   assert_equal "GET true false false false text/html true false html h", page("kind")
+  assert_equal "text/html text/html html html TEXT/HTML true false false true x-text/html", page("format")
   assert_equal "&lt;Ann&gt; &lt;Ann&gt; true ua /r false false", page("headers")
   assert_equal "201 201 out 201 /notes/5", page("response")
 end
@@ -121,6 +127,7 @@ end
 
 test "what they do not have names itself" do
   assert_includes error("unknown"), "undefined method 'cookie_jar'"
+  assert_includes error("format_size"), "undefined method 'size'"
   assert_includes error("unknown_key"), "undefined method '[]'"
   assert_includes error("arguments"), "'path' takes no arguments"
   assert_includes error("controller_send"), "undefined method 'params_hash'"

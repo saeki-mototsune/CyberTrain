@@ -72,7 +72,8 @@ module Cybertrain
         helper_keywords!("content_for", options, ["flush"], 0) unless options.empty?
         key = slot_key__text(args[0])
         if block.nil? && (args.size < 2 || !Helpers.truthy?(args[1]))
-          raise ArgumentError, "content_for with flush: needs a content or a block" unless options.empty?
+          # Rails would take the options for the content.
+          raise ArgumentError, "content_for with flush: needs a content or a block" if args.size < 2 && !options.empty?
 
           return slot__text(key, env)
         end
@@ -263,7 +264,8 @@ module Cybertrain
         SafeString.of(TextHelper.simple_format(text, Html.tag_attributes(attributes), false, tag))
       end
 
-      # highlight(text, phrase_or_phrases, highlighter:, sanitize: true).
+      # highlight(text, phrase_or_phrases, highlighter:, sanitize: true). A
+      # phrase is a text or a Regexp.
       def highlight_helper(given, keywords, block)
         raise CallSyntaxError, "highlight takes no block: write the markup as highlighter:" unless block.nil?
 
@@ -274,10 +276,42 @@ module Cybertrain
         text = FormBuilder.value_text(args[0])
         text = TextHelper.sanitize(text) unless options["sanitize"] == false
         marker = options["highlighter"].nil? ? "<mark>\\1</mark>" : FormBuilder.value_text(options["highlighter"])
-        SafeString.of(TextHelper.highlight(text, FormBuilder.text_list(args[1]), marker))
+        phrases = args[1]
+        if pattern__text?(phrases)
+          return SafeString.of(TextHelper.highlight_pattern(text, pattern_sources__text(phrases), marker))
+        end
+
+        SafeString.of(TextHelper.highlight(text, FormBuilder.text_list(phrases), marker))
       end
 
-      # excerpt(text, phrase, radius: 100, omission: "...", separator: "").
+      # Whether a phrase to look for is a Regexp, or a list holds one.
+      def pattern__text?(phrases)
+        case phrases
+        when Regexp then true
+        when Array then phrases.any? { |phrase| phrase.is_a?(Regexp) }
+        else false
+        end
+      end
+
+      # The phrases as sources of a Regexp; one of them keeps its own flags.
+      def pattern_sources__text(phrases)
+        out = Array.new(0) { "" }
+        case phrases
+        when Regexp then out << phrases.to_s
+        when Array
+          phrases.each do |phrase|
+            case phrase
+            when Regexp then out << phrase.to_s
+            else
+              literal = FormBuilder.value_text(phrase)
+              out << Regexp.escape(literal) unless literal.empty?
+            end
+          end
+        end
+        out
+      end
+
+      # excerpt(text, phrase_or_regexp, radius: 100, omission: "...", separator: "").
       def excerpt_helper(given, keywords)
         options = own_options__text(given, keywords, 2, ["radius", "omission", "separator"])
         args = HelperOptions.positional(given, keywords, 2)
@@ -287,6 +321,10 @@ module Cybertrain
         omission = options["omission"].nil? ? "..." : FormBuilder.value_text(options["omission"])
         separator = options["separator"].nil? ? "" : FormBuilder.value_text(options["separator"])
         text = FormBuilder.value_text(args[0])
+        phrase = args[1]
+        case phrase
+        when Regexp then return TextHelper.excerpt_pattern(text, phrase, radius, omission, separator)
+        end
         TextHelper.excerpt(text, FormBuilder.value_text(args[1]), radius, omission, separator)
       end
 
@@ -597,11 +635,12 @@ module Cybertrain
       def self.format_reader__text(format, name_sym)
         case name_sym
         when :symbol, :to_sym, :ref then return format.symbol
+        when :to_s, :to_str then return format.to_s
         end
         name = "#{name_sym}"
         raise UnknownCall, "undefined method '#{name}' for Cybertrain::MimeType" unless name.end_with?("?")
 
-        asked = name.delete_suffix("?")
+        asked = name.delete_suffix("?").downcase
         asked == "html" ? format.html? : "#{format.symbol}" == asked
       end
 

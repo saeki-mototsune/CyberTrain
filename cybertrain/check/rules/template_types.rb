@@ -1,5 +1,6 @@
 require "cybertrain/check/pending_migrations"
 require "cybertrain/template/ast"
+require "cybertrain/cli/port/scan/template_helpers"
 
 module Cybertrain
   module Check
@@ -15,6 +16,7 @@ module Cybertrain
         ].freeze
         RULE = "template-unknown-method"
         T = Cybertrain::Template
+        Names = CLI::Port::TemplateHelpers
         # The words for the kinds, and what a template calls on the value
         # instead of a method it lacks.
         KINDS = {
@@ -68,6 +70,9 @@ module Cybertrain
           # --- calls --------------------------------------------------------------------
 
           def call(node)
+            subject = request_name(node.recv)
+            return of_request(node, subject) if subject
+
             on = type(node.recv)
             return @findings.leave_unjudged if on.unknown? || on.nothing?
 
@@ -79,6 +84,33 @@ module Cybertrain
             return @findings.leave_unjudged unless answers.all?(false)
 
             unknown(node, on.atoms.first, several: on.atoms.size > 1)
+          end
+
+          # "request", "response", "controller" or "request.format", when the
+          # value is the framework's own.
+          def request_name(node)
+            name = node.name if node.is_a?(T::LVar) || (node.is_a?(T::Call) && node.args.empty?)
+            if name == "format" && node.is_a?(T::Call) && node.recv
+              return request_name(node.recv) == "request" ? "request.format" : nil
+            end
+            return nil if node.is_a?(T::Call) && node.recv
+            return nil unless Names::REQUEST_METHODS.key?(name)
+
+            name if @app.template_lookup.frameworks_own?(@key, name)
+          end
+
+          # What raises there: the names `cybertrain port` has too.
+          def of_request(node, subject)
+            name = node.name
+            return if Names.request_answers?(subject, name) || @app.types.asked?(name)
+
+            known = Names::REQUEST_METHODS.fetch(subject, Names::FORMAT_METHODS)
+            span = @source.name_span(node.src_at, name) || @source.span(node.src_at)
+            near = Check.similar(name, known)
+            close = Check.nearest(name, near)
+            fixes = close && span.from != span.to ? [Fix.replace("use #{close}", span, close)] : []
+            add(span, "#{subject} has no method \"#{name}\" in a template", near,
+                fixes + [Fix.hint("read it in the controller, and give the template the value")])
           end
 
           # `flash.notice`, which the interpreter reads as flash[:notice].

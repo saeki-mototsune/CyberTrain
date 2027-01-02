@@ -52,6 +52,23 @@ test "strip_links writes a bare & as a reference and leaves the others" do
   assert_equal "x &amp;", T.strip_links("<a href='/'>x</a> &")
 end
 
+test "strip_links makes no tag of what stood around one" do
+  assert_equal "&lt;script&gt;x&lt;/script&gt;", T.strip_links("<<a>script>x<</a>/script>")
+  assert_equal "&lt;img src=x onerror=y&gt;", T.strip_links("<<a href='>'>img src=x onerror=y>")
+  assert_equal "x", T.strip_links("x<b title='<a>y")
+  assert_equal "<i x\">j</i> k\"", T.strip_links("<i x\">j</i> k\"")
+  assert_equal "a b&gt;", T.strip_links("a <!DOCTYPE x><?y?></ z></<a>b>")
+  assert_equal "<style>a > b</style> <textarea><a>", T.strip_links("<style>a > b</style> <textarea><a>")
+  assert_equal "日本 <em>語</em>", T.strip_links("<A HREF=x>日本</A> <em>語</em>")
+  assert_equal "&lt;", T.strip_links("<")
+  assert_equal "&lt;/", T.strip_links("</")
+end
+
+test "excerpt keeps the separator only where something stands" do
+  assert_equal "a,b...", T.excerpt("a,b,c,d", "a", 1, "...", ",")
+  assert_equal "...b,c,d", T.excerpt("a,b,c,d", "c", 1, "...", ",")
+end
+
 test "escape_javascript" do
   assert_equal "a\\\\b \\\"q\\\" \\'s\\' \\`t\\` \\$1", T.escape_javascript("a\\b \"q\" 's' `t` $1")
   assert_equal "<script>x<\\/script> </ b / c", T.escape_javascript("<script>x</script> < / b / c").sub("< / b", "</ b")

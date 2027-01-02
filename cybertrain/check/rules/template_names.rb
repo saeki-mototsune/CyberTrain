@@ -9,7 +9,7 @@ module Cybertrain
       module TemplateNames
         RULES = [
           Rule.new("template-unassigned-ivar", "warning", "an instance variable nothing gives the template"),
-          Rule.new("template-ignored-argument", "warning", "an option that a template's helper ignores")
+          Rule.new("template-ignored-argument", "warning", "an option that a template's helper does not read")
         ].freeze
         T = Cybertrain::Template
         ADDRESS = %w[host protocol port only_path].freeze
@@ -35,13 +35,28 @@ module Cybertrain
             next if !call.recv.nil? || app.render_sites.component_of(key)&.view_methods&.include?(call.name)
 
             address(findings, source, call)
+            taken = HelperOptions.taken_by(call.name)
+            next refused(findings, source, call, taken) if taken
+
             known = HelperOptions.of(call.name) or next
             call.kwarg_names.each_with_index do |name, at|
               value = call.kwarg_values[at]
               next if known.include?(name) || name == "**" || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
 
-              ignored(findings, source, call, name, call.kwarg_ats[at], known)
+              unread(findings, source, call, name, call.kwarg_ats[at], known, "ignores")
             end
+          end
+        end
+
+        # The helper raises for an option of another name, nil or not. Beside
+        # a `**hash` or a computed key, which may hold anything, nothing is said.
+        def self.refused(findings, source, call, taken)
+          return unless call.kwarg_names.all? { |name| name.is_a?(String) && name.match?(/\A[a-z_]\w*\z/) }
+
+          call.kwarg_names.each_with_index do |name, at|
+            next if taken.include?(name.downcase)
+
+            unread(findings, source, call, name, call.kwarg_ats[at], taken, "does not take")
           end
         end
 
@@ -65,7 +80,7 @@ module Cybertrain
           end
         end
 
-        def self.ignored(findings, source, call, name, at, known)
+        def self.unread(findings, source, call, name, at, known, verb)
           span = source.name_span(at, name) || source.span(at)
           near = Check.similar(name, known)
           close = Check.nearest(name, near)
@@ -74,11 +89,11 @@ module Cybertrain
           fixes << Fix.replace("use #{close}:", span, close) if replaces
           fixes << Fix.hint(known.empty? ? "drop it" : "drop it, or write the tag itself")
           takes = known.empty? ? "it takes none" : "it takes #{known.sort.map { |each| "#{each}:" }.join(", ")}"
-          findings.add("template-ignored-argument", span, "#{call.name} ignores #{name}: (#{takes})",
+          findings.add("template-ignored-argument", span, "#{call.name} #{verb} #{name}: (#{takes})",
                        did_you_mean: near, fixes: fixes)
         end
 
-        private_class_method :options, :address, :ignored
+        private_class_method :options, :address, :unread, :refused
 
         # template-unassigned-ivar, in one template.
         class Unassigned

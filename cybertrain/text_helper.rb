@@ -65,9 +65,14 @@ module Cybertrain
       TextHelper.scan(html.to_s, Array.new(0) { "" }, Array.new(0) { "" }, STRIP_DROP)
     end
 
-    # The HTML without its `<a>` and `</a>` tags, everything else as
-    # written but for a `&` that starts no character reference, which is
-    # escaped: Rails' strip_links.
+    # Elements whose content is text, which a `<` begins no tag in.
+    TEXT_ELEMENTS = %w[script style textarea title xmp iframe noembed noframes].freeze
+
+    # The HTML without its `<a>` and `</a>` tags: Rails' strip_links. The
+    # other tags and the comments are as written. In the text a `<` that
+    # begins no tag, a `>` and a `&` that starts no character reference are
+    # escaped, so that taking a tag away never makes one of what stood
+    # around it. A tag that does not end is left out.
     # @param html [String]
     # @return [String]
     # @api public
@@ -79,20 +84,94 @@ module Cybertrain
       while i < n
         b = s.getbyte(i)
         if b == 60
-          close = s.getbyte(i + 1) == 47
-          at = close ? i + 2 : i + 1
-          c = s.getbyte(at)
-          after = s.getbyte(at + 1)
-          if !c.nil? && (c == 97 || c == 65) && (after.nil? || after == 62 || TextHelper.space?(after) || after == 47)
-            stop = TextHelper.tag_end(s, at)
-            i = stop
-            next
-          end
+          i = TextHelper.link_markup(s, i, out)
+        else
+          TextHelper.add_byte(s, i, out)
+          i += 1
         end
-        out << (b == 38 && !TextHelper.reference?(s, i) ? "&amp;" : s.byteslice(i, 1))
-        i += 1
       end
       out
+    end
+
+    # The byte at i, a `>` and a bare `&` escaped.
+    # @api private
+    def self.add_byte(s, i, out)
+      b = s.getbyte(i)
+      if b == 62 then out << "&gt;"
+      elsif b == 38 && !TextHelper.reference?(s, i) then out << "&amp;"
+      else out << s.byteslice(i, 1)
+      end
+      nil
+    end
+
+    # strip_links' `<` at i: writes what it begins, and answers where
+    # reading goes on.
+    # @api private
+    def self.link_markup(s, i, out)
+      n = s.bytesize
+      c = s.getbyte(i + 1)
+      closing = c == 47
+      at = closing ? i + 2 : i + 1
+      c = s.getbyte(at) if closing
+      if c.nil? || (!closing && !TextHelper.letter?(c) && c != 33 && c != 63)
+        out << "&lt;"
+        return i + 1
+      end
+      if s.byteslice(i, 4) == "<!--"
+        stop = TextHelper.byte_find(s, "-->", i + 2)
+        return n if stop < 0
+
+        out << s.byteslice(i, stop + 3 - i)
+        return stop + 3
+      end
+      unless TextHelper.letter?(c)
+        # `<!DOCTYPE x>`, `<?x ?>` and `</ x>`, which a browser shows nothing of.
+        stop = TextHelper.byte_find(s, ">", at)
+        return stop < 0 ? n : stop + 1
+      end
+      stop = TextHelper.link_tag_end(s, at)
+      return n if stop < 0
+
+      name, _ended = TextHelper.read_name(s, at)
+      return stop if name == "a"
+
+      if !closing && TEXT_ELEMENTS.include?(name)
+        ended = TextHelper.byte_find(TextHelper.ascii_down(s), "</#{name}", stop)
+        ended = n if ended < 0
+        out << s.byteslice(i, ended - i)
+        return ended
+      end
+      while i < stop
+        if s.getbyte(i) == 38 then TextHelper.add_byte(s, i, out)
+        else out << s.byteslice(i, 1)
+        end
+        i += 1
+      end
+      stop
+    end
+
+    # The byte after the `>` of the tag whose name begins at i, -1 without
+    # one. A quote counts where a value begins.
+    # @api private
+    def self.link_tag_end(s, i)
+      n = s.bytesize
+      quote = 0
+      before = 0
+      while i < n
+        b = s.getbyte(i)
+        if quote != 0
+          quote = 0 if b == quote
+          before = b
+        elsif b == 62
+          return i + 1
+        elsif (b == 34 || b == 39) && before == 61
+          quote = b
+        elsif !TextHelper.space?(b)
+          before = b
+        end
+        i += 1
+      end
+      -1
     end
 
     # Rails' simple_format: paragraphs split on blank lines, each in
@@ -197,6 +276,22 @@ module Cybertrain
       out
     end
 
+    # {.highlight} of Regexps: `sources` are their texts (Regexp#to_s, or
+    # Regexp.escape of a phrase), each with its own flags, and `\\1` in the
+    # highlighter is what was found.
+    # @api private
+    def self.highlight_pattern(text, sources, highlighter)
+      return text if text.empty? || sources.empty?
+
+      pattern = Regexp.new("(#{sources.join("|")})", Regexp::IGNORECASE)
+      out = +""
+      text.scan(/<[^>]*|[^<]+/) do |segment|
+        piece = "#{segment}"
+        out << (piece.start_with?("<") ? piece : piece.gsub(pattern, highlighter))
+      end
+      out
+    end
+
     # The byte length of the first phrase (in the order given) that `low`
     # holds at byte i, 0 for none.
     # @api private
@@ -234,12 +329,39 @@ module Cybertrain
           end
         end
       end
+      TextHelper.excerpt_around(s, found, radius, omission, separator)
+    end
+
+    # {.excerpt} of what a Regexp finds.
+    # @return [String, nil]
+    # @api private
+    def self.excerpt_pattern(text, pattern, radius, omission, separator)
+      match = pattern.match(text)
+      return nil if match.nil?
+
+      found = "#{match[0]}"
+      unless separator.empty?
+        text.split(separator).each do |piece|
+          if pattern.match?(piece)
+            found = piece
+            break
+          end
+        end
+      end
+      TextHelper.excerpt_around(text, found, radius, omission, separator)
+    end
+
+    # The excerpt around the first `found` in s.
+    # @api private
+    def self.excerpt_around(s, found, radius, omission, separator)
       cut = s.index(found)
       first = cut.nil? ? "" : s[0, cut].to_s
       second = cut.nil? ? "" : s[(cut + found.length)..].to_s
       prefix, first_part = TextHelper.excerpt_part(true, first, separator, radius, omission)
       postfix, second_part = TextHelper.excerpt_part(false, second, separator, radius, omission)
-      affix = "#{first_part}#{separator}#{found}#{separator}#{second_part}".strip
+      before = first_part.empty? ? "" : separator
+      after = second_part.empty? ? "" : separator
+      affix = "#{first_part}#{before}#{found}#{after}#{second_part}".strip
       "#{prefix}#{affix}#{postfix}"
     end
 

@@ -131,7 +131,7 @@ module Cybertrain
         auto_discovery_link_tag__assets whole_url__assets csp_meta_tag__assets
         html_escape j escape_javascript u url_encode capture concat provide distance_of_time_in_words_to_now
         own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text slot__text
-        escape_javascript__text strip_tags__text cycle_items__text distance_helper__text words_between__text
+        escape_javascript__text strip_tags__text pattern__text? pattern_sources__text cycle_items__text distance_helper__text words_between__text
         request_name__text
       ]
 

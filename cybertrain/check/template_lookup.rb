@@ -96,6 +96,17 @@ module Cybertrain
         found.uniq
       end
 
+      # Whether a name that is none of the framework's first answers (`request`,
+      # `controller`) is the framework's in the template: neither a local nor
+      # a method of the application's.
+      def frameworks_own?(key, name)
+        return false if @answered || @helpers.key?(name) || local?(key, name) != false
+        return false if @sites.component_of(key) || @components.any? { |info| method_of?(info, name) }
+
+        tables = controllers(key).map { |controller| @routed.helper_methods(controller) }
+        tables.none? { |table| table.nil? || table.key?(name) }
+      end
+
       # The names of the controllers that render it; every one for a template
       # nothing renders.
       def controllers(key)
