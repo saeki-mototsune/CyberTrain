@@ -47,9 +47,9 @@ module Cybertrain
       # "app/controllers/x.rb" => "gen/lifted/controllers/x.rb".
       def self.path_of(path) = "#{DIR}/#{path.delete_prefix("app/")}"
 
-      # The controllers and models as the scans read them, the jobs, then the other
-      # files under root's app/ that hold a macro of ClassMacros or load a
-      # file by require_relative. `concerns`: the concerns, whose copies are
+      # The controllers and models as the scans read them, the jobs, the mailers, then the
+      # other files under root's app/ that hold a macro of ClassMacros or load
+      # a file by require_relative. `concerns`: the concerns, whose copies are
       # ConcernsEmitter's.
       def self.sources(root, controllers, models, concerns)
         out = Array.new(0) { LiftedSource.new("", "", false) }

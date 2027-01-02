@@ -155,8 +155,8 @@ module Cybertrain
           name = node.name.to_s
           options = CLASS_MACROS[name]
           return false unless options && path.start_with?("app/") && node.block.nil? && !after?(node, path)
-          # A concern of the jobs is loaded as a plain module.
-          return false if name != "delegate" && path.start_with?("app/jobs/concerns/")
+          # A concern of the jobs or the mailers is loaded as a plain module.
+          return false if name != "delegate" && path.start_with?("app/jobs/concerns/", "app/mailers/concerns/")
 
           given = (node.arguments&.arguments || []).reject { |argument| argument.is_a?(Prism::KeywordHashNode) }
           pairs = Ast.keywords(node)

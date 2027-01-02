@@ -14,6 +14,7 @@ require_relative "support/schema_tables"
 # from the checked-in gen/ files of test/fixtures/gen_class_macros. SQLite is
 # FFI, so the snapshot comes from the compiled binary (spikes/NOTES.md
 # rule 23).
+# cybertrain-test: standalone -- it defines ApplicationRecord before requiring its fixture; a bundle requires every file first (D143)
 class ApplicationRecord < Cybertrain::Model
 end
 
@@ -209,6 +210,26 @@ test "a job has them beside its own declarations, and a concern of the jobs take
   message = assert_raises(ArgumentError) { Cybertrain::Gen::LiftedFiles.add_jobs(sources, "#{root}/app/jobs") }
   assert_equal "app/jobs/concerns/listed.rb:3: gen does not read class_attribute in a concern of app/jobs: write it " \
                "in the class of the job", message
+  FileTree.remove(root)
+end
+
+test "a mailer has them beside its own declarations, and a concern of the mailers takes delegate alone" do
+  root = Dir.mktmpdir("cybertrain-mailer-macros")
+  Cybertrain::Gen::SourceText.make_dirs("#{root}/app/mailers/concerns")
+  File.write("#{root}/app/mailers/a_mailer.rb", "class AMailer < ApplicationMailer\n  default from: -> { sender }\n" \
+                                                "  delegate :size, to: :list\nend\n")
+  concern = "#{root}/app/mailers/concerns/listed.rb"
+  File.write(concern, "module Listed\n  delegate :first, to: :list\nend\n")
+  sources = Array.new(0) { Cybertrain::Gen::LiftedFiles::LiftedSource.new("", "", false) }
+  Cybertrain::Gen::LiftedFiles.add_mailers(sources, "#{root}/app/mailers")
+  assert_equal %w[app/mailers/a_mailer.rb app/mailers/concerns/listed.rb], sources.map { |s| s.source_path }
+  assert_equal [true, true], sources.map { |s| s.source_changed }
+  assert sources[0].source_text.lines[2].to_s.start_with?("  def size(*args")
+  assert sources[1].source_text.lines[1].to_s.start_with?("  def first(*args")
+  File.write(concern, "module Listed\n  class_attribute :limit\nend\n")
+  message = assert_raises(ArgumentError) { Cybertrain::Gen::LiftedFiles.add_mailers(sources, "#{root}/app/mailers") }
+  assert_equal "app/mailers/concerns/listed.rb:2: gen does not read class_attribute in a concern of app/mailers: " \
+               "write it in the class of the mailer", message
   FileTree.remove(root)
 end
 

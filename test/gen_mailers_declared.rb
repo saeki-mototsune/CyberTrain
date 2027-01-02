@@ -53,9 +53,8 @@ Cybertrain::Views.configure("#{FIXTURE}/app/views", cache: false)
 test "the checked-in files are what gen writes" do
   infos = Cybertrain::Gen::MailerScan.scan_dir("#{FIXTURE}/app/mailers")
   assert_equal File.read("#{FIXTURE}/gen/mailers.rb"), Cybertrain::Gen::MailersEmitter.emit(infos)
-  loaded = Cybertrain::Gen::LiftedFiles.sources(FIXTURE, Cybertrain::Gen::ControllerScan.scan_dir("#{FIXTURE}/app/controllers"),
-                                                Cybertrain::Gen::ModelScan.scan_dir("#{FIXTURE}/app/models"),
-                                                Cybertrain::Gen::ConcernScan.no_concern_infos)
+  loaded = Array.new(0) { Cybertrain::Gen::LiftedFiles::LiftedSource.new("", "", false) }
+  Cybertrain::Gen::LiftedFiles.add_mailers(loaded, "#{FIXTURE}/app/mailers")
   copies = Cybertrain::Gen::LiftedFiles.copies_by_path(loaded, [])
   assert_equal 4, copies.size
   copies.each { |path, source| assert_equal File.read("#{FIXTURE}/#{path}"), source }
