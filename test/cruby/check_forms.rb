@@ -224,6 +224,22 @@ test "an attribute of its own, a method, a file, and one the controller reads" d
   assert_silent form("<%= f.text_field :tags %>", "@tags = params.require(:article).permit(:tags)[\"tags\"]\n    #{LIST}")
 end
 
+test "a field's own name and its options in Hashes" do
+  sent = ->(line) { form(line).report.findings.map { |found| found.message[/sends (\S+)/, 1] } }
+  { "<%= f.text_field :body, name: \"article[cover_filename]\" %>" => "article[cover_filename]",
+    "<%= f.text_field :body, { name: \"extra\" } %>" => "extra", "<%= f.textarea :cover_filename, rows: 3 %>" => "article[cover_filename]",
+    "<%= f.checkbox :cover_filename, {}, \"a\", \"b\" %>" => "article[cover_filename]",
+    "<%= f.select :cover_filename, [\"a\"], {}, { multiple: true } %>" => "article[cover_filename][]",
+    "<%= f.button :cover_filename, value: \"1\" %>" => "article[cover_filename]", "<%= f.submit \"Go\", name: \"extra\" %>" => "extra",
+    "<%= f.collection_checkboxes(:cover_filename, [], :id, :name) { |b| b.check_box } %>" => "article[cover_filename][]" }.each do |line, name|
+    assert_equal [line, [name]], [line, sent.call(line)]
+  end
+  ["<%= f.text_field :title, name: \"article[body]\" %>", "<%= f.button \"Go\" %>", "<%= f.text_field :title, index: 1 %>",
+   "<%= f.label :title do |label| %><%= label.translation %><% end %>"].each do |line|
+    assert_equal [line, []], [line, sent.call(line)]
+  end
+end
+
 # --- form-missing-scope --------------------------------------------------------------------
 
 test "a form without the level the action requires" do
