@@ -3,6 +3,7 @@ require "cybertrain/test"
 require "cybertrain/controller"
 require "cybertrain/session"
 require "cybertrain/form_object"
+require "cybertrain/http/query"
 
 # The links and one-button forms of templates with what
 # test/fixtures/rails_views has not: records, the routes of the application,
@@ -74,6 +75,14 @@ end
 def links_with(helpers, src)
   template = Cybertrain::Template::Template.parse(src, "t")
   Cybertrain::Template::Interpreter.new(helpers).render(template, link_env)
+end
+
+# A page whose request had this query string.
+def asked_page(query)
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/posts?#{query}", { "host" => "example.test" }, ""))
+  ctx.session = Cybertrain::Session.new({ "_csrf_token" => "tok" })
+  ctx.params = Cybertrain::Query.parse(query)
+  Cybertrain::Template::Helpers.new(Cybertrain::Controller.new(ctx))
 end
 
 def links(src) = links_with(Cybertrain::Template::Helpers.new(nil), src)
@@ -219,6 +228,67 @@ test "the session's token is in a form of this site alone" do
   # One that the template gives goes where the template says.
   assert_includes links_with(page, "<%= button_to \"x\", \"https://other.example/\", authenticity_token: \"own\\\"\" %>"),
                   "name=\"authenticity_token\" value=\"own&quot;\">"
+end
+
+test "the token follows the address as it is written, whatever value it was" do
+  page = link_page
+  elsewhere = [
+    "[\"https://other.example/\"]", "[[\"https://other.example/\"]]", "[raw(\"https://other.example/\")]", "[nil, \"//other.example/\"]",
+    "[\"https:\", \"//other.example/\"]", "[:\"//other.example/\"]", "/https:\\/\\/other.example/", "[\"/\\\\other.example/\"]",
+    "raw(\"&#47;&#47;other.example/\")", "raw(\"/&#47;other.example/\")", "[raw(\"/&sol;other.example/\")]", "raw(\"/&#x2f;other.example/\")",
+    "raw(\"https&colon;//other.example/\")", "[raw(\"/&Tab;/other.example/\")]"
+  ]
+  elsewhere.each do |value|
+    html = links_with(page, "<%= button_to \"x\", \"/\", formaction: #{value} %>")
+    assert_includes html, " formaction=\""
+    refute html.include?("tok"), html
+    refute links_with(page, "<%= button_to \"x\", \"/\", \"formAction\" => #{value} %>").include?("tok"), value
+    refute links_with(page, "<%= button_to \"x\", \"/\", { \"FORMACTION\" => #{value}, formaction: \"/b\" } %>").include?("tok"), value
+  end
+  assert_includes links_with(page, "<%= button_to \"x\", \"/\", formaction: [\"https://other.example/\"] %>"),
+                  "<button formaction=\"https://other.example/\" type=\"submit\">x</button></form>"
+  ["[\"/b\"]", "[[\"/b\"], \"c\"]", "[raw(\"/b?c&amp;d\")]", "raw(\"/b&amp;c\")", "\"/b&c'd\"", "\"/b?c=&#47;&d\"", "/go/", ":go",
+   "[\"https://example.test/a\"]", "false", "nil", "[]"].each do |value|
+    assert_includes links_with(page, "<%= button_to \"x\", \"/\", formaction: #{value} %>"), LINK_TOKEN
+  end
+  # No other key of the form: is an address, and a list is no address of its own.
+  assert_includes links_with(page, "<%= button_to \"x\", \"/b\", form: { \"Action\" => [\"https://other.example/\"], action: [\"//other.example/\"] } %>"),
+                  "<form class=\"button_to\" method=\"post\" action=\"/b\"><button"
+  ["button_to \"x\", [\"https://other.example/\"]", "form_with(url: [\"https://other.example/\"]) { |f| }"].each do |call|
+    shown = assert_raises("Cybertrain::Template::RuntimeError") { links_with(page, "<%= #{call} %>") }
+    assert_equal "t:1: url_for expects records in a nested route", shown
+  end
+  refute links_with(page, "<%= form_with(url: raw(\"//other.example/\")) do |f| %><% end %>").include?("tok")
+  # form_with writes the text of an address marked as HTML, so this is a path.
+  assert_includes links_with(page, "<%= form_with(url: raw(\"&#47;&#47;a\")) do |f| %><% end %>"), "action=\"&amp;#47;&amp;#47;a\" method=\"post\">#{LINK_TOKEN}"
+  refute page.button_to_path("x", "/", { formaction: ["https://other.example/"] }).to_s.include?("tok")
+  refute page.button_to_path("x", "https://other.example/", { id: "i" }).to_s.include?("tok")
+  assert_includes page.button_to_path("x", "/", { formaction: ["/b"] }).to_s, LINK_TOKEN
+end
+
+test "a list that a client sent as an address gets no token" do
+  src = "<%= button_to \"x\", \"/\", formaction: params[:to] %>"
+  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/\"><button formaction=\"https://evil.example/\" type=\"submit\">x</button></form>",
+               links_with(asked_page("to[]=https://evil.example/"), src)
+  refute links_with(asked_page("to=https://evil.example/"), src).include?("tok")
+  assert_includes links_with(asked_page("to[]=/b"), src), LINK_TOKEN
+end
+
+test "an attribute with two ways to name it is written once" do
+  both = "data_confirm: \"a\", \"data-confirm\" => \"b\""
+  assert_equal "<a href=\"/\" data-confirm=\"a\">x</a>", links("<%= link_to \"x\", \"/\", #{both} %>")
+  button = "<form class=\"button_to\" method=\"post\" action=\"/\"><button data-confirm=\"a\" type=\"submit\">x</button></form>"
+  assert_equal button, links("<%= button_to \"x\", \"/\", #{both} %>")
+  assert_equal button, links("<%= button_to \"x\", \"/\", \"data-confirm\" => \"b\", data_confirm: \"a\" %>")
+  assert_equal button, links("<%= button_to \"x\", \"/\", data_confirm: nil, \"data-confirm\" => \"a\" %>")
+  form = "<form class=\"button_to\" method=\"post\" action=\"/\" data-remote=\"true\"><button type=\"submit\">x</button></form>"
+  assert_equal form, links("<%= button_to \"x\", \"/\", remote: true, form: { data: { remote: true } } %>")
+  assert_equal form, links("<%= button_to \"x\", \"/\", remote: true, form: { \"data\" => { \"remote\" => false } } %>")
+  assert_equal form, links("<%= button_to \"x\", \"/\", form: { data: { remote: true } } %>")
+  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/\" data-a-b=\"1\" data-remote=\"true\"><button type=\"submit\">x</button></form>",
+               links("<%= button_to \"x\", \"/\", remote: true, form: { data: { a_b: 1, remote: true } } %>")
+  assert_equal "<form class=\"button_to\" method=\"post\" action=\"/posts\"><button data-remote=\"true\" type=\"submit\">x</button></form>",
+               links("<%= button_to \"x\", { controller: :posts, remote: true }, data: { remote: true } %>")
 end
 
 test "text names an attribute and no option of a link or a button" do

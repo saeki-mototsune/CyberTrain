@@ -315,10 +315,11 @@ module Cybertrain
         end
         attrs = remote && !parts.data_remote ? "#{parts.attributes} data-remote=\"true\"" : parts.attributes
 
-        form = button_form__links(parts, verb == "get" ? "get" : "post", nowhere ? "" : " action=\"#{Html.attribute_value(url)}\"")
+        written = Html.attribute_value(url)
+        form = button_form__links(parts, verb == "get" ? "get" : "post", nowhere ? "" : " action=\"#{written}\"")
         # A `formaction:`, in any case of its letters, is where the button posts
         # instead: one on another site leaves the form without the token.
-        target = url
+        target = written
         parts.posts_to.each { |other| target = other unless posts_here__links?(other) }
         token = verb == "get" ? "" : token_field__links(parts.token, target)
         fields = Helpers.truthy?(parts.params) ? Helpers.hidden_params(parts.params) : ""
@@ -354,10 +355,31 @@ module Cybertrain
           case lower
           when "class", "method", "action" then nil
           when "data-remote" then buf << Html.known_attribute_html("data-remote", value) unless remote
+          when "data" then buf << Html.attribute_html(name, remote ? Helpers.without_data_remote(value) : value)
           else buf << Html.attribute_html(name, value)
           end
         end
         buf
+      end
+
+      # The Hash of `data:` but for `remote`, which the form writes itself;
+      # any other value as it is.
+      def self.without_data_remote(value)
+        return value unless Helpers.data_remote?(value)
+
+        out = Cast.empty_hash
+        HelperOptions.named(value).each { |key, inner| out[key] = inner unless HeaderName.lower("#{key}") == "remote" }
+        out
+      end
+
+      # Whether `data:` has a `remote` that is written.
+      def self.data_remote?(value)
+        found = false
+        case value
+        when Hash
+          value.each { |key, inner| found = true if !inner.nil? && HeaderName.lower(Key.string_of(key)) == "remote" }
+        end
+        found
       end
 
       # "delete" of `method: :delete`, else what the address is for.
@@ -390,14 +412,14 @@ module Cybertrain
         HIDDEN_VERBS.include?(verb) ? "<input type=\"hidden\" name=\"_method\" value=\"#{verb}\">" : ""
       end
 
-      # The hidden field of `authenticity_token:` for a form that posts to url:
-      # none for false, the token given, else the session's.
-      def token_field__links(given, url)
+      # The hidden field of `authenticity_token:` for a form that posts to
+      # address: none for false, the token given, else the session's.
+      def token_field__links(given, address)
         return "" if declined__links?(given) || Cybertrain.config.csrf_declined?
 
         text = ""
         case given
-        when nil, true then text = own_token__links(url)
+        when nil, true then text = own_token__links(address)
         else text = FormBuilder.value_text(given)
         end
         return "" if text.empty?
@@ -405,43 +427,43 @@ module Cybertrain
         "<input type=\"hidden\" name=\"authenticity_token\" value=\"#{Html.escape(text)}\">"
       end
 
-      # The session's token for a form that posts to url, "" when that is
+      # The session's token for a form that posts to address, "" when that is
       # another site, which must not learn it. Some addresses of this site get
       # none either, as they cannot be told from another's: one that starts
       # with a blank (" /x"), one with a backslash or a control character
       # before its query ("/x\\y"), one marked as HTML with an entity in its
-      # path, and another subdomain of the application's.
+      # path that Html.escape does not write, one whose bytes are no text, and
+      # another subdomain of the application's.
       # `authenticity_token:` gives such a form its token.
-      def own_token__links(url) = posts_here__links?(url) ? session_csrf_token : ""
+      #
+      # Here and below address is the HTML written between the attribute's
+      # quotes, not the value it was made from: a list, say, is written as its
+      # items, and what is checked must be what the browser reads.
+      def own_token__links(address) = posts_here__links?(address) ? session_csrf_token : ""
 
-      def posts_here__links?(url)
+      def posts_here__links?(address)
         controller = @controller
         return false if controller.nil?
 
-        Helpers.own_path?(url) || Helpers.own_site?(url, controller.request.host)
+        Helpers.own_path?(address) || Helpers.own_site?(address, controller.request.host)
       end
 
-      # Whether url is a plain path, which needs no look at the request's host.
-      def self.own_path?(url)
-        case url
-        when SafeString then return false
-        when String
-          text = "#{url}"
-          return false unless text.getbyte(0) == 47 && text.getbyte(1) != 47
+      # Whether address is a plain path, which needs no look at the request's
+      # host.
+      def self.own_path?(address)
+        text = "#{address}"
+        return false unless text.getbyte(0) == 47 && text.getbyte(1) != 47
 
-          return text.valid_encoding? && !RedirectTarget.misread?(text)
-        end
-        false
+        text.valid_encoding? && !text.include?("&") && !RedirectTarget.misread?(text)
       end
 
       # Whether a browser posts to this site: a URL with its host, or one that
       # has none. Where browsers may disagree it is not.
-      def self.own_site?(url, host)
-        text = "#{FormBuilder.value_text(url)}"
-        case url
-        # Its entities stand for characters that are not seen here.
-        when SafeString then return false if text.split("?")[0].to_s.include?("&")
-        end
+      def self.own_site?(address, host)
+        html = "#{address}"
+        return false if !html.valid_encoding? || Helpers.unread_entity?(html)
+
+        text = Helpers.without_entities(html)
         return true if RedirectTarget.internal?(text, host)
         return true if text.empty?
 
@@ -450,6 +472,23 @@ module Cybertrain
         return false if first == 47 || first <= 32 || RedirectTarget.misread?(text)
 
         !RedirectTarget.scheme?(text)
+      end
+
+      # Whether an address has an entity before its query that Html.escape does
+      # not write: it stands for a character that is not seen here.
+      def self.unread_entity?(html)
+        return false unless html.include?("&")
+
+        path = html.split("?")[0].to_s
+        path.gsub("&amp;", "").gsub("&quot;", "").gsub("&#39;", "").gsub("&lt;", "").gsub("&gt;", "").include?("&")
+      end
+
+      # The text of which Html.escape makes html.
+      def self.without_entities(html)
+        return html unless html.include?("&")
+
+        # "&amp;" last: what it leaves is no entity.
+        html.gsub("&quot;", "\"").gsub("&#39;", "'").gsub("&lt;", "<").gsub("&gt;", ">").gsub("&amp;", "&")
       end
 
       # The hidden fields of `params:`, by name: a level of a Hash is
@@ -495,10 +534,13 @@ module Cybertrain
     # always submit.
     # @api private
     class ButtonParts
-      NONE = [nil, ""].first(0).freeze
+      NONE = Array.new(0) { "" }.freeze
+      # ` formaction="`, whose length is the same in any case of its letters.
+      FORMACTION_START = 13
 
       attr_reader :verb, :remote, :params, :form, :form_class, :token, :attributes, :data_remote
-      # @return [Array] the addresses of `formaction:`
+      # @return [Array<String>] the addresses of `formaction:`, as they are
+      #   written between the quotes
       attr_reader :posts_to
 
       def initialize(options)
@@ -511,12 +553,15 @@ module Cybertrain
         @data_remote = false
         @posts_to = NONE
         buf = +""
+        confirm = nil
+        named_confirm = nil
         options.each do |key, value|
           name = "#{key}"
           case name
           when "class" then buf << Html.known_attribute_html("class", value)
           when "method" then @verb = value
-          when "data_confirm" then buf << Html.known_attribute_html("data-confirm", value)
+          when "data_confirm" then confirm = value
+          when "data-confirm" then named_confirm = value
           when "params" then @params = value
           when "form" then @form = value
           when "form_class" then @form_class = value
@@ -524,11 +569,16 @@ module Cybertrain
           when "authenticity_token" then @token = value
           when "type" then nil
           else
-            @data_remote = true if name == "data-remote"
-            @posts_to += [value] if value && name.size == 10 && HeaderName.lower(name) == "formaction"
-            buf << Html.attribute_html(name, value)
+            @data_remote = true if name == "data-remote" || (name == "data" && Helpers.data_remote?(value))
+            html = Html.attribute_html(name, value)
+            if name.size == 10 && !html.empty? && HeaderName.lower(name) == "formaction"
+              @posts_to += [html.byteslice(FORMACTION_START, html.bytesize - FORMACTION_START - 1).to_s]
+            end
+            buf << html
           end
         end
+        # data_confirm: before "data-confirm", as on a link.
+        buf << Html.known_attribute_html("data-confirm", confirm.nil? ? named_confirm : confirm)
         @attributes = buf
       end
     end

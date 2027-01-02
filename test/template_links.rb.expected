@@ -6,7 +6,10 @@ ok   the conditions take what link_to takes
 ok   an argument too many, or one of another kind, is refused
 ok   method: of button_to is the record's own, else post, and no browser sends another
 ok   the session's token is in a form of this site alone
+ok   the token follows the address as it is written, whatever value it was
+ok   a list that a client sent as an address gets no token
+ok   an attribute with two ways to name it is written once
 ok   text names an attribute and no option of a link or a button
 ok   the parameters of a request are an address once they are permitted, without a host
 ok   link_to_path and button_to_path take the same options
-11 tests, 138 assertions, 0 failures
+14 tests, 229 assertions, 0 failures

@@ -740,12 +740,13 @@ module Cybertrain
         raise ArgumentError, "form_with multipart: true needs a non-GET method" if multipart && verb == "get"
 
         buf = +"<form"
-        buf << " action=\"" << Html.escape(action) << "\""
+        written = Html.escape(action)
+        buf << " action=\"" << written << "\""
         buf << " method=\"" << (verb == "get" ? "get" : "post") << "\""
         buf << " enctype=\"multipart/form-data\"" if multipart
         buf << kwarg_attr(kwargs, "class", "class") << kwarg_attr(kwargs, "data", "data")
         buf << ">"
-        buf << hidden_fields(verb, action)
+        buf << hidden_fields(verb, written)
         buf << interp.capture(block, env, FormBuilder.new(record, scope))
         buf << "</form>"
         SafeString.of(buf)
@@ -806,7 +807,8 @@ module Cybertrain
       # _method for verbs HTML forms cannot send, then the CSRF token for
       # anything but GET (omitted without a session to take it from, for an
       # action on another site, and where config/app.rb sets `csrf` to
-      # false). Tag builders append what these return rather than passing their buffer
+      # false). action is the HTML of the attribute, as token_field__links takes
+      # it. Tag builders append what these return rather than passing their buffer
       # down: a method that appends to a String it was given (`buf << ...`
       # on a parameter) makes Spinel run the GC write barrier on the
       # caller's stack slot, which later crashes a minor collection.
