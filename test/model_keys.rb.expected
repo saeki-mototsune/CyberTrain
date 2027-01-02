@@ -17,4 +17,4 @@ ok   self.primary_key makes a String column of a table without a key the key
 ok   a record with such a key is a job's argument
 ok   a distinct select leaves such a key out, and batches read it once
 ok   an update that is rolled back is pending again on a record with such a key
-19 tests, 149 assertions, 0 failures
+19 tests, 151 assertions, 0 failures

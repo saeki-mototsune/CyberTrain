@@ -370,14 +370,17 @@ test "a distinct select leaves such a key out, and batches read it once" do
   assert_equal %w[t0 t1], Post.select(:title).distinct.order(:title).map { |post| post.title }
   assert_equal 2, Post.select(:title).distinct.size
   assert_equal 4, Post.select(:id, :title).distinct.size
-  assert_equal "{\"id\"=>nil, \"title\"=>\"t0\"}", Post.select(:title).distinct.order(:title).to_a[0].as_json.to_s
+  assert_equal "{\"id\":null,\"title\":\"t0\"}", Post.select(:title).distinct.order(:title).to_a[0].to_json
   seen = Array.new(0) { 0 }
   Account.joins(:posts).in_batches(of: 4) { |accounts| seen << accounts.count }
   assert_equal [4], seen
   2.times { Member.create!(name: "same") }
   assert_equal 1, Member.select(:name).distinct.to_a.size
   assert_equal 2, Member.select(:name, :member_id).distinct.to_a.size
-  assert_equal "{\"member_id\"=>nil, \"name\"=>\"same\"}", Member.select(:name).distinct.to_a[0].attributes.to_s
+  same = Member.select(:name).distinct.to_a[0].attributes
+  assert_equal %w[member_id name], same.keys
+  assert_nil same["member_id"]
+  assert_equal "same", same["name"]
 end
 
 test "an update that is rolled back is pending again on a record with such a key" do
