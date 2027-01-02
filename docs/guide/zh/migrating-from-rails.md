@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 9d71270fa7c686a0d8a8ff921a45b70c6668df2cdd8e040ef03dd271f5098fd4
+source_sha256: c0a7f708936217a904cef2faed67c69d6b8fcd68ff5f00fea40d81f8815af7d2
 ---
 # 从 Rails 迁移
 
@@ -278,12 +278,13 @@ moderator = Current.user.try(:moderator?)
 - 数组、哈希、范围以及其他 Enumerable：`many?`、`exclude?`、`index_by`、`index_with`、`compact_blank`、`without`、`excluding`、`including`、`sole`、`in_groups_of`，从 `second` 到 `fifth`，以及 `second_to_last` 和 `third_to_last`。`compact_blank!` 属于数组和哈希，字符串也有 `exclude?`。
 - `try(:name)` 按名称调用方法，而编译后的程序无法对任意名称这样做。gen 读取 `app/`、`lib/`、`config/`、`db/` 和 `test/` 中的调用，把它们的对照表写入 `gen/try.rb`。因此 `try(field)` 只对某个 `try(:name)` 写出过的名称有效，其他名称会抛出 `ArgumentError`。对带有 splat、关键字参数，或在名称之外还带块的 `try`，gen 会指出所在的行；只有块的 `try { |user| user.name }` 可以使用。
 - 尚未保存的记录的 `id` 是 0 而不是 nil，而 0 不算空：`article.id.present?` 总是 true。请改问 `article.persisted?`。所有带 `null: false` 的整数列都是如此；`cybertrain check` 会对此给出警告（`integer-never-blank`）。
-- 字符串：`squish`、`truncate`、`truncate_words`、`truncate_bytes`、`humanize`、`titleize`、`parameterize`、`pluralize`、`singularize`、`camelize`、`underscore`、`dasherize`、`demodulize`、`tableize`、`classify`、`inquiry`、`starts_with?`、`ends_with?`、`strip_heredoc`、`upcase_first` 和 `downcase_first`。词形变化采用 Rails 默认的英语规则，不认识应用用 `inflect.irregular` 添加的单词。
+- 字符串：`squish`、`truncate`、`truncate_words`、`truncate_bytes`、`humanize`、`titleize`、`parameterize`、`pluralize`、`singularize`、`camelize`、`underscore`、`dasherize`、`demodulize`、`tableize`、`classify`、`inquiry`、`starts_with?`、`ends_with?`、`strip_heredoc`、`upcase_first` 和 `downcase_first`。词形变化采用 Rails 默认的英语规则，不认识应用用 `inflect.irregular` 添加的单词。对 `inquiry` 的提问（`role.inquiry.admin?`）由 gen 写入 `gen/inquiry.rb`，请提交该文件。
 - 数字：从 `kilobytes` 到 `petabytes`、`ordinalize`，以及 `to_fs`（`:delimited`、`:rounded`、`:currency`、`:percentage`、`:human` 或 `:human_size`，不接受数字辅助方法的选项）。
 - 哈希：`symbolize_keys`、`stringify_keys`、`deep_symbolize_keys`、`deep_stringify_keys`、`deep_transform_keys`、`deep_transform_values`、`deep_merge`、`reverse_merge`、`with_defaults`、`assert_valid_keys` 和 `to_query`。数组有 `to_sentence`（使用当前语言环境的连接词）和 `in_groups`，任何值都有 `deep_dup`。
 - 没有 `symbolize_keys!`、`stringify_keys!` 及其 deep 形式：编译后的哈希会保持键的类。请写 `options = options.symbolize_keys`。
 - Time 和 Date：`to_fs(:short)` 及其他格式名。记录的 UTC 时间按 `Time.zone` 书写，`:db` 按 UTC 书写。应用可用 `Time::DATE_FORMATS[:clock] = "%H:%M"` 添加格式，但不接受 lambda。
-- 没有 `with_indifferent_access`、`past?`、`all_day` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
+- Time 和 Date：`past?`、`all_day`、`next_week` 等，以及 `1.month`、`1.year` 和 `Time.zone.now`（[时间与时区](models.md#times-and-the-time-zone)）。
+- 没有 `with_indifferent_access`、`extract_options!` 等其余方法。`cybertrain port --report` 会列出调用它们的行。
 
 ## 移植代码
 

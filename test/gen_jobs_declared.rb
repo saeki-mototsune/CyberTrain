@@ -98,6 +98,9 @@ test "set and perform_all_later: when, where and how soon, for one job" do
   ActiveJob.perform_all_later([PlainJob.new("a"), PlainJob.new("b").set(queue: "low")], AllJob.new(9))
   assert_equal ["AllJob queued 0 z 1 G/k4", "PlainJob queued 0 default 0 ", "PlainJob queued 0 low 0 ",
                 "AllJob queued 0 other 5 G/k9"], rows
+  # A month is the seconds of an average one here, as in Rails.
+  month = PlainJob.new("c").set(wait: 1.month).scheduled_at.to_i - Time.now.to_i
+  assert [2_629_745, 2_629_746].include?(month)
 end
 
 test "a retry_on with a block: its wait, queue and priority, then the block, and the row is discarded" do

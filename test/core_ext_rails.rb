@@ -1,5 +1,5 @@
 require "cybertrain/core_ext"
-require "cybertrain/core_ext/inquiry"
+require_relative "fixtures/inquiry_app/gen/inquiry"
 
 # The answers of Active Support 8.1 (docs/design.md D285):
 # script/compare-core-ext runs this file with Active Support in the place of
