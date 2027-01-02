@@ -38,7 +38,7 @@ def fixture_outputs
     "gen/app.rb" => Cybertrain::Gen::Manifest.emit(FIXTURE)
   }
   Cybertrain::Gen::Runner.concern_modules(FIXTURE).each { |rel, source| out[rel] = source }
-  loaded = Cybertrain::Gen::LiftedFiles.sources(controllers, Cybertrain::Gen::ModelScan.scan_dir("#{FIXTURE}/app/models"))
+  loaded = Cybertrain::Gen::LiftedFiles.sources(FIXTURE, controllers, Cybertrain::Gen::ModelScan.scan_dir("#{FIXTURE}/app/models"), concerns)
   Cybertrain::Gen::LiftedFiles.copies_by_path(loaded, concerns).each { |rel, source| out[rel] = source }
   out
 end

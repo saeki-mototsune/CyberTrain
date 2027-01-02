@@ -18,8 +18,17 @@ PORT_RUBY = {
       Point = Data.define(:x, :y) #> ruby.data_define
       Pair = Struct.new(:left, :right)
 
-      delegate :name, to: :owner #> ruby.delegate
-      class_attribute :limit #> ruby.class_macro
+      NAMES = %i[a b].freeze
+      delegate :name, *NAMES, to: :owner, prefix: true
+      delegate(:title,
+               to: :class)
+      delegate :name, to: target(1) #> ruby.delegate
+      delegate(*OTHERS, to: :owner) #> ruby.delegate
+      delegate_missing_to :owner #> ruby.delegate
+      class_attribute :limit, default: 5
+      mattr_accessor :count, default: 0
+      mattr_accessor(:lazy) { 1 } #> ruby.class_macro
+      thread_mattr_accessor :mine #> ruby.class_macro
 
       def self.build(names)
         names.reject(&:blank?).map { it.strip } #> ruby.block_it

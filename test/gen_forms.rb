@@ -76,9 +76,10 @@ test "the checked-in gen/ files match the emitter (fixture stale otherwise)" do
                outputs.map { |pair| pair[0] }.sort
   outputs.each { |pair| assert_equal File.read("#{FORMS_FIXTURE}/#{pair[0]}"), pair[1] }
   assert_equal File.read("#{FORMS_FIXTURE}/gen/concerns.rb"), Cybertrain::Gen::Runner.concerns_source(FORMS_FIXTURE)
-  sources = Cybertrain::Gen::LiftedFiles.sources(Array.new(0) { Cybertrain::Gen::ControllerInfo.new("", "") },
-                                                 forms.map { |form| form.form_info })
-  copies = Cybertrain::Gen::LiftedFiles.copies_by_path(sources, Cybertrain::Gen::FormScan.concerns(FORMS_FIXTURE))
+  concerns = Cybertrain::Gen::FormScan.concerns(FORMS_FIXTURE)
+  sources = Cybertrain::Gen::LiftedFiles.sources(FORMS_FIXTURE, Array.new(0) { Cybertrain::Gen::ControllerInfo.new("", "") },
+                                                 forms.map { |form| form.form_info }, concerns)
+  copies = Cybertrain::Gen::LiftedFiles.copies_by_path(sources, concerns)
   assert_equal %w[gen/lifted/forms/fo_checkout.rb gen/lifted/forms/fo_listed.rb gen/lifted/models/fo_rules.rb], copies.keys.sort
   copies.each { |path, source| assert_equal File.read("#{FORMS_FIXTURE}/#{path}"), source }
 end

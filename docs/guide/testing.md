@@ -143,7 +143,8 @@ that cannot be fetched. It never compiles them instead.
 `cybertrain test --compiled` runs `./build/bin/gen` while that binary is fresh. When a
 file it is compiled from changed, it runs `bin/gen.rb` under Fluxpinel
 instead if it is installed (`cybertrain setup --fluxpinel`, or
-`CYBERTRAIN_FLUXPINEL`), leaving the binary as it is; otherwise it builds gen
+`CYBERTRAIN_FLUXPINEL`), else under the `ruby` on `PATH` (3.2 or later),
+leaving the binary as it is; with neither it builds gen
 first with `SPIN_DEBUG=1 spin build gen`, in spin's debug mode, as every
 command of the CLI that runs `build/bin/gen` does (`CYBERTRAIN_GEN=compiled`
 always takes this path). `cybertrain server`'s CRuby preview runs

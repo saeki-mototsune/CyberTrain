@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: 269ac255e20d84d3bc6a09a80472eec5601b3ae3250a50f85a38476b7e93c529
+source_sha256: 13c36a07616bc4d890aa65dad26d370f0fc51585310128be0dea4484933306ab
 ---
 # Tester une application
 
@@ -152,7 +152,8 @@ ne les compile jamais à la place.
 `cybertrain test --compiled` lance `./build/bin/gen` tant que ce binaire est à jour. Si
 un fichier dont il est issu a changé, il lance à la place `bin/gen.rb` sous
 Fluxpinel si celui-ci est installé (`cybertrain setup --fluxpinel`, ou
-`CYBERTRAIN_FLUXPINEL`), et laisse le binaire tel quel&nbsp;; sinon il construit
+`CYBERTRAIN_FLUXPINEL`), sinon sous le `ruby` du `PATH` (3.2 ou plus récent),
+et laisse le binaire tel quel&nbsp;; sans l’un ni l’autre, il construit
 d’abord gen avec `SPIN_DEBUG=1 spin build gen`, dans le mode de débogage de
 spin, comme toutes les commandes du CLI qui lancent `build/bin/gen`
 (`CYBERTRAIN_GEN=compiled` prend toujours ce chemin). L’aperçu CRuby de

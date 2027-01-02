@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 641edbee95dd9f1135b089fc8de0e812e6709761b2d5277bfa475e16f323ec59
+source_sha256: 89f6cba70794940c5916b8c6f0a4fe989fed6db5f06c7a3e50d993c7f0e41030
 ---
 # Mise à jour
 
@@ -804,6 +804,7 @@ Migrations&nbsp;:
 - `compact_blank` de `params` retire un `false` d’un corps JSON, comme dans Rails. `require` et `expect` l’acceptent toujours.
 - Là où l’application ajoute dans `lib/` une méthode d’un de ces noms à `Object`, `String` ou `Hash`, c’est toujours la sienne qui répond, aussi pour le framework. Supprimez-la, sauf si elle doit différer.
 - Lancez `cybertrain spin run gen` et commitez `gen/try.rb`, que gen écrit dès que l’application appelle `try(:name)`.
+- `delegate`, `class_attribute`, `mattr_accessor` et les macros voisines fonctionnent dans les classes et les concerns de `app/`. gen écrit leurs méthodes dans une copie du fichier sous `gen/lifted/`&nbsp;: commitez-la aussi.
 - Un texte que `truncate_bytes` coupe finit par "…", trois de ses octets, comme dans Rails, et un emoji de plusieurs points de code reste ou part en entier. Écrivez `omission: ""` pour la coupe sans marque d’avant&nbsp;; `cybertrain check` signale les appels (`truncate-bytes-omission`).
 - `date + 1.week` est la Date une semaine plus tard, comme dans Rails. Une Date prenait l’entier pour des jours, et `1.week` vaut 604&nbsp;800. Un multiple de 86&nbsp;400 est donc lu comme des secondes&nbsp;: pour autant de jours, écrivez `date.next_day(n)`.
 

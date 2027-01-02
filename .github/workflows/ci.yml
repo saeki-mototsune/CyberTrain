@@ -1016,9 +1016,8 @@ jobs:
           test -f spin.lock
           cybertrain generate scaffold item name:string
           cybertrain db migrate
-          # The binary db migrate just ran: `spin run gen` would compile it
-          # again, the gen/ it wrote being newer.
-          ./build/bin/gen --check
+          # gen/ is what gen would write (bin/gen.rb --check, by CRuby).
+          cybertrain check
 
   # `cybertrain build --target=OS-ARCH` (docs/design.md D233), in two jobs:
   # this one builds examples/blog for a system the runner is not

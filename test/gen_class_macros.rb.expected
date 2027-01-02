@@ -1,0 +1,25 @@
+ok   the checked-in gen files match the generator (fixture stale otherwise)
+ok   every line but the macros' keeps its number
+ok   a template may read the public methods a macro makes
+ok   delegate hands on arguments, keywords and a block
+ok   delegate with a prefix, a writer, an operator, a list and a path
+ok   delegate to a class and to the object's own class
+ok   delegate to nil raises, answers nil with allow_nil, and asks nil what nil answers
+ok   class_attribute: a subclass reads the value above it until it has one
+ok   class_attribute: an instance has its class's value or its own
+ok   a concern's macros are the class's, and a line of the class below may set them
+ok   delegate in a class of its own, to an instance variable and to a list
+ok   mattr_accessor and its kin
+ok   what is not Active Support's is left alone
+ok   a job has them beside its own declarations, and a concern of the jobs takes delegate alone
+     app/models/x.rb:2: delegate takes the name of a method, of an instance variable or a class for to:, and gen cannot read target(1)
+     app/models/x.rb:2: gen cannot read the names of delegate *names: write them in the line, or in a constant of the file (NAMES = %i[one two])
+     app/models/x.rb:2: gen writes the methods of delegate out and cannot read `if ready?` after its arguments: write the methods themselves (such as def name = owner.name)
+     app/models/x.rb:2: delegate takes prefix: true only with the name of a method for to:; write the prefix (prefix: :owner)
+     app/models/x.rb:2: delegate has no option allow:
+     app/models/x.rb:2: delegate takes true or false for private:, and gen cannot read x
+     app/models/x.rb:2: class_attribute has no option readonly:
+     app/models/x.rb:2: class_attribute :a? is no name of an attribute
+     app/models/x.rb:2: gen writes the methods of mattr_accessor out and cannot read `do` after its arguments: write the methods themselves (such as def name = owner.name)
+ok   what gen cannot read is refused with its line
+15 tests, 79 assertions, 0 failures

@@ -492,6 +492,18 @@ moderator = Current.user.try(:moderator?)
 - On a Time and a Date, `past?`, `all_day`, `next_week` and their kin, with
   `1.month`, `1.year` and `Time.zone.now`
   ([Times and the time zone](models.md#times-and-the-time-zone)).
+- `delegate`, `class_attribute`, `mattr_accessor` and `cattr_accessor` stay in
+  the classes and concerns under `app/`. gen writes their methods out in a copy
+  of the file, `gen/lifted/`, so the names have to be in the line or in a
+  constant of the file; gen names the line of one that it cannot read. A
+  delegated method called on nil raises `Cybertrain::DelegationError`, unless
+  the line has `allow_nil: true`.
+- A file under `app/` that `gen/app.rb` does not load, such as one of
+  `app/services`, is taken from its copy when a file under `app/` requires it.
+  From `config/` or `lib/`, require the copy:
+  `require_relative "../gen/lifted/services/importer"`.
+- In `lib/`, and in place of `delegate_missing_to` and `thread_mattr_accessor`,
+  write the methods: `def name = user.name`.
 - `with_indifferent_access`, `extract_options!` and the rest are not there.
   `cybertrain port --report` lists the lines that call them.
 

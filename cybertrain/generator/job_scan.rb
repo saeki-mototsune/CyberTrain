@@ -158,6 +158,7 @@ module Cybertrain
         ["Cybertrain::DB::ValueOutOfRange", "db/error"],
         ["Cybertrain::DB::StatementTimeout", "db/error"],
         ["Cybertrain::DB::IsolationError", "db/error"],
+        ["Cybertrain::DelegationError", "core_ext/delegation"],
         ["Cybertrain::RecordError", "db/error"],
         ["Cybertrain::DeleteRestrictionError", "model/record_errors"],
         ["Cybertrain::ValidationError", "model/record_errors"],
@@ -267,7 +268,8 @@ module Cybertrain
       # mailer, HttpClient, Net, the WebSocket frame) gen/app.rb requires
       # before the jobs. test/gen_jobs.rb checks this against core.rb.
       PRELOADED_FILES = [
-        "assets", "blob_store", "console", "controller", "core_ext/enumerable", "db/error", "encryptor", "errors",
+        "assets", "blob_store", "console", "controller", "core_ext/delegation",
+        "core_ext/enumerable", "db/error", "encryptor", "errors",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
         "migration", "model", "model/record_errors", "model/secure_password", "pagination", "params",
         "permitted_params", "redirect_target", "relation/finders", "rendering", "session", "stale_object_error",
