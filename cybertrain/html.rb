@@ -327,9 +327,13 @@ module Cybertrain
       buf = +""
       extra = extra_class
       all = skip.empty?
-      # each_key: iterating a Hash of mixed keys into a String sink can box
-      # the key (spikes/NOTES.md rule 29).
-      attrs.each_key do |key|
+      # The keys by index: each_key of a Hash of any type goes through an
+      # enumerator, which costs more than writing an attribute.
+      keys = attrs.keys
+      at = 0
+      while at < keys.size
+        key = keys[at]
+        at += 1
         attr_name = key_text(key)
         if all || !skip.include?(attr_name)
           value = attrs[key]

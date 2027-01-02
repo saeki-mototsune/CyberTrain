@@ -62,6 +62,11 @@ module Cybertrain
       # JavaScript of the page (rails-ujs, Turbo) has to read: without any
       # the link is a GET.
       def link_attributes__links(url, options, remote)
+        # A class alone, as most links have, without the walk over the names.
+        if options.size == 1 && !remote && options.key?("class")
+          return " href=\"#{Html.attribute_value(url)}\"#{Html.known_attribute_html("class", options["class"])}"
+        end
+
         plain = !(remote || options.key?("method") || options.key?("remote") || options.key?("href") ||
                   options.key?("data_confirm"))
         return " href=\"#{Html.attribute_value(url)}\"#{options.empty? ? "" : Html.tag_attributes(options)}" if plain
@@ -170,14 +175,8 @@ module Cybertrain
         out
       end
 
-      # Ruby truthiness of a template value: a `case`, as `==` of an untyped one
-      # goes through a model's own.
-      def self.truthy?(value)
-        case value
-        when nil, false then false
-        else true
-        end
-      end
+      # Ruby truthiness of a template value, as a Boolean.
+      def self.truthy?(value) = value ? true : false
 
       def declined__links?(value)
         case value
@@ -335,9 +334,9 @@ module Cybertrain
         else raise ArgumentError, "button_to takes the attributes of its form as a Hash, got form: #{FormBuilder.value_text(given)}"
         end
         css = options["form_class"] unless Helpers.truthy?(css)
-        css = "button_to" unless Helpers.truthy?(css)
+        named = Helpers.truthy?(css) ? Html.known_attribute_html("class", css) : " class=\"button_to\""
         remote = Helpers.truthy?(options["remote"]) ? " data-remote=\"true\"" : ""
-        "#{Html.known_attribute_html("class", css)} method=\"#{method}\"#{action}#{rest}#{remote}"
+        "#{named} method=\"#{method}\"#{action}#{rest}#{remote}"
       end
 
       # "delete" of `method: :delete`, else what the address is for.
