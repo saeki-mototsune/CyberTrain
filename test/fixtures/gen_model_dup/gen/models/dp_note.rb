@@ -1144,9 +1144,11 @@ class DpNote < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("dp_notes", DpNote.enum_row(attrs), conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def dp_owner
@@ -1666,9 +1668,11 @@ class DpCard < DpNote
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("dp_notes", DpNote.enum_row(Cybertrain::Model.sti_row__bulk(attrs, "DpCard")), conflict, update, unique_by, update_only,
-                                       record_timestamps, DpNote::COLUMN_TYPES, DpNote::DECIMAL_SCALES, DpNote::ENCRYPTED_COLUMNS)
+                                       record_timestamps, DpNote::COLUMN_TYPES, DpNote::DECIMAL_SCALES, DpNote::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def call_view_method(name)

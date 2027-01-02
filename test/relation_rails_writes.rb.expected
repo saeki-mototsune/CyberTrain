@@ -30,4 +30,4 @@ ok   in_batches.each_record goes by id, down with order: :desc
 ok   in_batches.each_with_index and map
 ok   a walk in batches says once that it leaves the order out
 ok   sanitize_sql_like, sanitize_sql_array and sanitize_sql
-32 tests, 376 assertions, 0 failures
+32 tests, 374 assertions, 0 failures

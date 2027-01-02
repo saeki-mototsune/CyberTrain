@@ -87,7 +87,6 @@ test "a method a class, a record, a relation or an Array of records does not hav
     ["Article.find(1).titel", 'Article has no method "titel"', "Article.find(1).title"],
     ["Comment.find(Comment.first.article_id).boddy", 'Comment has no method "boddy"', "Comment.find(Comment.first.article_id).body"],
     ["Article.first.titel = 1", 'Article has no method "titel="', "Article.first.title = 1"],
-    ["Article.recent.new(title: \"x\")", 'a relation of Article has no method "new"', "Article.recent.build(title: \"x\")"],
     ["Article.recent.combination(2) { |one| one.id }", 'a relation of Article has no method "combination"',
      "Article.recent.to_a.combination(2) { |one| one.id }"],
     ["Article.cycle(2) { |one| one.id }", 'Article has no class method "cycle"', "Article.all.cycle(2) { |one| one.id }"],
@@ -348,8 +347,8 @@ test "a query written as its method refuses it" do
   assert_found "query-unsupported", [
     ["Article.pluck", "pluck takes the names of columns"],
     ["Article.where(id: 1).group", "group takes the names of columns"],
-    ["Article.group(:title).recent.count", "recent after group: what group answers has no scopes"],
-    ["Article.group(:title).where(id: 1).recent", "recent after group: what group answers has no scopes"],
+    ["Article.group(:title).recent.count", "recent after group: what group answers for a calculation has no scopes"],
+    ["Article.group(:title).where(id: 1).recent", "recent after group: what group answers for a calculation has no scopes"],
     ["Article.order(\"LENGTH(title) + 1\")", 'order takes `column [ASC|DESC]`, not "LENGTH(title) + 1"',
      "Article.order(Arel.sql(\"LENGTH(title) + 1\"))"],
     ["Article.reorder(:id, \"title; x\")", 'reorder takes `column [ASC|DESC]`, not "title; x"',
@@ -728,6 +727,39 @@ end
 test "a name no SELECT gives is still one the record does not have" do
   assert_found "model-undefined-method", [
     ['Article.find_by_sql("SELECT articles.*, 1 AS hits FROM articles").first.hitz', 'Article has no method "hitz"']
+  ]
+end
+
+test "silent: the query methods of D297" do
+  lines = [
+    "Article.recent.new(title: \"x\").title", "Article.recent.load.map(&:title)", "Article.recent.load_async.first&.title",
+    "Article.all.reload.limit(1)", "Article.all.loaded?", "Article.recent.reset.first&.title",
+    "Article.from(\"articles AS articles\").order(:hits).where(hits: 1).first&.title",
+    "Article.from(Article.where(id: 1), :articles).pluck(:hits)", "Article.with(late: Article.recent).joins(\"JOIN late ON late.id = articles.id\").first&.title",
+    "Article.with_recursive(late: [Article.recent, \"SELECT 1\"]).to_a", "Article.create_with(body: \"b\").find_or_create_by(title: \"x\").title",
+    "Article.select(:id).reselect(:title, \"1 AS one\").first&.title", "Article.recent.except(:order, :limit).first&.title",
+    "Article.recent.only(:where).first&.title", "Article.async_count.value", "Article.recent.async_pluck(:title).value",
+    "Article.recent.async_ids.value", "Article.find_each(batch_size: 5).with_index { |one, at| one.title }",
+    "Article.find_in_batches.with_index { |some, at| some.size }", "Article.unscoped { Article.first }",
+    "Article.uncached { Article.first }", "Article.select(\"title\", \"COUNT(*) AS uses\").first",
+    "Article.where(id: [1..3, 7]).first&.title", "Article.count(\"DISTINCT title\")", "Article.select(:title).distinct.count",
+    "Article.includes(:comments).references(:comments).where(\"comments.id > 1\").first&.title",
+    "Article.includes(:comments).where(comments: { body: \"x\" }).first&.title",
+    "Article.first.comments.insert_all([{ body: \"x\" }])", "Article.upsert({ id: 1, title: \"x\" }, on_duplicate: :skip)"
+  ]
+  assert_silent lines
+  rows = ["Article.group(:title).recent.first&.title", "Article.group(:title).having(\"COUNT(*) > 1\").recent.to_a.size",
+          "Article.select(\"articles.*, COUNT(*) AS uses\").group(:id).order(:uses).map(&:title)"]
+  body = rows.each_with_index.map { |line, at| "  def self.m#{at} = #{line}\n" }.join
+  assert_equal [], CheckApp.of("blog", "app/services/probe.rb" => "class Probe\n#{body}end\n").findings
+end
+
+test "a column that is not there in the query methods of D297" do
+  article = 'Article has no column "titel"'
+  assert_found "model-unknown-column", [
+    ["Article.select(:id).reselect(:titel)", article, "Article.select(:id).reselect(:title)"],
+    ["Article.async_pluck(:titel)", article, "Article.async_pluck(:title)"],
+    ["Article.async_minimum(:titel)", article, "Article.async_minimum(:title)"]
   ]
 end
 

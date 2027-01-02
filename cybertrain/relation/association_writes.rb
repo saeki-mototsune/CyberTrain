@@ -15,6 +15,9 @@ module Cybertrain
       nil
     end
 
+    # @api private
+    def whole__assoc? = @whole__assoc
+
     # What the owner holds for this association, nil for nothing that its
     # rows do not say.
     # @api private
@@ -306,6 +309,25 @@ module Cybertrain
       nil
     end
 
+    # @api private
+    def owned_rows__bulk(rows)
+      check_writable__assoc
+      if association_through?
+        raise ArgumentError, "#{@association_name}: a through writes no rows in bulk, as in Rails; write them with " \
+                             "#{record_class_name}"
+      end
+      out = [Cybertrain::Model.bulk_empty_row]
+      out.clear
+      given = create_with_attrs
+      Cybertrain::Model.bulk_given(rows).each do |row|
+        cells = Cybertrain::Model.bulk_empty_row
+        row.each { |name, value| cells[name.to_s] = value }
+        given.each { |name, value| cells[name] = value }
+        out << cells
+      end
+      out
+    end
+
     # `<<`: the key is set by the owner, which saves the records, and here
     # what else the chain says.
     # @api private
@@ -374,6 +396,26 @@ module Cybertrain
       rec = build_record(made_attributes__assoc(attrs))
       own_made__assoc(rec)
       rec
+    end
+
+    # The bulk writes of the model for rows of this relation: each row gets
+    # what a record built here starts with.
+    def insert_all(rows, returning: [:id], record_timestamps: true)
+      build_record(Cybertrain::Cast.empty_hash).class
+        .insert_all(owned_rows__bulk(rows), returning: returning, record_timestamps: record_timestamps)
+    end
+
+    def upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
+      build_record(Cybertrain::Cast.empty_hash).class
+        .upsert_all(owned_rows__bulk(rows), unique_by: unique_by, update_only: update_only, returning: returning,
+                                            record_timestamps: record_timestamps)
+    end
+
+    def upsert(attrs, unique_by: nil, update_only: nil, on_duplicate: nil, returning: nil, record_timestamps: true)
+      build_record(Cybertrain::Cast.empty_hash).class
+        .upsert(owned_rows__bulk([attrs])[0], unique_by: unique_by, update_only: update_only,
+                                              on_duplicate: on_duplicate, returning: returning,
+                                              record_timestamps: record_timestamps)
     end
 
     # build, then save; a has_many :through also writes the middle row.

@@ -193,6 +193,8 @@ module Cybertrain
       sql = order_primary__order(words[0])
       return "" if sql == ""
 
+      table = words[0].include?("(") ? "" : Relation.unquoted__order(words[0].split(".")[0].to_s)
+      refer_to__rewrite(table) if words[0].include?(".") && table != "" && table != @table
       i = 1
       if i + 1 < words.size && words[i].upcase == "COLLATE"
         return "" unless Ident.column?(words[i + 1])
@@ -242,7 +244,12 @@ module Cybertrain
       return "" unless parts.size == 1 || parts.size == 2
 
       parts.each { |part| return "" unless Ident.column?(part) }
-      return OWN + Relation.quote_ident(column_name__alias(parts[0])) if parts.size == 1
+      if parts.size == 1
+        name = column_name__alias(parts[0])
+        # A name that select gives to what it works out.
+        named = knows_columns__calc? && column_type(name) == :unknown
+        return named ? Relation.quote_ident(name) : OWN + Relation.quote_ident(name)
+      end
 
       Relation.order_table__order(@table, parts[0]) + Relation.quote_ident(parts[1])
     end
@@ -263,6 +270,7 @@ module Cybertrain
         case value
         when Hash
           table = order_joined__order(method, name)
+          refer_to__rewrite(name) unless table == @table
           value.each do |column, direction|
             quoted = Relation.order_table__order(@table, table) + Relation.checked_column(method, column)
             terms << quoted + Relation.order_direction__order(method, column, direction)

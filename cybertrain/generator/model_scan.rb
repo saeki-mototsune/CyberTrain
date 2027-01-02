@@ -679,6 +679,16 @@ module Cybertrain
       # against those files; a column name is checked by the emitter
       # (ModelValidation.check_scope_names), which knows the schema.
       RESERVED_SCOPE_NAMES = %w[
+        add_row_groups__group row_group__group settle_having__group refuse_rows__group probe__group
+        set_source__sql written_sql__sql add_with__sql query_text__sql set_created_with__sql refer_to__rewrite
+        join_referenced__rewrite lift_referenced__rewrite give_queries__rewrite take_groups__rewrite
+        take_queries__rewrite set_except__rewrite set_only__rewrite group_rows__sql from with with_recursive
+        create_with reselect except only async_count async_sum async_minimum async_maximum async_average
+        async_pluck async_pick async_ids
+        default_scoped__sql? duplicate_sets__bulk groups_sql__order listed_columns__sql
+        own_selected__sql owned_rows__bulk ranged_list__where sanitize_sql_for_assignment
+        sanitize_sql_for_conditions sanitize_sql_for_order tables_sql__order uncached unscoped_block__sql
+        upsert_returning__bulk whole__assoc?
         delegated_type association_name association_owner association_owner! association_through? build collection_ids
         attribute partial_updates create_with_attrs delete normalize_where_value__norm normalizes store_accessor
         normal_row__bulk normal_rows__bulk
@@ -824,8 +834,8 @@ module Cybertrain
         all? as_json blank? chunk_while collect collect_concat compact compact_blank cycle detect drop
         drop_while each_cons each_entry each_slice each_with_object entries exclude? filter filter_map
         find_all find_index flat_map group_by in_groups_of include? including index index_by index_with
-        inject intersect? join length max max_by member? min min_by minmax minmax_by partition presence
-        present? records reduce reject reverse reverse_each rindex rotate sample shuffle slice
+        inject intersect? join length load load_async loaded? max max_by member? min min_by minmax minmax_by partition presence
+        present? records reduce reject reload reset reverse reverse_each rindex rotate sample shuffle slice
         slice_when sort sort_by take_while tally to_ary to_h to_json uniq zip
       ].freeze
 

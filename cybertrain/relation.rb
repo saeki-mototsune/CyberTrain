@@ -181,6 +181,19 @@ module Cybertrain
       @readonly_nested = false
       # keyset_page (D196): whether the relation is narrowed to one already.
       @keyset_paged = false
+      # What only cybertrain/relation/queries.rb sets (D297): the GROUP BY of
+      # a relation that reads a record for each group, the text that `from`
+      # has in place of the table, with the name it gives it, and what comes
+      # before the SELECT (`with`).
+      @row_groups = ""
+      @source__sql = ""
+      @source_name = ""
+      @with__sql = ""
+      # The values of create_with, and the associations that a condition, an
+      # order or `references` names, which `includes` of one then joins.
+      @created_with = NO_VALUES
+      @referenced = NO_TEXTS
+      @eager_joined = NO_TEXTS
     end
 
     # --- copying (docs/design.md D72) ---------------------------------------
@@ -282,10 +295,11 @@ module Cybertrain
     # What a record built from this relation starts with.
     # @api private
     def create_with_attrs
-      return @create_with if @owner_keys.empty?
+      return @create_with if @owner_keys.empty? && @created_with.empty?
 
       out = Cast.empty_hash
       @create_with.each { |k, v| out[k] = v }
+      @created_with.each { |k, v| out[k] = v }
       @owner_keys.each { |k, v| out[k] = v }
       out
     end
@@ -533,7 +547,7 @@ module Cybertrain
       rel = table == @table ? self : Relation.of_table__where(table)
       hash.each { |key, value| add_condition__where(rel, table, Key.string_of(key), value, positive) }
       name_terms__where(first, name) if association
-      nil
+      refer_to__rewrite(name)
     end
 
     # `where(article: value)` of a belongs_to with the key column `key`: a
@@ -1074,10 +1088,11 @@ module Cybertrain
     # Rails (the association's name checks it). No value at all matches no row.
     def list_term__where(rel, column, name, list)
       null = false
+      ranged = false
       list.each do |v|
         case v
         when nil then null = true
-        when Range then raise ArgumentError, "where: #{name} takes no Array of Ranges; join them with or"
+        when Range then ranged = true
         when Relation
           raise ArgumentError, "where: #{name} takes no Relation inside an Array; give it by itself"
         when GroupedRelation then GroupedRelation.refuse_value__calc(name)
@@ -1087,6 +1102,8 @@ module Cybertrain
         end
       end
       own_terms__copy
+      return ranged_list__where(rel, column, name, list) if ranged
+
       before = @binds.size
       list.each do |v|
         case v
@@ -1100,6 +1117,20 @@ module Cybertrain
 
       marks = Array.new(count) { "?" }.join(", ")
       null ? "(#{column} IN (#{marks}) OR #{column} IS NULL)" : "#{column} IN (#{marks})"
+    end
+
+    # list_term__where of a list with Ranges in it: the other values, and each
+    # Range, joined with OR, as Rails does.
+    def ranged_list__where(rel, column, name, list)
+      values = list.reject { |v| v.is_a?(Range) }
+      terms = Array.new(0) { "" }
+      terms << list_term__where(rel, column, name, values) unless values.empty?
+      list.each do |v|
+        case v
+        when Range then terms << "(#{range_term(rel, column, name, v.begin, v.end, v.exclude_end?)})"
+        end
+      end
+      "(#{terms.join(" OR ")})"
     end
 
     # The term of a Range `from..to` (either end nil for an open range):
@@ -1257,7 +1288,8 @@ module Cybertrain
 
     # What `or` requires two relations to share, as one String.
     def relation_shape
-      "#{@order}|#{@order_binds.map { |v| v.to_s.inspect }.join(",")}|#{@limit}|#{@offset}|#{@distinct}|#{@having}"
+      "#{@order}|#{@order_binds.map { |v| v.to_s.inspect }.join(",")}|#{@limit}|#{@offset}|#{@distinct}|" \
+        "#{@row_groups}|#{@source__sql}|#{@with__sql}|#{@having}"
     end
 
     # The WHERE text without the keyword ("" for none): the terms ANDed,
@@ -1303,6 +1335,7 @@ module Cybertrain
         else
           Relation.include_spec_paths([spec]).each do |path|
             check_way__assoc(path)
+            lift_referenced__rewrite(Relation.path_head(path)) unless @eager_joined.empty?
             join_through(path, kind)
           end
         end
@@ -1394,7 +1427,7 @@ module Cybertrain
         else @having_binds << Cast.to_sql(v)
         end
       end
-      nil
+      settle_having__group
     end
 
     # The relation matches no row: every reader, update_all and delete_all
@@ -1735,9 +1768,19 @@ module Cybertrain
 
           name = n.column__literal
         when Integer then next add_selected__sql(SqlLiteral.new(n.to_s))
-        else name = column_name__alias(Key.string_of(n))
+        else
+          name = Key.string_of(n)
+          unless Ident.column?(name)
+            listed_columns__sql(name).each do |one|
+              list << one unless list.include?(one)
+              asked << one unless asked.include?(one)
+            end
+            next
+          end
+
+          name = column_name__alias(name)
         end
-        if name != key && column_type(name) == :unknown
+        if name != key && column_type(name) == :unknown && @source__sql == ""
           raise ArgumentError, "select: #{name.inspect} is not a column of #{@table}"
         end
 
@@ -1761,10 +1804,38 @@ module Cybertrain
       nil
     end
 
+    # Text that is no column's name, which is SQL here as in Rails:
+    # `select("posts.*, COUNT(*) AS total")`. A list of bare columns, or all
+    # of them, is read as what it says: answers the columns.
+    def listed_columns__sql(text)
+      parts = Relation.order_parts__order(text).map { |part| part.strip }
+      names = parts.map { |part| own_selected__sql(part) }
+      if names.include?("")
+        add_selected__sql(SqlLiteral.new(text))
+        return NO_TEXTS
+      end
+
+      @select_star = true if names.include?("*")
+      names.reject { |name| name == "*" }
+    end
+
+    # The column of this relation's table that `part` names, `*` for all of
+    # them, "" for other text.
+    def own_selected__sql(part)
+      return "*" if part == "*" && @joins.empty? && @source__sql == ""
+
+      cells = part.split(".").map { |cell| Relation.unquoted__order(cell) }
+      return "" if cells.empty? || cells.size > 2 || (cells.size == 2 && cells[0] != @table)
+      return "*" if cells.size == 2 && cells[1] == "*"
+
+      name = cells[cells.size - 1]
+      Ident.column?(name) && column_type(name) != :unknown ? name : ""
+    end
+
     # Whether the cells of a row are not what the columns say: a record then
     # takes them from the row (Model#selected_row__sql).
     # @api private
-    def selects_sql__sql? = @select_star || !@select_texts.empty?
+    def selects_sql__sql? = @select_star || !@select_texts.empty? || @source__sql != ""
 
     # The columns of `all` (the model's column_names) that the select list
     # leaves out; empty without a select. Computed once per load and shared
@@ -1789,6 +1860,7 @@ module Cybertrain
         keyless = !@select_star && !@select_names.include?(key_name__id)
         list << OWN + Relation.quote_ident(key_name__id) if with_id && keyless
         @select_names.each { |c| list << OWN + Relation.quote_ident(c) unless @select_star }
+        list = ["#{OWN}*"] if @select_names.empty? && @select_texts.empty?
         return (list + @select_texts).join(", ")
       end
       return "#{OWN}*" if @select_columns.empty?
@@ -1889,7 +1961,11 @@ module Cybertrain
 
         return to_a.count(&blk)
       end
+      refuse_rows__group("count")
       return 0 if no_rows__sql?
+
+      once = Relation.distinct_column__sql(column)
+      return count_cells__sql(once, true) unless once == ""
 
       selected = column.nil? ? counted_select__calc : ""
       return count_cells__sql(selected, @distinct) unless selected == ""
@@ -1898,6 +1974,13 @@ module Cybertrain
       end
 
       count_rows__sql(@select_names)
+    end
+
+    # The column of `count("DISTINCT user_id")`, "" for any other argument.
+    def self.distinct_column__sql(given)
+      return "" unless given.is_a?(String) && given.downcase.start_with?("distinct ")
+
+      given[9, given.size].to_s.strip
     end
 
     # How many records there are, or under distinct how many different rows
@@ -1913,8 +1996,8 @@ module Cybertrain
               inner = select_sql(columns == "" ? "#{OWN}*" : columns, "", @limit, @offset)
               sub = Cybertrain::DB::Dialect.relation_subquery_alias
               "SELECT COUNT(*) AS n FROM (#{inner})#{sub}"
-            elsif windowed?
-              inner = select_sql("1", "", @limit, @offset)
+            elsif windowed? || @row_groups != ""
+              inner = select_sql(probe__group("1"), "", @limit, @offset)
               sub = Cybertrain::DB::Dialect.relation_subquery_alias
               "SELECT COUNT(*) AS n FROM (#{inner})#{sub}"
             else
@@ -1966,7 +2049,7 @@ module Cybertrain
 
       # Under distinct, `SELECT DISTINCT 1` is one row, so an offset would
       # skip past every match: probe whole rows, as page does.
-      probe = @distinct || repeats_records__order? ? "#{OWN}*" : "1 AS one"
+      probe = @distinct || repeats_records__order? ? "#{OWN}*" : probe__group("1 AS one")
       sql = select_sql(probe, "", 1, @offset)
       found = locked_cells__sql(sql, @binds, statement_name__sql("Exists?"))
       !found.empty?
@@ -2047,7 +2130,7 @@ module Cybertrain
       n = Page.clamp_number(number, Params.max_page)
       skip = (n - 1) * per
       # Under distinct, `SELECT DISTINCT 1` would be one row.
-      probe = @distinct || repeats_records__order? ? "#{OWN}*" : "1 AS one"
+      probe = @distinct || repeats_records__order? ? "#{OWN}*" : probe__group("1 AS one")
       sql = select_sql(probe, "", per + 1, skip)
       found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       @limit = per
@@ -2496,7 +2579,7 @@ module Cybertrain
     # rather than whichever row SQLite scans first). "" for every row.
     def write_scope_sql
       refuse_having
-      if windowed? || !@joins.empty?
+      if windowed? || !@joins.empty? || @row_groups != "" || @source__sql != ""
         # With joins too (D148): SQLite's UPDATE and DELETE name one table,
         # so the joined rows' ids are picked by a subselect, as Rails does.
         id = Relation.quote_ident(key_name__id)
@@ -2511,9 +2594,11 @@ module Cybertrain
     # Replaces the OWN marks of `sql` with the quoted table and a dot when
     # the relation joins or is a subquery (`always`), with nothing otherwise.
     def qualify(sql, always = false)
+      sql = @with__sql + sql unless @with__sql == ""
       return sql unless sql.include?(OWN)
 
-      sql.gsub(OWN, @joins.empty? && !always ? "" : "#{Relation.quote_ident(@table)}.")
+      own = @source_name == "" ? @table : @source_name
+      sql.gsub(OWN, @joins.empty? && !always ? "" : "#{Relation.quote_ident(own)}.")
     end
 
     # The SELECT of every reader but the grouped ones, which alone honour
@@ -2524,7 +2609,7 @@ module Cybertrain
     end
 
     def refuse_having
-      return nil if @having == ""
+      return nil if @having == "" || @row_groups != ""
 
       raise ArgumentError, "having applies to the calculations of group(...) and to the grouped readers " \
                            "(count_by, sum_int_by, average_by, ...)"
@@ -2544,11 +2629,27 @@ module Cybertrain
 
     # The FROM, joins and WHERE of a SELECT.
     def from_sql__order
-      sql = +" FROM #{Relation.quote_ident(@table)}"
-      @joins.each { |j| sql << j }
+      sql = +""
+      sql << tables_sql__order
       where = condition_sql
       sql << " WHERE " << where if where != ""
+      sql << groups_sql__order
       sql
+    end
+
+    # The FROM and the joins: of the table, or of what `from` was given.
+    def tables_sql__order
+      sql = +" FROM #{@source__sql == "" ? Relation.quote_ident(@table) : @source__sql}"
+      @joins.each { |j| sql << j }
+      sql
+    end
+
+    # The GROUP BY and the HAVING of a relation that reads a record for each
+    # group, "" for any other.
+    def groups_sql__order
+      return "" if @row_groups == ""
+
+      @having == "" ? " GROUP BY #{@row_groups}" : " GROUP BY #{@row_groups} HAVING #{@having}"
     end
 
     def self.window_sql__order(limit, offset)
@@ -2579,4 +2680,5 @@ require "cybertrain/relation/finders"
 require "cybertrain/relation/text_key"
 require "cybertrain/relation/records"
 require "cybertrain/relation/batches"
+require "cybertrain/relation/queries"
 require "cybertrain/key"

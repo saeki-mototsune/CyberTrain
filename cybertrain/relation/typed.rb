@@ -191,6 +191,7 @@ module Cybertrain
     def add_includes__copy(names)
       add_preload__copy(names)
       add_included__calc(Cybertrain::Relation.include_spec_paths(names))
+      join_referenced__rewrite
     end
 
     # What preload does to it (D47, D95).
@@ -211,11 +212,15 @@ module Cybertrain
       add_preload__copy(names)
     end
 
-    # Rails' hint for includes; joins and eager_load say it here.
+    # Of what includes names, these associations or tables are joined, as
+    # eager_load has them: for a condition or an order of SQL text that names
+    # their columns.
     def references(*names)
       raise ArgumentError, "references: name at least one table" if names.empty?
 
-      chained__copy
+      rel = chained__copy
+      names.flatten.each { |name| rel.refer_to__rewrite(Cybertrain::Key.string_of(name)) }
+      rel
     end
 
     # Preloads the nested paths of an `includes` on records another

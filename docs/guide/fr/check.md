@@ -1,5 +1,5 @@
 ---
-source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
+source_sha256: ba25bee70d800eb244dc7da7ad578421bf9ea82f757568f982e96b1c50e264b5
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -71,7 +71,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `model-unknown-column` | erreur | une requête qui nomme une colonne ou une association que le modèle n’a pas |
 | `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
 | `params-name-on-value` | erreur | la valeur ou la liste que renvoie `params.expect` prise pour un Hash&nbsp;: on lui demande un nom, `params.expect(:id)["id"]`, ou on la donne comme attributs, `Post.create(params.expect(:title))` |
-| `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse, ou un scope après `group` |
+| `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse, ou un scope entre `group` et un calcul |
 | `relation-result-unused` | erreur | une méthode de chaînage sur une relation, dont rien n’utilise la réponse&nbsp;: `posts.where(draft: false)` seul sur sa ligne&nbsp;; un avertissement là où la valeur peut être autre chose |
 | `query-ambiguous-column` | erreur | du texte SQL sur un through ou un `has_and_belongs_to_many` qui nomme, sans sa table, une colonne que deux des tables jointes possèdent&nbsp;: `post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | erreur | une traduction qu’aucun dictionnaire ne contient |
@@ -261,7 +261,7 @@ Seules comptent les locales de `config.i18n_available_locales`. Une locale régi
 Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-recent after group: what group answers has no scopes [query-unsupported]
+recent after group: what group answers for a calculation has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]

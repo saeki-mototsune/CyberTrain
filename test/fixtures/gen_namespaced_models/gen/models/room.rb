@@ -297,9 +297,11 @@ class Room < ApplicationRecord
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("rooms", attrs, conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def read_association(name) = nil
@@ -429,9 +431,11 @@ class Rooms::Closed < Room
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("rooms", Cybertrain::Model.sti_row__bulk(attrs, "Rooms::Closed"), conflict, update, unique_by, update_only,
-                                       record_timestamps, Room::COLUMN_TYPES, Room::DECIMAL_SCALES, Room::ENCRYPTED_COLUMNS)
+                                       record_timestamps, Room::COLUMN_TYPES, Room::DECIMAL_SCALES, Room::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 end
 
@@ -524,8 +528,10 @@ class Rooms::Open < Room
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("rooms", Cybertrain::Model.sti_row__bulk(attrs, "Rooms::Open"), conflict, update, unique_by, update_only,
-                                       record_timestamps, Room::COLUMN_TYPES, Room::DECIMAL_SCALES, Room::ENCRYPTED_COLUMNS)
+                                       record_timestamps, Room::COLUMN_TYPES, Room::DECIMAL_SCALES, Room::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 end

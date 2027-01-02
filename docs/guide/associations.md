@@ -80,8 +80,9 @@ scope's equality values (`article.approved_comments.build.approved` is true). A
 required `belongs_to` with a scope is valid only when the scope shows the
 parent. A scope that takes the record works in the reader, and in `includes`
 with one query for each record; `joins` raises for it, as in Rails. The body
-is written like [a scope of the model](models.md#conditions-and-finders); `group`,
-`readonly` and `create_with` are refused in it.
+is written like [a scope of the model](models.md#conditions-and-finders);
+`readonly` is refused in it. A scope with `group` gives a record for each group
+([Groups](models.md#groups-group-and-having)) and cannot be preloaded.
 
 ### Both sides hold each other
 
@@ -479,12 +480,11 @@ joins the table then: `Article.includes(:comments).pluck(:id)` raises, and
 `Article.preload(:comments).pluck(:id)` does not
 ([Aggregates](models.md#aggregates)).
 
-`eager_load(*names)` is `includes` with a LEFT OUTER JOIN of each association,
-for a condition or an order on its table:
-`Article.eager_load(:comments).where(comments: { approved: true })`. Each
-article is loaded once, and its `comments` are all of them; Rails loads only
-the matching ones here. `includes` itself never joins, with
-`references` neither. A nested name is preloaded and not joined, and a
+`includes` also joins an association, with a LEFT OUTER JOIN, where a condition
+names its table in a Hash (`Article.includes(:comments).where(comments: { approved:
+true })`) or `references(:comments)` names it, for SQL text. `eager_load(*names)`
+always joins. Each article is loaded once, and its `comments` are all of them; Rails
+loads only the matching ones here. A nested name is preloaded and not joined, and a
 polymorphic `belongs_to` raises.
 
 Nested associations take Rails' Hash and Array forms, to any depth:
@@ -662,16 +662,16 @@ What reads or writes differently, beside what the sections above say is not
 available (`docs/design.md` D273 has the reasons):
 
 - An association keeps no records unless `includes` loaded them: each read
-  queries again, and there is no `reload` on it. With `autosave: true`, or
-  nested attributes, the objects you read are kept.
+  queries again. `article.comments.load` answers a relation that has them, and the
+  next `article.comments` is a new one. With `autosave: true`, or nested attributes,
+  the objects you read are kept.
 - `delete` answers nil, and `<<` the relation, also when a record is invalid.
 - `pluck` and `comment_ids` leave out children that are built and not saved.
   Rails counts them in once the list is loaded.
 - An invalid new `has_one` child, a new parent that is invalid, and an invalid
   child of a `has_many` with `validate: false` make `save` answer false. Rails
   saves the record and drops the other without a word.
-- An association has no `new`: write `build`. That and `create` take one Hash,
-  not a list of them:
+- `build`, `new` and `create` of an association take one Hash, not a list of them:
   `list.each { |attributes| post.comments.build(attributes) }`.
 - `eager_load`, `joins` and `where.missing` give no second name to a table that
   is in the query: a self-referential association raises there, and works in the

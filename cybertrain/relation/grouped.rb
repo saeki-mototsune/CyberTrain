@@ -118,9 +118,9 @@ module Cybertrain
 
     # @api private
     def self.refuse__calc(name)
-      raise ArgumentError, "#{name} on a grouped relation is not supported: its answers are count, sum, minimum, maximum " \
-                           "and average, Hashes (group(:kind).count.keys for the values; " \
-                           "Post.all.group_by(&:kind) for the records)"
+      raise ArgumentError, "#{name} on a grouped relation is not supported here: its answers are count, sum, minimum, " \
+                           "maximum and average, Hashes. For a record of each group, write the whole chain in one " \
+                           "expression of a file under app/, where gen reads which of the two it is"
     end
 
     # A grouped relation given to where.
@@ -222,7 +222,7 @@ module Cybertrain
 
       @having = @having == "" ? text : "#{@having} AND #{text}"
       @having_binds = Relation.joined_binds__copy(@having_binds, rel.condition_binds__where)
-      nil
+      settle_having__group
     end
 
     # An empty Hash of a value for each group, whatever the two are.
@@ -234,6 +234,7 @@ module Cybertrain
 
     # `operation` of each group, by its key.
     def grouped__calc(operation, given, keys)
+      refuse_rows__group(operation)
       once = operation == "count" && (@distinct || counts_once__calc?(!Relation.every_row__calc?(given)))
       selected = operation == "count" && given.nil? ? counted_select__calc : ""
       given = selected unless selected == ""

@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 8df4dca1c78bcac15dd3f2d9258a599fca0b8369f514efaa76a74bc575c0cd3d
+source_sha256: bf4f72c1380e60ec44d78617928e9d67d318f53efab14cc1fb293b597d307725
 ---
 # Ассоциации и наследование
 
@@ -88,8 +88,9 @@ true). Обязательный `belongs_to` со скоупом валиден,
 показывает родителя. Скоуп, который принимает запись, работает в читателе, а в
 `includes` — с одним запросом на каждую запись; `joins` для него вызывает
 ошибку, как в Rails. Тело пишется так же, как [скоуп
-модели](models.md#conditions-and-finders); `group`, `readonly` и `create_with`
-в нём отклоняются.
+модели](models.md#conditions-and-finders); `readonly` в нём отклоняется. Скоуп с
+`group` даёт по записи на каждую группу
+([Группы](models.md#groups-group-and-having)), и предзагрузить его нельзя.
 
 ### Стороны держат друг друга
 
@@ -495,12 +496,11 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 соединяет таблицу: `Article.includes(:comments).pluck(:id)` вызывает ошибку, а
 `Article.preload(:comments).pluck(:id)` — нет ([Агрегаты](models.md#aggregates)).
 
-`eager_load(*names)` — это `includes` вместе с LEFT OUTER JOIN каждой
-ассоциации, для условия или порядка по её таблице:
-`Article.eager_load(:comments).where(comments: { approved: true })`. Каждая
-статья загружается один раз, и в её `comments` входят все комментарии; Rails
-загружает здесь только подходящие. Сам `includes` никогда не соединяет
-таблицы, в том числе с `references`. Вложенное имя предзагружается, но не
+`includes` тоже соединяет ассоциацию через LEFT OUTER JOIN, когда её таблицу
+называет условие в виде Hash (`Article.includes(:comments).where(comments: {
+approved: true })`) или, для текста SQL, `references(:comments)`.
+`eager_load(*names)` соединяет всегда. Каждая статья загружается один раз, и в её
+`comments` входят все комментарии; Rails загружает здесь только подходящие. Вложенное имя предзагружается, но не
 соединяется, а полиморфный `belongs_to` вызывает ошибку.
 
 Вложенные ассоциации записываются в формах Hash и Array, как в Rails, на
@@ -652,7 +652,8 @@ user.can_moderate? if user.is_a?(Admin)
 недоступным (причины — в `docs/design.md` D273):
 
 - Ассоциация не хранит записей, если их не загрузил `includes`: каждое чтение
-  снова делает запрос, и `reload` у неё нет. С `autosave: true` или вложенными
+  снова делает запрос. `article.comments.load` отвечает relation, у которого они есть,
+  а следующий `article.comments` — уже новый. С `autosave: true` или вложенными
   атрибутами прочитанные объекты сохраняются.
 - `delete` отвечает nil, а `<<` — relation, в том числе когда запись невалидна.
 - `pluck` и `comment_ids` не учитывают построенных и ещё не сохранённых детей.
@@ -660,7 +661,7 @@ user.can_moderate? if user.is_a?(Admin)
 - Невалидный новый ребёнок `has_one`, невалидный новый родитель и невалидный
   ребёнок `has_many` с `validate: false` заставляют `save` ответить false.
   Rails сохраняет запись, а другую молча отбрасывает.
-- У ассоциации нет `new`: пишите `build`. Он и `create` принимают один Hash, а
+- `build`, `new` и `create` ассоциации принимают один Hash, а
   не их список: `list.each { |attributes| post.comments.build(attributes) }`.
 - `eager_load`, `joins` и `where.missing` не дают второго имени таблице,
   которая уже есть в запросе: ассоциация модели с самой собой вызывает там

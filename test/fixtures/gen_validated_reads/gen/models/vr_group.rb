@@ -600,9 +600,11 @@ class VrGroup < ApplicationRecord
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("vr_groups", attrs, conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def vr_members
@@ -1242,9 +1244,11 @@ class VrClub < VrGroup
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("vr_groups", Cybertrain::Model.sti_row__bulk(attrs, "VrClub"), conflict, update, unique_by, update_only,
-                                       record_timestamps, VrGroup::COLUMN_TYPES, VrGroup::DECIMAL_SCALES, VrGroup::ENCRYPTED_COLUMNS)
+                                       record_timestamps, VrGroup::COLUMN_TYPES, VrGroup::DECIMAL_SCALES, VrGroup::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def call_view_method(name)
@@ -1580,9 +1584,11 @@ class VrGang < VrGroup
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("vr_groups", Cybertrain::Model.sti_row__bulk(attrs, "VrGang"), conflict, update, unique_by, update_only,
-                                       record_timestamps, VrGroup::COLUMN_TYPES, VrGroup::DECIMAL_SCALES, VrGroup::ENCRYPTED_COLUMNS)
+                                       record_timestamps, VrGroup::COLUMN_TYPES, VrGroup::DECIMAL_SCALES, VrGroup::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def call_view_method(name)

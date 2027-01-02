@@ -6,15 +6,17 @@ require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/job_lift"
 require "cybertrain/generator/mailer_lift"
 require "cybertrain/generator/model_bases"
+require "cybertrain/generator/query_rewrite"
 
 module Cybertrain
   module Gen
     # gen/lifted/<path under app/> (docs/design.md D262): the rewritten copy of each file whose
-      # closures ClosureLift made methods of, whose with_options it took apart
-      # or whose class method of 0.4 OldOpening read, of each file under app/
-      # with a macro that ClassMacros writes out (D284), and of each of them
-      # that loads such a file by require_relative. The application loads the
-      # copy in place of the file
+    # closures ClosureLift made methods of, whose with_options it took apart
+    # or whose class method of 0.4 OldOpening read, of each file under app/
+    # with a macro that ClassMacros writes out (D284) or a query that
+    # QueryRewrite does (D297), and of each of them
+    # that loads such a file by require_relative. The application loads the
+    # copy in place of the file
     # (Manifest); a file with nothing to lift has none and is loaded from
     # app/. A concern's copy is gen/concerns/** (ConcernsEmitter), which
     # every concern has.
@@ -85,7 +87,7 @@ module Cybertrain
           next if read.include?(path) || !File.file?(file)
 
           text = File.read(file)
-          next unless ClassMacros.in?(text) || text.include?("require_relative")
+          next unless ClassMacros.in?(text) || QueryRewrite.in?(text) || text.include?("require_relative")
 
           out << source_of(path, text, false)
         end
@@ -144,7 +146,7 @@ module Cybertrain
       end
 
       def self.source_of(path, text, changed)
-        written = ClassMacros.expand(path, text)
+        written = ClassMacros.expand(path, QueryRewrite.of(path, text))
         LiftedSource.new(path, written, changed || written != text)
       end
 

@@ -594,8 +594,9 @@ test "eager_load preloads and joins, and still reads each record once" do
   assert_equal before, chain_state(page)
 end
 
-test "references is a hint that changes nothing" do
-  assert_equal "SELECT * FROM `films`", Film.includes(:critiques).references(:critiques).bound_sql__sql
+test "references joins what includes names" do
+  assert_equal Film.eager_load(:critiques).bound_sql__sql, Film.includes(:critiques).references(:critiques).bound_sql__sql
+  assert_equal "SELECT * FROM `films`", Film.includes(:critiques).references(:studio).bound_sql__sql
   assert_raises("ArgumentError") { Film.references }
 end
 

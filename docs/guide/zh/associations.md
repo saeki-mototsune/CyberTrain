@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 8df4dca1c78bcac15dd3f2d9258a599fca0b8369f514efaa76a74bc575c0cd3d
+source_sha256: bf4f72c1380e60ec44d78617928e9d67d318f53efab14cc1fb293b597d307725
 ---
 # 关联与继承
 
@@ -59,7 +59,7 @@ class Article < ApplicationRecord
 end
 ```
 
-作用域在使用该关联的所有地方生效：读方法、`includes`、`joins`、through 和 `dependent:`。由它构建的子记录从作用域的等值条件开始（`article.approved_comments.build.approved` 为 true）。带作用域的必需 `belongs_to`，只有当作用域能查到父记录时才有效。接受记录作为参数的作用域可以用于读方法，也可以用于 `includes`（每条记录一次查询）；`joins` 会抛出异常，与 Rails 相同。lambda 的内容写法与[模型的作用域](models.md#conditions-and-finders)相同；其中不允许 `group`、`readonly` 和 `create_with`。
+作用域在使用该关联的所有地方生效：读方法、`includes`、`joins`、through 和 `dependent:`。由它构建的子记录从作用域的等值条件开始（`article.approved_comments.build.approved` 为 true）。带作用域的必需 `belongs_to`，只有当作用域能查到父记录时才有效。接受记录作为参数的作用域可以用于读方法，也可以用于 `includes`（每条记录一次查询）；`joins` 会抛出异常，与 Rails 相同。lambda 的内容写法与[模型的作用域](models.md#conditions-and-finders)相同；其中不允许 `readonly`。带 `group` 的作用域每组给出一条记录（[分组](models.md#groups-group-and-having)），且不能预加载。
 
 ### 两边互相持有对方
 
@@ -339,7 +339,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 
 `preload` 与 `includes` 在计算上不同，正如 Rails 的 `includes` 在那里会连接该表：`Article.includes(:comments).pluck(:id)` 会抛出异常，而 `Article.preload(:comments).pluck(:id)` 不会（[聚合](models.md#aggregates)）。
 
-`eager_load(*names)` 是 `includes` 再加上对每个关联的 LEFT OUTER JOIN，用于以该表为条件或排序：`Article.eager_load(:comments).where(comments: { approved: true })`。每篇文章只加载一次，它的 `comments` 是全部评论；Rails 在这里只加载匹配的那些。`includes` 本身从不连接，加上 `references` 也不会。嵌套的名字只预加载而不连接，多态 `belongs_to` 会抛出异常。
+当条件以 Hash 写出关联的表（`Article.includes(:comments).where(comments: { approved: true })`），或者为 SQL 文本用 `references(:comments)` 指明它时，`includes` 也会用 LEFT OUTER JOIN 连接该关联。`eager_load(*names)` 总是连接。每篇文章只加载一次，它的 `comments` 是全部评论；Rails 在这里只加载匹配的那些。嵌套的名字只预加载而不连接，多态 `belongs_to` 会抛出异常。
 
 嵌套关联采用 Rails 的 Hash 和 Array 写法，深度不限：
 
@@ -449,11 +449,11 @@ user.can_moderate? if user.is_a?(Admin)
 
 除上面各节已说明不提供的内容之外，读写上的不同如下（理由见 `docs/design.md` D273）：
 
-- 除非由 `includes` 加载，关联不保存记录：每次读取都重新查询，它也没有 `reload`。使用 `autosave: true` 或嵌套属性时，读到的对象会保留。
+- 除非由 `includes` 加载，关联不保存记录：每次读取都重新查询。`article.comments.load` 返回一个带有记录的 relation，而下一次 `article.comments` 又是新的。使用 `autosave: true` 或嵌套属性时，读到的对象会保留。
 - `delete` 返回 nil，`<<` 返回 relation，记录无效时也是如此。
 - `pluck` 和 `comment_ids` 不包含已构建但尚未保存的子记录。Rails 在列表加载之后会把它们计算在内。
 - 无效的新 `has_one` 子记录、无效的新父记录，以及 `validate: false` 的 `has_many` 中无效的子记录，都会使 `save` 返回 false。Rails 会保存该记录，并一声不响地丢弃另一个。
-- 关联没有 `new`：请写 `build`。`build` 和 `create` 接受一个 Hash，不接受 Hash 的列表：`list.each { |attributes| post.comments.build(attributes) }`。
+- 关联的 `build`、`new` 和 `create` 接受一个 Hash，不接受 Hash 的列表：`list.each { |attributes| post.comments.build(attributes) }`。
 - `eager_load`、`joins` 和 `where.missing` 不会给已在查询中的表另起名字：自引用关联在那里会抛出异常，而在读方法和 `includes` 中可以使用。
 - 如果 `belongs_to` 的 `inverse_of:` 所指的关联使用另一个键，它就不起作用。Rails 仍会把记录放进那个关联，所以保存父记录时也会保存它。
 - 不接受 `:destroy_async`、`strict_loading:`、`query_constraints:`、关联的回调（`before_add:`），以及关联后面定义方法的块。

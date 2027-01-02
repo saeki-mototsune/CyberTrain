@@ -274,6 +274,7 @@ class BookRelation < Cybertrain::Relation
   def default__scope = (where(hidden: false).order(:title))
   def liked = (where(arel_table[:score].gt(3)))
   def best_books_of_writer__assoc = (where(arel_table[:score].gteq(8)))
+  def reviewed_books_of_writer__assoc = (joins(:reviews).group_rows__sql(:id))
 end
 Cybertrain::Relation.model_table__where("books", BookRelation.new("books"))
 
@@ -709,6 +710,7 @@ class Book < ApplicationRecord
   end
 
   def self.all = BookRelation.new("books").default__scope
+  def self.default_scoped__sql? = true
   def self.liked = all.liked
 
   COLUMN_TYPES = {
@@ -738,9 +740,11 @@ class Book < ApplicationRecord
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("books", attrs, conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def writer

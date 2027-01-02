@@ -179,9 +179,9 @@ module Cybertrain
 
         # --- associations
         define "models.association_scope", :rewrite, :M,
-               found: "an association whose scope has `group`, `readonly` or `create_with`, takes more than the " \
-                      "record, or stands on a polymorphic `belongs_to`",
-               write: "`-> { distinct }` for `group` by the id; a method that chains on the association, for the rest",
+               found: "an association whose scope has `readonly`, takes more than the record, or stands on a " \
+                      "polymorphic `belongs_to`",
+               write: "a method that chains on the association; `attr_readonly` in the other model for `readonly`",
                doc: associations
         define "models.association_extension", :rewrite, :M,
                found: "a block of methods on an association",
@@ -345,23 +345,18 @@ module Cybertrain
                doc: attachments
 
         # --- queries
-        define "models.group", :rewrite, :M,
-               found: "`group` read for rows: with `pluck`, `select`, a scope or no calculation after it",
-               write: "`count`, `sum`, `minimum`, `maximum` and `average` after it answer Hashes, whose `.keys` are " \
-                      "the values; `distinct` for each record once; SQL with `Cybertrain::DB.with` for several in one row",
+        define "models.group", :rewrite, :S,
+               found: "`group` read for records in lib/",
+               write: "a scope or a method of the model for the query: gen tells a `group` for records from one for " \
+                      "`count` in the files of app/",
                doc: models
         define "models.list_pluck", :rewrite, :S,
-               found: "`pluck` of an Array, of records or of Hashes",
-               write: "`rows.map(&:tag_name)` of records, `rows.map { |row| row[:id] }` of Hashes; a relation " \
-                      "has `pluck`",
+               found: "`pick` of an Array",
+               write: "`rows.first&.fetch(:id)`, or `rows.pluck(:id).first`; a relation has `pick`",
                doc: "docs/guide/how-it-works.md"
         define "models.relation_set", :rewrite, :S,
                found: "`to_set` of a relation",
                write: "`.to_a.to_set`, or `ids.to_set` for the ids",
-               doc: models
-        define "models.where_range", :rewrite, :S,
-               found: "`where` with an Array of Ranges",
-               write: "one condition for each, joined with `or`: `a.or(b)`",
                doc: models
         define "models.order", :rewrite, :S,
                found: "`order` with an SQL expression as a plain String, or with a class of Arel",
@@ -376,9 +371,8 @@ module Cybertrain
                       "`Post.arel_table[:views]`, `Arel.sql(\"... > ?\", 3)`, or `find_by_sql` for a whole query",
                doc: models
         define "models.sanitize_sql", :rewrite, :S,
-               found: "`ActiveRecord::Base.sanitize_sql_array` and the like, `sanitize_sql_for_order`, `%s` in the SQL",
-               write: "`sanitize_sql`, `sanitize_sql_array` and `sanitize_sql_like` of a model " \
-                      "(`Post.sanitize_sql_array(...)`), with `?` or `:name`",
+               found: "`sanitize_sql_array` and the like with `%s` in the SQL",
+               write: "`?` or `:name` in the SQL",
                doc: models
         define "models.connection", :rewrite, :S,
                found: "`connection_pool`, `connection_db_config`, and what a `connection` has of one database " \
@@ -390,48 +384,30 @@ module Cybertrain
                found: "`merge` with another model's scope that has a `select` or an `includes`",
                write: "put them on the receiver: `joins(:user).includes(user: :avatar).merge(User.active)`",
                doc: models
-        define "models.excluding", :rewrite, :S,
-               found: "`excluding`, `without` of an Array or a Hash",
-               write: "`reject` or `-` on an Array, `except` on a Hash; a relation has both names",
-               doc: "docs/guide/how-it-works.md"
         define "models.reorder", :rewrite, :S,
-               found: "`reselect`, `except(:order)`, `unscoped { ... }`, `unscope(:group)`",
-               write: "`unscope(:select).select(...)`; `unscope(:order)`; `unscoped.where(...)`, without a block; " \
-                      "build the relation without the part",
+               found: "`unscoped { ... }` of a model with a `default_scope`, or in lib/; `unscope` of a part that it " \
+                      "does not know",
+               write: "the query on what it answers, `unscoped.where(...)`, without a block",
                doc: models
-        define "models.uncached", :rewrite, :S,
-               found: "`uncached { }`", write: "remove it: there is no query cache",
-               doc: "cybertrain/relation.rb"
         define "models.batches", :rewrite, :S,
-               found: "`find_each` or `find_in_batches` without a block, or an option such as `cursor:`",
-               write: "give the block, and count in a variable for `find_each.with_index`; the options are " \
-                      "`batch_size:` (`of:`), `start:`, `finish:` and `order:`, by id",
+               found: "`find_each`, `find_in_batches` and `in_batches` with an option such as `cursor:`, or without a " \
+                      "block and with a method such as `lazy` after them",
+               write: "a block, or `each`, `map` and `with_index` after them; the options are `batch_size:` (`of:`), " \
+                      "`start:`, `finish:` and `order:`, by id",
                doc: models
         define "models.query_missing", :rewrite, :M,
-               found: "`from`, `with`, `strict_loading`, `async_count`, `load`, `reload` and other query methods; " \
-                      "`references` after `includes`; `new`, and `build` or `create` with an Array, on an association",
-               write: "`eager_load(:user)` for `includes(:user).references(:users)`; `build` for `new`, once for each " \
-                      "record; nothing for `load` and `reload`, as a relation asks each time it is read, but `.to_a` " \
-                      "for `load` where the query itself matters (`lock.load`), and for `reload` of a preloaded " \
-                      "association find the record again; the methods of the relation, or SQL with " \
-                      "`Cybertrain::DB.with`",
+               found: "`strict_loading`, `readonly`, `annotate`, `extending`, `optimizer_hints`, `regroup` and " \
+                      "`where_values_hash` of a relation; `build` or `create` with an Array, on an association",
+               write: "`build` once for each record; the methods of the relation, or SQL with `find_by_sql`, for the " \
+                      "rest; remove `annotate` and `strict_loading`",
                doc: models
         define "models.includes_condition", :rewrite, :S,
-               found: "a condition on a table that only `includes` names",
-               write: "`eager_load(:user).where(user: { ... })`: `includes` never joins",
-               doc: models
-        define "models.create_with", :rewrite, :S,
-               found: "`create_with`",
-               write: "a block: `find_or_create_by!(tag: tag) { |follow| follow.rate_limit = true }`",
-               doc: models
-        define "models.select_sql", :rewrite, :M,
-               found: "`select` with SQL: an alias, a function, a column of another table",
-               write: "`select(:id, :title)`, and SQL marked as such: `select(Arel.sql(\"posts.*, users.name AS " \
-                      "author_name\"))`, whose records answer `author_name`",
+               found: "a condition on a table that only an `includes` of an association's association names",
+               write: "`eager_load(posts: :author).where(authors: { ... })`",
                doc: models
         define "models.count_column", :rewrite, :S,
-               found: "`count(\"DISTINCT x\")`",
-               write: "`distinct.count(:x)`; `count(Arel.sql(\"...\"))` for other SQL",
+               found: "`count` with an SQL expression as a plain String",
+               write: "`count(Arel.sql(\"...\"))`",
                doc: models
         define "models.class_write", :rewrite, :S,
                found: "`Article.update!(id, ...)`, `Article.update([ids], [attributes])`, `insert(..., unique_by:)`",
@@ -441,11 +417,6 @@ module Cybertrain
         define "models.save_option", :rewrite, :S,
                found: "`save(touch: false)`", write: "`update_columns`, which leaves `updated_at` alone",
                doc: "cybertrain/model.rb"
-        define "models.upsert", :rewrite, :S,
-               found: "`upsert` of an association, or with `returning:` or `on_duplicate:`",
-               write: "`Mention.upsert({ status_id: status.id, account_id: id }, unique_by: " \
-                      "[:status_id, :account_id])`; it answers the number of rows written",
-               doc: models
         define "models.no_touching", :unsupported, :M,
                found: "`no_touching`, `ActiveRecord::Base.suppress`",
                write: "an attribute that the callback tests, or `insert_all`",

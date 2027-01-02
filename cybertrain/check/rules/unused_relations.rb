@@ -22,8 +22,8 @@ module Cybertrain
         # One run over an application.
         class Run
           # Those of Types::Framework.chained that change what they are called
-          # on.
-          CHANGING = %w[<< preloaded].freeze
+          # on, or read its records now.
+          CHANGING = %w[<< preloaded load load_async reload reset].freeze
           # What Ruby calls a block for alone, on an Array, a Hash or a number.
           LOOPS = %w[each each_with_index each_with_object each_entry each_pair each_key each_value each_slice each_cons
                      each_index reverse_each times upto downto step].freeze

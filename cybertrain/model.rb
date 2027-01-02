@@ -1207,6 +1207,29 @@ module Cybertrain
                                  isolation: isolation, &block)
     end
 
+    # The block's value: no answer of the database is kept between two
+    # queries here, so there is nothing to pass by.
+    # @example
+    #   User.uncached { User.find_by(id: id) }
+    # @return [Object] the block's value
+    # @api public
+    def self.uncached = yield
+
+    # `unscoped { ... }`, which gen writes so (Gen::QueryRewrite): the block's
+    # value. Its queries are the model's, which has no default_scope.
+    # @api private
+    def self.unscoped_block__sql
+      if default_scoped__sql?
+        raise ArgumentError, "unscoped takes no block in a model with a default_scope: call the query on what it " \
+                             "answers, unscoped.where(...)"
+      end
+
+      yield
+    end
+
+    # @api private
+    def self.default_scoped__sql? = false
+
     # --- hooks every generated subclass overrides ---------------------------
     # The stubs are required: a base method calling a method only subclasses
     # define crashes the compiler (spikes/NOTES.md rule 3).

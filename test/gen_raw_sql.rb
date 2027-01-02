@@ -16,6 +16,7 @@ SQL_ROOTS = Array.new(0) { "" }
 at_exit { SQL_ROOTS.each { |root| FileTree.remove(root) if File.directory?(root) } }
 
 def sql_outputs(definition, root)
+  Cybertrain::Gen::QueryRewrite.use_root(root)
   infos = Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models")
   validated = Cybertrain::Gen::ModelValidation.validate_all(definition, infos, Cybertrain::Gen::SchemaPlaces.absent)
   SqlUse.mark(validated, SqlUse.sources(root))

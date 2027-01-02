@@ -1,6 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/closure_lift"
+require "cybertrain/generator/query_rewrite"
 require "cybertrain/generator/old_opening"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/concern_scan"
@@ -418,6 +419,8 @@ module Cybertrain
         path = ControllerScan.app_path(file)
         return ModelLift.lifted(file, source) if ConcernScan.of_models?(path)
 
+        written = source
+        source = QueryRewrite.of(path, source)
         key = "#{path}\n#{source}"
         found = @lifts[key]
         return found unless found.nil?
@@ -432,6 +435,9 @@ module Cybertrain
         opening = OldOpening.line_in(path, source)
         if opening == 0
           found = ClosureLift.lift(path, source, lift_rules)
+          if source != written && !found.lift_changed?
+            found = ClosureLift.with_methods(path, source, ClosureLift.no_methods)
+          end
         else
           text = OldOpening.rewritten(source, opening)
           found = ClosureLift.lift(path, text, lift_rules)

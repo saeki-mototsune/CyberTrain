@@ -42,9 +42,10 @@ module Cybertrain
 
             given = method.parameters
             keywords = given ? given.keywords : []
-            named = @positional.last if @positional.last.is_a?(Prism::KeywordHashNode) && keywords.any?
+            takes = keywords.any? || any_keyword?(given)
+            named = @positional.last if takes && @positional.last.is_a?(Prism::KeywordHashNode)
             count = @positional.size - (named ? 1 : 0)
-            wrong_count(given, count) || (named && wrong_keyword(keywords, named))
+            wrong_count(given, count) || (named && !any_keyword?(given) && wrong_keyword(keywords, named))
           end
 
           private
@@ -63,6 +64,9 @@ module Cybertrain
           end
 
           def forwards?(given) = given&.keyword_rest.is_a?(Prism::ForwardingParameterNode)
+
+          # `**queries`.
+          def any_keyword?(given) = given&.keyword_rest.is_a?(Prism::KeywordRestParameterNode)
 
           def wrong_keyword(keywords, named)
             names = keywords.map { |keyword| keyword.name.to_s }

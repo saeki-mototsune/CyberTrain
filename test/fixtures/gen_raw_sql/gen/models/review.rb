@@ -134,6 +134,9 @@ class ReviewRelation < Cybertrain::Relation
     BookRelation.new("books").preload_nested(loaded, subs) unless subs.empty?
     nil
   end
+
+  def per_book = (group_rows__sql(:book_id).select("book_id, COUNT(*) AS reviews_number, MAX(stars) AS best").order(:book_id))
+  def by_stars = (group(:stars))
 end
 Cybertrain::Relation.model_table__where("reviews", ReviewRelation.new("reviews"))
 
@@ -413,6 +416,8 @@ class Review < ApplicationRecord
   end
 
   def self.all = ReviewRelation.new("reviews")
+  def self.per_book = all.per_book
+  def self.by_stars = all.by_stars
 
   COLUMN_TYPES = {
     "id" => :integer,
@@ -438,9 +443,11 @@ class Review < ApplicationRecord
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("reviews", attrs, conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def book

@@ -246,13 +246,11 @@ test "the scope of an association is read, whatever the lambda is written as" do
 end
 
 test "a scope gen cannot run is refused" do
-  assert_equal "has_many :comments: gen does not read group in an association's scope; write distinct to have each " \
-               "record once", line_error("has_many :comments, -> { joins(:post).group(:id) }")
+  assert_equal :has_many, read_line("has_many :comments, -> { joins(:post).group(:id) }").kind
   assert_equal "has_many :comments: gen does not read readonly in a scope; refuse the writes in the model " \
                "(attr_readonly, or a before_save that throws :abort)",
                line_error("has_many :comments, -> { order(:id).readonly }")
-  assert_equal "has_many :comments: gen does not read create_with in a scope; give the values where the record is built",
-               line_error("has_many :comments, -> { create_with(a: 1) }")
+  assert_equal :has_many, read_line("has_many :comments, -> { create_with(a: 1) }").kind
   assert_equal :has_many, read_line("has_many :comments, ->(post) { where(readonly: post.group.readonly) }").kind
   assert_equal :has_many, read_line("has_many :comments, ->(readonly) { where(user_id: readonly.id) }").kind
   assert_equal "has_many :comments: the scope takes nothing or the record itself: ->(owner) { ... }",

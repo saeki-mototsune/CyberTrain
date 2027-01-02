@@ -29,6 +29,7 @@ class WriterRelation < Cybertrain::Relation
     case Cybertrain::Relation.path_head(path)
     when "books" then BookRelation.check_include_path(rest) unless rest == ""
     when "best_books" then BookRelation.check_include_path(rest) unless rest == ""
+    when "reviewed_books" then BookRelation.check_include_path(rest) unless rest == ""
     when "reviews" then ReviewRelation.check_include_path(rest) unless rest == ""
     else raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Writer"
     end
@@ -39,6 +40,7 @@ class WriterRelation < Cybertrain::Relation
     case Cybertrain::Relation.path_head(path)
     when "books" then add_include(:books)
     when "best_books" then add_include(:best_books)
+    when "reviewed_books" then add_include(:reviewed_books)
     when "reviews" then add_include(:reviews)
     end
     add_nested_include(path) if path.include?(".")
@@ -54,6 +56,10 @@ class WriterRelation < Cybertrain::Relation
       return BookRelation.join_path(rest, kind, joins, tables)
     when "best_books"
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "books", BookRelation.new("books").default__scope.best_books_of_writer__assoc.joined_on__assoc("Writer#best_books", Cybertrain::Relation.join_on("books", "writer_id", "writers", "id")))
+      return joined if rest == ""
+      return BookRelation.join_path(rest, kind, joins, tables)
+    when "reviewed_books"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "books", BookRelation.new("books").default__scope.reviewed_books_of_writer__assoc.joined_on__assoc("Writer#reviewed_books", Cybertrain::Relation.join_on("books", "writer_id", "writers", "id")))
       return joined if rest == ""
       return BookRelation.join_path(rest, kind, joins, tables)
     when "reviews"
@@ -81,6 +87,7 @@ class WriterRelation < Cybertrain::Relation
     case name
     when "books" then "books"
     when "best_books" then "books"
+    when "reviewed_books" then "books"
     when "reviews" then "reviews"
     else super
     end
@@ -95,6 +102,8 @@ class WriterRelation < Cybertrain::Relation
       preload_books__assoc(records, step)
     when :best_books
       preload_best_books__assoc(records, step)
+    when :reviewed_books
+      preload_reviewed_books__assoc(records, step)
     when :reviews
       preload_reviews__assoc(records, step)
     end
@@ -193,6 +202,52 @@ class WriterRelation < Cybertrain::Relation
     nil
   end
 
+  def preload_reviewed_books__assoc(records, step)
+    ids = Array.new(0) { 0 }
+    loaded = Array.new(0) { Book.new }
+    groups = { 0 => Array.new(0) { Book.new } }
+    groups.delete(0)
+    firsts = { 0 => records[0] }
+    firsts.delete(0)
+    i = 0
+    while i < records.size
+      ids << records[i].id
+      groups[records[i].id] = Array.new(0) { Book.new }
+      firsts[records[i].id] = records[i] unless firsts.key?(records[i].id)
+      i += 1
+    end
+    scope = BookRelation.new("books").default__scope.reviewed_books_of_writer__assoc
+    scope.check_preload__assoc("reviewed_books")
+    chunk = step - scope.binds.size
+    start = 0
+    while start < ids.size
+      found = BookRelation.new("books").scoped__assoc(scope).where(writer_id: ids[start, chunk]).order(id: :asc).to_a
+      j = 0
+      while j < found.size
+        key = found[j].writer_id
+        list = groups[key]
+        unless list.nil?
+          found[j].writer_preload!(firsts[key])
+          list << found[j]
+          loaded << found[j]
+        end
+        j += 1
+      end
+      start += chunk
+    end
+    i = 0
+    while i < records.size
+      records[i].reviewed_books_preload!(groups[records[i].id])
+      i += 1
+    end
+    subs = nested_include_paths("reviewed_books")
+    back = Cybertrain::Relation.paths_back__assoc(subs, "writer", "reviewed_books")
+    WriterRelation.new("writers").preload_nested(records, back) unless back.empty?
+    subs = Cybertrain::Relation.paths_on__assoc(subs, "writer")
+    BookRelation.new("books").preload_nested(loaded, subs) unless subs.empty?
+    nil
+  end
+
   def preload_reviews__assoc(records, step)
     keys = Array.new(0) { 0 }
     loaded = Array.new(0) { Review.new }
@@ -264,6 +319,7 @@ class Writer < ApplicationRecord
 
   association_link__assoc("books", :many, "writer_id", back: "writer", null: false, dependent: :destroy)
   association_link__assoc("best_books", :many, "writer_id", back: "writer", null: false)
+  association_link__assoc("reviewed_books", :many, "writer_id", back: "writer", null: false)
 
   def initialize(attrs = {})
     super()
@@ -277,6 +333,7 @@ class Writer < ApplicationRecord
     @books_count__saved_was = @books_count__was
     @books_preloaded = nil
     @best_books_preloaded = nil
+    @reviewed_books_preloaded = nil
     @reviews_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
   end
@@ -291,6 +348,7 @@ class Writer < ApplicationRecord
     @books_count__saved_was = @books_count__was
     @books_preloaded = nil
     @best_books_preloaded = nil
+    @reviewed_books_preloaded = nil
     @reviews_preloaded = nil
     nil
   end
@@ -327,8 +385,10 @@ class Writer < ApplicationRecord
     when :books_count then @books_count = Cybertrain::Cast.int(value)
     when :books then self.books = value
     when :best_books then self.best_books = value
+    when :reviewed_books then self.reviewed_books = value
     when :book_ids then self.book_ids = value
     when :best_book_ids then self.best_book_ids = value
+    when :reviewed_book_ids then self.reviewed_book_ids = value
     else unknown_attribute__write!(name)
     end
     nil
@@ -499,9 +559,11 @@ class Writer < ApplicationRecord
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("writers", attrs, conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def books
@@ -531,6 +593,21 @@ class Writer < ApplicationRecord
 
   def best_books_preload!(records)
     @best_books_preloaded = records
+    nil
+  end
+
+  def reviewed_books
+    rel = BookRelation.new("books").where(writer_id: @id)
+    rel.association_owner!(self, "reviewed_books", false)
+    rel.association_inverse!("writer")
+    rel = rel.scoped__assoc(BookRelation.new("books").default__scope.reviewed_books_of_writer__assoc)
+    return rel if @reviewed_books_preloaded.nil?
+
+    rel.preloaded(@reviewed_books_preloaded)
+  end
+
+  def reviewed_books_preload!(records)
+    @reviewed_books_preloaded = records
     nil
   end
 
@@ -564,6 +641,7 @@ class Writer < ApplicationRecord
   def reset_association_caches
     @books_preloaded = nil
     @best_books_preloaded = nil
+    @reviewed_books_preloaded = nil
     @reviews_preloaded = nil
     nil
   end
@@ -572,6 +650,7 @@ class Writer < ApplicationRecord
     case name
     when :books then self.books.to_a
     when :best_books then self.best_books.to_a
+    when :reviewed_books then self.reviewed_books.to_a
     when :reviews then self.reviews.to_a
     else nil
     end
@@ -582,7 +661,7 @@ class Writer < ApplicationRecord
   def attribute_or_method?(name)
     case name
     when :id, :name, :books_count then true
-    when :books, :best_books, :reviews then true
+    when :books, :best_books, :reviewed_books, :reviews then true
     else false
     end
   end
@@ -625,12 +704,23 @@ class Writer < ApplicationRecord
     self.best_books.replace_ids__assoc(value)
   end
 
+  def reviewed_book_ids = self.reviewed_books.ids
+
+  def reviewed_books=(records)
+    self.reviewed_books.replace(records)
+  end
+
+  def reviewed_book_ids=(value)
+    self.reviewed_books.replace_ids__assoc(value)
+  end
+
   def review_ids = self.reviews.ids
 
   def unload__assoc(name)
     case name
     when "books" then @books_preloaded = nil
     when "best_books" then @best_books_preloaded = nil
+    when "reviewed_books" then @reviewed_books_preloaded = nil
     end
     nil
   end

@@ -41,13 +41,22 @@ def chained(rel, name)
   when "references" then rel.references(:films)
   when "all" then rel.all
   when "unscoped" then rel.unscoped
+  when "group_rows__sql" then rel.group_rows__sql(:title)
+  when "from" then rel.from("films AS films")
+  when "with" then rel.with(old: Film.where(year: 2001))
+  when "with_recursive" then rel.with_recursive(old: Film.where(year: 2001))
+  when "create_with" then rel.create_with(title: "Made")
+  when "reselect" then rel.reselect(:year)
+  when "except" then rel.except(:where, :order)
+  when "only" then rel.only(:where)
   else raise ArgumentError, "relation_chain_copies: no call of #{name}"
   end
 end
 
 CHAINS = %w[where not where_sql where_like where_between or rewhere invert_where excluding without order reorder
             reverse_order in_order_of unscope merge order_sql limit offset distinct lock joins left_outer_joins
-            left_joins missing associated none having_sql having select includes preload eager_load references all unscoped]
+            left_joins missing associated none having_sql having select includes preload eager_load references all unscoped
+            group_rows__sql from with with_recursive create_with reselect except only]
 
 # One call of the chain method `name` of a GroupedRelation by year.
 def grouped_chain(groups, name)
@@ -98,4 +107,5 @@ OTHERS = %w[find_by_sql find_all__write find_beside__write nth__write found__wri
             loaded_rows__assoc records_preloaded? merge_held__assoc plain_rows__assoc typed_rows__assoc
             autosaved__assoc nested_row__assoc made__assoc push append concat destroy remove__assoc replace clear
             delete_all destroy_each__write keep_read__assoc
-            replace_ids__assoc]
+            replace_ids__assoc new load load_async loaded? reset reload async_count async_sum async_minimum
+            async_maximum async_average async_pluck async_pick async_ids insert_all upsert_all upsert]

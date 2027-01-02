@@ -177,6 +177,28 @@ module Cybertrain
   end
 
   module TypedRelation
+    # Reads the records now and keeps them: what reads the records of this
+    # relation after it asks the database nothing.
+    def load
+      preloaded(to_a) unless records_preloaded?
+      self
+    end
+
+    # load: there is no second thread for the query.
+    def load_async = load
+    def loaded? = records_preloaded?
+
+    # Forgets the records, so that the next read asks the database. An
+    # association's owner forgets what it holds of it too, a record that
+    # `build` made among them, as in Rails.
+    def reset
+      drop_preloaded
+      association_owner.forget_target__assoc(association_name) if whole__assoc?
+      self
+    end
+
+    def reload = reset.load
+
     def length = size
 
     # Whether the record is one of these: asked by its id, unless the

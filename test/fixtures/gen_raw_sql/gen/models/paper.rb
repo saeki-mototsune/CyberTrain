@@ -317,6 +317,7 @@ class Paper < ApplicationRecord
   end
 
   def self.all = PaperRelation.new("papers").default__scope
+  def self.default_scoped__sql? = true
 
   COLUMN_TYPES = {
     "id" => :integer,
@@ -342,9 +343,11 @@ class Paper < ApplicationRecord
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("papers", attrs, conflict, update, unique_by, update_only,
-                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 
   def read_association(name) = nil
@@ -441,6 +444,7 @@ class Letter < Paper
 
   def self.all = LetterRelation.new("papers").where(type: ["Letter"]).default__scope
   def self.unscoped__sti = LetterRelation.new("papers").where(type: ["Letter"])
+  def self.default_scoped__sql? = true
 
   def self.create(attrs = {})
     rec = Letter.new(attrs)
@@ -469,8 +473,10 @@ class Letter < Paper
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                  on_duplicate: nil, returning: nil)
     Cybertrain::Model.upsert_row__bulk("papers", Cybertrain::Model.sti_row__bulk(attrs, "Letter"), conflict, update, unique_by, update_only,
-                                       record_timestamps, Paper::COLUMN_TYPES, Paper::DECIMAL_SCALES, Paper::ENCRYPTED_COLUMNS)
+                                       record_timestamps, Paper::COLUMN_TYPES, Paper::DECIMAL_SCALES, Paper::ENCRYPTED_COLUMNS,
+                                       on_duplicate, returning)
   end
 end

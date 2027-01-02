@@ -135,7 +135,7 @@ module Cybertrain
     # --- unscope ------------------------------------------------------------
 
     UNSCOPED_PARTS = %w[where order limit offset select includes preload eager_load joins left_outer_joins left_joins
-                        lock having]
+                        lock having group from with]
 
     # unscope(:order, :limit, where: :title): takes those parts of the chain
     # off, for `where:` the conditions on those columns (a bare name is the
@@ -210,6 +210,11 @@ module Cybertrain
       when "having"
         @having = ""
         @having_binds = NO_BINDS
+      when "group" then @row_groups = ""
+      when "from"
+        @source__sql = ""
+        @source_name = ""
+      when "with" then @with__sql = ""
       else unscope_column__rewrite(part[6, part.size - 6].to_s)
       end
       nil
@@ -366,6 +371,7 @@ module Cybertrain
       target.take_merged_loads__rewrite(@select_columns, @select_names, @includes, @include_paths) if same
       target.take_merged_select__rewrite(@select_texts, @select_star) if same
       target.add_included__calc(@included) if same
+      give_queries__rewrite(target, own)
       target.check_named_joins__rewrite
     end
 
@@ -382,6 +388,10 @@ module Cybertrain
     def take_merged_joins__rewrite(joins, tables)
       return nil if joins.empty?
 
+      # Of a join that both have, the other relation's.
+      @eager_joined.each do |name|
+        lift_referenced__rewrite(name) if tables.include?(association_table__where(name))
+      end
       own = Array.new(0) { "" }
       own << @table
       @join_tables.each { |table| own << table }
@@ -452,6 +462,7 @@ module Cybertrain
       unless having == ""
         @having = @having == "" ? having : "#{@having} AND #{having}"
         @having_binds = Relation.joined_binds__copy(@having_binds, binds)
+        settle_having__group
       end
       @lock = lock if @lock == ""
       nil

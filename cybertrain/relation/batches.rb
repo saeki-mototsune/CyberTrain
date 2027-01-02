@@ -102,8 +102,9 @@ module Cybertrain
       # A row that a join repeats counts each time, as in Rails.
       once = @distinct || repeats_records__order?
       sql = +"#{once ? "SELECT DISTINCT" : "SELECT"} #{ids ? id : record_columns_sql(true)}"
-      sql << " FROM " << Relation.quote_ident(@table) << @joins.join("")
+      sql << tables_sql__order
       sql << " WHERE " << terms.join(" AND ") unless terms.empty?
+      sql << groups_sql__order
       sql << " ORDER BY " << id << cursor.direction__batch
       sql << Relation.window_sql__order(cursor.size__batch, cursor.skip__batch)
       locked_rows__sql(qualify(sql), binds)
@@ -117,6 +118,8 @@ module Cybertrain
     # Whether the relation is the table as it stands: every row between two
     # ids, which are numbers, is then in their batch.
     def bare__batch?
+      return false if @row_groups != "" || @source__sql != ""
+
       !text_key__id? && condition_sql == "" && @joins.empty? && @having == "" && !windowed? && !@none
     end
 
@@ -261,7 +264,7 @@ module Cybertrain
     # is the older name of batch_size:. The `includes` are preloaded for
     # each batch.
     def find_each(batch_size: 1000, batch: nil, start: nil, finish: nil, order: :asc, &blk)
-      raise ArgumentError, "find_each takes a block (it answers no Enumerator)" if blk.nil?
+      return RecordWalk.new(self, batch.nil? ? batch_size : batch, start, finish, order) if blk.nil?
 
       walk = batch_cursor__batch("find_each", batch.nil? ? batch_size : batch, start, finish, order)
       warn_order__batch("find_each")
@@ -282,7 +285,7 @@ module Cybertrain
 
     # find_each that yields each batch as an Array.
     def find_in_batches(batch_size: 1000, start: nil, finish: nil, order: :asc, &blk)
-      raise ArgumentError, "find_in_batches takes a block (it answers no Enumerator)" if blk.nil?
+      return BatchWalk.new(self, batch_size, start, finish, order) if blk.nil?
 
       walk = batch_cursor__batch("find_in_batches", batch_size, start, finish, order)
       warn_order__batch("find_in_batches")

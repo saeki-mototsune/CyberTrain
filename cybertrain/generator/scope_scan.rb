@@ -123,7 +123,7 @@ module Cybertrain
         raise ArgumentError, "#{at}a default_scope takes no arguments" unless info.params == ""
 
         refuse_unread(at, "default_scope", info)
-        if calls?(info, "group") || calls?(info, "limit")
+        if %w[group group_rows__sql limit].any? { |word| calls?(info, word) }
           raise ArgumentError, "#{at}a default_scope with group or limit is not supported; write it as a scope"
         end
         info
@@ -154,18 +154,14 @@ module Cybertrain
         unless info.params == "" || info.params.match?(/\A[a-z_]\w*\z/)
           raise ArgumentError, "#{at}#{kind} :#{name}: the scope takes nothing or the record itself: ->(owner) { ... }"
         end
-        if calls?(info, "group")
-          raise ArgumentError, "#{at}#{kind} :#{name}: gen does not read group in an association's scope; write distinct " \
-                               "to have each record once"
-        end
         refuse_unread(at, "#{kind} :#{name}", info)
         info.assign_scope_shape(info.params, info.scope_optional?, info.scope_returns?)
         info
       end
 
       # What Rails' relations have and these do not, with what to write.
-      UNREAD = [["readonly", "refuse the writes in the model (attr_readonly, or a before_save that throws :abort)"],
-                ["create_with", "give the values where the record is built"]].freeze
+      UNREAD = [["readonly", "refuse the writes in the model (attr_readonly, or a before_save that throws " \
+                             ":abort)"]].freeze
 
       def self.refuse_unread(at, what, info)
         UNREAD.each do |name, instead|

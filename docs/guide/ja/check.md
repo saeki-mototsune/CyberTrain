@@ -1,5 +1,5 @@
 ---
-source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
+source_sha256: ba25bee70d800eb244dc7da7ad578421bf9ea82f757568f982e96b1c50e264b5
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -71,7 +71,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
 | `params-name-on-value` | エラー | `params.expect` が返す値やリストを Hash として扱うもの：名前を尋ねる `params.expect(:id)["id"]` と、属性として渡す `Post.create(params.expect(:title))` |
-| `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー、または `group` のあとのスコープ |
+| `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー、または `group` と集計の間のスコープ |
 | `relation-result-unused` | エラー | リレーションに対するつなぐメソッドで、返り値がどこでも使われないもの：それだけで一行の `posts.where(draft: false)`。値が別のものかもしれないときは警告 |
 | `query-ambiguous-column` | エラー | through や `has_and_belongs_to_many` に渡す SQL テキストで、結合したテーブルの二つにあるカラムを、テーブル名なしで書いたもの：`post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | エラー | どの辞書にもない翻訳 |
@@ -261,7 +261,7 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-recent after group: what group answers has no scopes [query-unsupported]
+recent after group: what group answers for a calculation has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]

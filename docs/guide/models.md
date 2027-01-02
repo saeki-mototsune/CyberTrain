@@ -860,7 +860,7 @@ Rails spelling works as written: `Article.where.not(body: nil)`,
 
 | Rails | CyberTrain |
 | --- | --- |
-| `where(views: 1..10)`, `where(created_at: from...)` | The same: Integer, Float, String, Time and Date ends, one of them open too |
+| `where(views: 1..10)`, `where(created_at: from...)`, `where(views: [1..5, 10])` | The same: Integer, Float, String, Time and Date ends, one of them open too |
 | `where(author: user)`, `where(author: [ann, nil])` | The same, for a polymorphic `belongs_to` too |
 | `where(id: Like.where(user_id: 1).select(:post_id))` | The same: `IN (SELECT ...)` |
 | `where("views > ?", 10)`, `where("id IN (?)", ids)`, `where("title = :t", t: "Hi")` | The same |
@@ -868,11 +868,12 @@ Rails spelling works as written: `Article.where.not(body: nil)`,
 | `rewhere`, `unscope(:order, where: :state)`, `invert_where` | The same |
 | `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | The same; raw SQL is marked ([Ordering](#ordering)) |
 | `distinct`, `none`, `ids` | The same |
-| `select(:id, :title)` | The same for column names, and `id` is always loaded |
+| `select(:id, :title)`, `select("posts.*, score * 2 AS points")` | The same; columns alone always load `id` too ([Values and records of a SELECT](#values-and-records-of-a-select)) |
+| `from`, `with`, `with_recursive`, `create_with`, `reselect`, `except`, `only` | The same ([Parts of a query](#parts-of-a-query)) |
 | `find(3, 1)`, `find_by!`, `first(2)`, `last(2)`, `take(2)`, `second`, `sole`, `find_sole_by` | The same |
 | `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | The same, with a block and with `!` |
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | The same |
-| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | The same; the first two need a block |
+| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | The same; without a block, `each`, `map` and `with_index` follow |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | The same |
 | `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; a String is an id, so SQL goes through `where("...").exists?`; an Array is SQL text and its values, and a list of the request raises |
 
@@ -981,10 +982,11 @@ articles = articles.where(author: author) if author   # keep the answer
 - A chain call whose answer nothing uses does nothing. The line
   `articles.where(state: "published")` by itself leaves `articles` with the
   drafts in it; `cybertrain check` reports such a line.
-- A relation is a query and keeps no records, where Rails keeps those it has
-  loaded. `to_a` twice queries twice, and so do `each` and then `map`: call `to_a`
-  once and work on the Array. There is no `load` and no `reload`. An association
-  that `includes` loaded does have its records
+- A relation is a query and keeps its records only after `load`, where Rails keeps
+  them from the first reading on. `to_a` twice queries twice, and so do `each` and
+  then `map`: call `to_a` once and work on the Array, or `load` and go on with the
+  relation. `reload` reads the records again, `reset` lets them go, and `loaded?`
+  tells. An association that `includes` loaded does have its records
   ([Preloading](associations.md#preloading-with-includes)).
 - `page` and `keyset_page` answer a page object and narrow the relation they are
   called on, whose `to_a` is then the rows of that page
@@ -1030,26 +1032,43 @@ messages name what to write:
 
 | Rails | Write |
 | --- | --- |
-| `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` or `where(author_id: user.id)` |
-| `includes(:author).where(author: { ... })` (`Cybertrain::DB::Error`) | `eager_load(:author)` in place of `includes`; `references` changes nothing |
 | `where(id: Like.select(:id, :post_id))` | a subquery that selects one column |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
-| `reselect(:title)`, `except(:order)` (no such method) | `unscope(:select).select(:title)`, `unscope(:order)` |
-| `unscoped { Article.count }` | `Article.unscoped.count` |
-| `create_with(state: "draft").find_or_create_by(title: "Hi")` (no such method) | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
-| `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
-| `find_each` without a block | `find_each { \|article\| ... }`; for an index, count in the block |
+| `unscoped { Article.count }` of a model with a `default_scope` | `Article.unscoped.count` |
+| `count("LOWER(title)")` | `count(Arel.sql("LOWER(title)"))`; `count("DISTINCT title")` works as it is |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | the options are `start:`, `finish:`, `order:` and the size |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `limit(5).sum(:views)`, `minimum`, `maximum` | `unscope(:limit).sum(:views)` for every row, which is what Rails answers; `sum_int(:views)` or `pluck(:views).compact.sum` for the five |
 | `includes(:comments).pluck(:id)`, `sum`, `average` | `preload` in place of `includes`; `eager_load` for Rails' join, where a record comes once for each comment |
 | `pluck(Arel.sql("title, views"))` | an `Arel.sql` for each: `pluck(:title, :views)` |
-| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
-| `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`, or `to_a.group_by(&:state)` for the records |
-| `group(:state).recent` (no such method) | the scope first: `recent.group(:state)` |
+| `group(:state).to_a`, `each`, `pluck(:state)` outside `app/` | the query in a scope or a method of the model ([Groups](#groups-group-and-having)) |
+| `group(:state).recent.count` (no such method) | the scope first: `recent.group(:state).count` |
 | `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
-| `articles.lazy`, `to_set`, `load`, `reload` (no such method) | [The records as a list](#the-records-as-a-list) |
+| `articles.lazy`, `to_set` (no such method) | [The records as a list](#the-records-as-a-list) |
+
+### Parts of a query
+
+```ruby
+Article.create_with(state: "draft").find_or_create_by(title: "Hi")   # only a new one is given the state
+Article.recent.except(:order, :limit)                                 # without these parts
+Article.recent.only(:where)                                           # with these alone
+Article.select(:id).reselect(:title)                                  # in place of the first select
+
+Article.from(Article.where(views: 10..), :articles).order(:title)     # a query as the table
+busy = Comment.group(:article_id).having("COUNT(*) > ?", 9).select(:article_id)
+Article.with(busy: busy).joins("JOIN busy ON busy.article_id = articles.id")
+Article.with_recursive(steps: [Arel.sql("SELECT 1 AS n"), Arel.sql("SELECT n + 1 FROM steps WHERE n < 9")])
+```
+
+- `from` takes a relation with a name, or the SQL that stands after `FROM`. The
+  conditions name the model's table, so give the query that name.
+- `with` takes relations, `Arel.sql("SELECT ...")`, or an Array of them, which a
+  `UNION ALL` joins.
+- `async_count`, `async_sum`, `async_minimum`, `async_maximum`, `async_average`,
+  `async_pluck`, `async_pick`, `async_ids` and `load_async` are there and run the
+  query at once: `value` has the answer.
+- `uncached { ... }` runs its block. There is no query cache to turn off.
 
 ## Scopes
 
@@ -1114,6 +1133,8 @@ Rails. A new record takes the values of its equalities.
 - A model has one `default_scope`: write all conditions in it. A subclass on its
   parent's table cannot have its own.
 - It takes no arguments and no `all_queries:`, and cannot use `group` or `limit`.
+- `Post.unscoped { ... }` raises, as the queries in the block would keep the scope:
+  call them on `Post.unscoped`.
 - `Post.unscoped.new` takes its values too; in Rails it does not.
 
 ## Querying beyond `where`
@@ -1140,8 +1161,10 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
   validation or callback; `upsert` casts each value as `save` stores it, and
   with `conflict:` fills in no timestamps. Without `conflict:` it is
   `upsert_all` of one row, with its `unique_by:`, `update_only:` and
-  `record_timestamps:` ([Bulk writes](#bulk-writes)). Both forms answer the
-  number of rows written, not Rails' result, and take no `returning:`.
+  `record_timestamps:` ([Bulk writes](#bulk-writes)), and with Rails'
+  `on_duplicate:` (`:skip`, `:update` or `Arel.sql("calls = stats.calls + 1")`).
+  Both forms answer the number of rows written, not Rails' result. With
+  `returning: [:id]` the answer is the rows, each a Hash.
 - With a `limit` / `offset`, `increment` works on that window, as `count` and
   `delete_all` (through a subselect) do.
 - `where_like` escapes `\`, `%` and `_` in the text for you, and is a
@@ -1192,8 +1215,8 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`, `minimum` and `maximum` of a relation with a limit or an offset raise
   ([Forms that raise](#forms-that-raise)). `average` averages the rows of the
   window, where Rails looks at all of them.
-- `average` takes a column's name (of a boolean, it is the share of true); SQL goes in `average_sql("price * quantity")`.
-  Behind a `group` it takes `Arel.sql(...)` too, as the others do.
+- `average` takes a column's name (of a boolean, it is the share of true) or
+  `Arel.sql(...)`, as the others do. `average_sql("price * quantity")` is the same.
 - After `includes` of a `has_many` or `has_one`, `sum` and `average` raise, as `pluck` does:
   Rails joins the association then and counts a record once for each child. Use
   `preload`, which changes no calculation. `count(:state)` counts the different
@@ -1208,20 +1231,28 @@ Comment.group(:article).count                     # => {#<Article id: 1> => 2, #
 Article.group(:state).having("COUNT(*) > ?", 1).sum(:views)
 Article.group(:state).order(count_all: :desc).limit(3).count
 Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite's strftime
+
+Review.select("book_id, COUNT(*) AS total").group(:book_id).each { |row| row.total }   # a record for each
+Review.group(:book_id).pluck(:book_id)
 ```
 
-- `group` answers `count`, `sum`, `minimum`, `maximum` and `average` as a Hash
-  with a value for each group. A key is what the attribute's reader answers (nil
+- As in Rails, `group` gives a Hash where `count`, `sum`, `minimum`, `maximum` or
+  `average` follows, with a value for each group, and records anywhere else. A key is what the attribute's reader answers (nil
   for NULL), an Array of them for several columns, and the record for a
   `belongs_to`, which one more query loads.
 - The keys come in no promised order. Order by the column or by the value,
   whose name is `count_all`, `sum_views`, `maximum_created_at`. `limit` and
   `offset` cut the groups.
-- `where`, `joins`, `order`, `merge` and the like may follow `group`. A scope and
-  `includes` go before it. MySQL refuses an order by a column that is not
+- `where`, `joins`, `order`, `merge` and the like may follow `group`. Before a
+  calculation, a scope and `includes` go in front of it. MySQL refuses an order by a column that is not
   grouped: take a scope's off, `Article.recent.reorder(nil).group(:state)`.
-- A group has no records and no other reader: `to_a`, `pluck`, `first` or `to_json`
-  on it raises, and so does `having` without a `group`.
+- Which of the two it is, gen reads in the files of `app/`: from the rest of the
+  chain, and for a scope, a method or a variable from how the application uses it
+  by name. A scope that is used both ways counts as one for a calculation: write a second
+  one for the records. Outside `app/` (in `lib/` and `test/`) `group` is always for
+  a calculation, and `to_a` or `pluck` after it raises: put the query in the model.
+- The records of a group answer no calculation. Ask `to_a.size` how many there are.
+- `having` without a `group` raises.
 - A json or encrypted column, a polymorphic association and a name that is no
   column raise `ArgumentError`. `regroup`, and `group` with several columns in one
   String, are not there.
@@ -1279,7 +1310,7 @@ A column of `arel_table` has `eq`, `not_eq`, `gt`, `gteq`, `lt`, `lteq`, `in`,
 `asc`, `desc`, `nulls_first` and `nulls_last`; `lower`, `count`, `sum`,
 `average`, `minimum` and `maximum`; `+`, `-`, `*` and `/`; and `as`. So has what
 they answer, and `Arel.sql(...)`. Values are bound, never written into the SQL.
-`where`, `order`, `select`, `pluck` and `group` take them.
+`where`, `order`, `select`, `pluck`, `group` and the aggregates take them.
 
 The classes behind Arel are not here: for `Arel::Nodes`, `Arel::Table.new`,
 `project` or a join built by hand, write `Arel.sql(...)` or a JOIN clause in
@@ -1292,7 +1323,7 @@ posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
 author = Author.select(:id, :name, posts.as("total")).first!
 author.total                                        # => 2, the number of posts
 
-Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.select("posts.*, score * 2 AS points").first!.points
 Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
 Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 ```
@@ -1305,8 +1336,8 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 - Such a value is in `attributes`, and so in `as_json` and `render json:`, under
   the name the SELECT gave it, as in Rails. `only:` and `except:` take that name
   too: `author.as_json(except: [:total])`.
-- `select` takes columns, and other SQL only marked with `Arel.sql`.
-- After `group`, `select` raises: use `find_by_sql`.
+- As in Rails, a String given to `select` is SQL: never build it from request data.
+  Columns by themselves (`"id, title"`) are read as columns.
 
 ### Statements: `connection`
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: a67546c3d5144538b9cb1cefb03647ced1848c1957c83a3ce7b3748cdd87b066
+source_sha256: ba25bee70d800eb244dc7da7ad578421bf9ea82f757568f982e96b1c50e264b5
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -71,7 +71,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-unknown-column` | ошибка | запрос, называющий столбец или ассоциацию, которых у модели нет |
 | `model-unassignable-key` | ошибка | ключ в `new`, `create` или `update`, который не принимает ни столбец, ни метод записи |
 | `params-name-on-value` | ошибка | значение или список, который возвращает `params.expect`, принят за Hash: у него спрашивают имя, `params.expect(:id)["id"]`, или его передают как атрибуты, `Post.create(params.expect(:title))` |
-| `query-unsupported` | ошибка | запрос, записанный так, что его метод откажет, или скоуп после `group` |
+| `query-unsupported` | ошибка | запрос, записанный так, что его метод откажет, или скоуп между `group` и вычислением |
 | `relation-result-unused` | ошибка | метод цепочки на relation, ответ которого никто не использует: `posts.where(draft: false)` отдельной строкой; предупреждение, если значение может быть чем-то другим |
 | `query-ambiguous-column` | ошибка | текст SQL у through или `has_and_belongs_to_many`, который называет без таблицы столбец, имеющийся у двух из соединённых таблиц: `post.tags.where("created_at > ?", day)` |
 | `i18n-missing-key` | ошибка | перевод, которого нет ни в одном словаре |
@@ -261,7 +261,7 @@ shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-recent after group: what group answers has no scopes [query-unsupported]
+recent after group: what group answers for a calculation has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]

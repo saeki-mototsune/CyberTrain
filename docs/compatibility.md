@@ -25,7 +25,7 @@ what to write instead.
 | --- | --- | --- | --- | --- |
 | `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same; the block gets the connection; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158; [example](#transactions) | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
 | `DB.with` inside `DB.transaction` | n/a | uses the transaction's connection on the same thread, so a `save`, a `Job.enqueue`, a `Stream.broadcast` and a `Cache.write` in the block commit or roll back with it | D20, D74; [example](#sql-in-a-transaction) | test/db_transaction_api.rb, test/jobs.rb |
-| A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps none, so every read queries again; there is no `load` and no `reload`. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270; [example](#a-relation-that-was-read) | test/relation_enumerable.rb; test/relation_chain_copies.rb for the loaded association |
+| A relation that was read (`to_a`, `each`) | keeps its records until `reload` | keeps them only after `load`, until `reload` or `reset`; else every read queries again. The relation of an association that `includes` loaded has its records | models guide, "A chain answers a new relation"; D270, D297; [example](#a-relation-that-was-read) | test/relation_enumerable.rb; test/relation_chain_copies.rb for the loaded association |
 | `page(n)` | Kaminari and will_paginate answer a new relation | narrows the relation it is called on and answers a page object; `dup` first to keep the whole. `keyset_page` does the same | models guide, "Pagination"; D270; [example](#pages) | test/relation_chain_copies.rb |
 | `relation == other` | compares the records with an Array's, the SQL with a relation's | compares the records, in their order, with either, so two different queries for the same records are equal, and each `==` loads them | models guide, "The records as a list"; D137; [example](#comparing-relations) | test/relation_enumerable.rb |
 | `{ posts: posts }.to_json`, `JSON.generate(posts)` | the first writes the records, with `only:` and `except:` for each; the second writes their `to_s` | `ArgumentError`: the options of `to_json` do not arrive there. `render json: { posts: posts }` writes them as Rails does; elsewhere give `as_json`, which shows what only an own `to_json` hides | requests guide, "Formats and `respond_to`"; D270; [example](#records-inside-other-json) | test/relation_enumerable.rb |
@@ -40,14 +40,14 @@ what to write instead.
 | `distinct.average(:x)` | the average of every row | `ArgumentError` | models guide, "Conditions and finders"; D270; [example](#distinct) | test/relation_calculations.rb |
 | `select(:kind).distinct.first.id` | nil | 0, as a new record's; nil in `attributes` and `to_json` | models guide, "Conditions and finders"; D295; [example](#distinct) | test/relation_calculations.rb |
 | A record with `lock_version` whose update was rolled back | the next `save` raises `StaleObjectError` | the next `save` writes the changes | models guide, "Transaction callbacks"; D295; [example](#a-rolled-back-update) | test/model_locking.rb |
-| `group(:status)` | a relation, whose records may be read too; `orders_status` names the group in `order` and `having` | answers `count`, `sum`, `minimum`, `maximum` and `average` only; a reader of records and Rails' name of a group raise `ArgumentError`, and there is no `regroup` | models guide, "Groups: `group` and `having`"; D270; [example](#groups) | test/relation_calculations.rb |
+| `group(:status)` | a relation, whose records may be read too; `orders_status` names the group in `order` and `having` | the same in `app/`, where gen reads whether a calculation follows; elsewhere, and in a scope that is used both ways, `count`, `sum`, `minimum`, `maximum` and `average` only. Rails' name of a group raises `ArgumentError`, and there is no `regroup` | models guide, "Groups: `group` and `having`"; D270, D297; [example](#groups) | test/relation_calculations.rb, test/query_methods.rb |
 | STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164; [example](#an-unknown-sti-type) | test/model_sti.rb |
 | `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, `minimum`, `maximum` and `group` raise, and `pluck` decrypts (`pluck_str` answers the payload); an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb, test/relation_calculations.rb (`pluck`) |
 | `where(col: a..b)` with Dates on a datetime column, `record.starts_at = date` | a Date is midnight in `Time.zone` | a Date is midnight in UTC; an Array of Ranges raises | models guide, "Datetimes and `db normalize`"; D43, D263; [example](#ranges) | test/relation_rails_where.rb, test/cast_types.rb |
 | `order(...)` | a column, or a function of one argument; other text raises `ActiveRecord::UnknownAttributeReference` unless `Arel.sql` marks it | the same, and the error is `ArgumentError`; request data goes through an allowlist | models guide, "Ordering"; D263; [example](#order) | test/relation_rails_chain.rb |
-| `includes(:author).references(:author)` | joins the table, so that a condition may name it | `includes` never joins and `references` changes nothing; `eager_load(:author)` joins and preloads | associations guide, "Preloading with `includes`"; D263; [example](#includes-and-references) | test/relation_rails_chain.rb |
-| `find_each`, `find_in_batches` | without a block an Enumerator | without a block `ArgumentError`; `in_batches` takes none too | models guide, "Conditions and finders"; D263; [example](#batches) | test/relation_rails_writes.rb |
-| `upsert(row, ...)`, `insert_all` | answer an `ActiveRecord::Result` | `upsert` answers the number of rows written; the bulk writes and `insert` answer an Array of Hashes | models guide, "Bulk writes"; D263; [example](#upsert) | test/relation_rails_writes.rb, test/bulk_writes.rb |
+| `includes(:comments).where(comments: { ... })`, `includes(:comments).references(:comments)` | joins the table, and loads only the comments that match | joins the table, and loads all comments of each record; a nested name is not joined | associations guide, "Preloading with `includes`"; D263, D297; [example](#includes-with-a-condition) | test/query_methods.rb |
+| `find_each`, `find_in_batches` | without a block an Enumerator | without a block an object with `each`, `map`, `with_index` and `each_with_index` only | models guide, "Conditions and finders"; D263, D297; [example](#batches) | test/relation_rails_writes.rb |
+| `upsert(row, ...)`, `insert_all` | answer an `ActiveRecord::Result` | `upsert` answers the number of rows written, or with `returning:` an Array of Hashes; the bulk writes and `insert` answer an Array of Hashes | models guide, "Bulk writes"; D263; [example](#upsert) | test/relation_rails_writes.rb, test/bulk_writes.rb |
 | A block or lambda in a model's declaration (`before_save { ... }`, `if: -> { ... }`) that reads a local variable around it | a closure | refused by gen, which makes a method of the block; `self` is the record, as in Rails | models guide, "The model's file"; D262, D267; [example](#callback-blocks) | test/gen_model_lift.rb |
 | The text of an error, `errors[:title]` | made when it is read, in the locale of that moment | made when the error is added | models guide, "Validations"; D294; [example](#the-language-of-an-error) | test/errors.rb |
 | A controller's block or lambda that reads a local variable around it | a closure | refused by gen, which makes a method of the block; write a method, or keep the value in a constant | requests guide, "Callbacks"; D262; [example](#closures-in-a-controller) | test/gen_closure_lift.rb |
@@ -161,7 +161,7 @@ orders.each { |order| puts order.title }
 puts orders.map(&:total_cents).max                  # no second query
 
 # CyberTrain: read the rows once
-orders = Order.where(status: "open").to_a
+orders = Order.where(status: "open").load
 orders.each { |order| puts order.title }
 puts orders.map(&:total_cents).max
 ```
@@ -306,7 +306,7 @@ order.save
 ```ruby
 # Rails
 Order.group(:status).order(:orders_status).sum(:total_cents)
-Order.group(:status).pluck(:status)
+Order.group(:status).pluck(:status)                     # in lib/
 
 # CyberTrain
 Order.group(:status).order(:status).sum(:total_cents)
@@ -410,28 +410,27 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 @orders = Order.order(Arel.sql("total_cents * 2")).to_a
 ```
 
-### `includes` and `references`
+### `includes` with a condition
 
 ```ruby
-# Rails
-Comment.includes(:article).references(:article).where(articles: { title: "Hi" })
+# Rails: article.comments are the approved ones
+Article.includes(:comments).where(comments: { approved: true })
 
-# CyberTrain
-Comment.eager_load(:article).where(articles: { title: "Hi" })
+# CyberTrain: article.comments are all of them, so declare the ones you mean
+class Article < ApplicationRecord
+  has_many :approved_comments, -> { where(approved: true) }, class_name: "Comment"
+end
+Article.where.associated(:approved_comments).distinct.includes(:approved_comments)
 ```
 
 ### Batches
 
 ```ruby
 # Rails
-Order.find_each.with_index { |order, i| puts "#{i}: #{order.title}" }
+Order.find_each.lazy.select(&:open?).first(5)
 
 # CyberTrain
-i = 0
-Order.find_each do |order|
-  puts "#{i}: #{order.title}"
-  i += 1
-end
+Order.order(:id).select(&:open?).first(5)               # reads every row
 ```
 
 ### Upsert
@@ -440,8 +439,8 @@ end
 # Rails
 id = Order.upsert({ number: "A-1", title: "Hi" }, unique_by: :number, returning: :id).first["id"]
 
-# CyberTrain
-id = Order.upsert_all([{ number: "A-1", title: "Hi" }], unique_by: :number, returning: :id).first["id"]
+# CyberTrain: the same with returning:, and a number without it
+written = Order.upsert({ number: "A-1", title: "Hi" }, unique_by: :number)   # => 1
 ```
 
 ### Callback blocks

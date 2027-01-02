@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 496df0482d7ff136d89b32bc417e19e80d172f4c302dd2dbe8b835cc1caa10cb
+source_sha256: a55469e54df75b022a4b3fc2498b3a04761cf0f877d5c07e51b97eafb318a0e8
 ---
 # Модели и база данных
 
@@ -844,7 +844,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 
 | Rails | CyberTrain |
 | --- | --- |
-| `where(views: 1..10)`, `where(created_at: from...)` | То же: концы Integer, Float, String, Time и Date, один из них может быть открыт |
+| `where(views: 1..10)`, `where(created_at: from...)`, `where(views: [1..5, 10])` | То же: концы Integer, Float, String, Time и Date, один из них может быть открыт |
 | `where(author: user)`, `where(author: [ann, nil])` | То же, и для полиморфного `belongs_to` |
 | `where(id: Like.where(user_id: 1).select(:post_id))` | То же: `IN (SELECT ...)` |
 | `where("views > ?", 10)`, `where("id IN (?)", ids)`, `where("title = :t", t: "Hi")` | То же |
@@ -852,11 +852,12 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 | `rewhere`, `unscope(:order, where: :state)`, `invert_where` | То же |
 | `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | То же; сырой SQL помечается ([Порядок](#ordering)) |
 | `distinct`, `none`, `ids` | То же |
-| `select(:id, :title)` | То же для имён столбцов, и `id` загружается всегда |
+| `select(:id, :title)`, `select("posts.*, score * 2 AS points")` | То же; если названы только столбцы, `id` загружается всегда ([Значения и записи из SELECT](#values-and-records-of-a-select)) |
+| `from`, `with`, `with_recursive`, `create_with`, `reselect`, `except`, `only` | То же ([Части запроса](#parts-of-a-query)) |
 | `find(3, 1)`, `find_by!`, `first(2)`, `last(2)`, `take(2)`, `second`, `sole`, `find_sole_by` | То же |
 | `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | То же, с блоком и с `!` |
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | То же |
-| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | То же; первым двум нужен блок |
+| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | То же; без блока за ними идут `each`, `map` и `with_index` |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | То же |
 | `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | То же; String — это id, поэтому условие на SQL пишется как `where("...").exists?`; Array — это текст SQL и его значения, а список из запроса вызывает ошибку |
 
@@ -970,9 +971,11 @@ articles = articles.where(author: author) if author   # сохраните от�
 - Вызов в цепочке, ответ которого никто не использует, ничего не делает. Отдельная строка
   `articles.where(state: "published")` оставляет черновики в `articles`;
   `cybertrain check` сообщает о такой строке.
-- Relation — это запрос, и записей он не хранит, тогда как Rails хранит загруженные. Два
-  `to_a` — это два запроса, как и `each`, а затем `map`: вызовите `to_a` один раз и
-  работайте с Array. `load` и `reload` нет. У ассоциации, которую загрузил `includes`,
+- Relation — это запрос, и записи он хранит только после `load`, тогда как Rails хранит
+  их с первого чтения. Два `to_a` — это два запроса, как и `each`, а затем `map`:
+  вызовите `to_a` один раз и работайте с Array или вызовите `load` и продолжайте с тем
+  же relation. `reload` читает записи заново, `reset` отпускает их, а `loaded?`
+  говорит, есть ли они. У ассоциации, которую загрузил `includes`,
   записи есть ([Предзагрузка](associations.md#preloading-with-includes)).
 - `page` и `keyset_page` отвечают объектом страницы и сужают сам relation, на котором
   вызваны: его `to_a` — это уже строки этой страницы ([Постраничный вывод](#pagination)). Считайте
@@ -1018,26 +1021,43 @@ articles[0, 5]
 
 | Rails | Что писать |
 | --- | --- |
-| `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` или `where(author_id: user.id)` |
-| `includes(:author).where(author: { ... })` (`Cybertrain::DB::Error`) | `eager_load(:author)` вместо `includes`; `references` ничего не меняет |
 | `where(id: Like.select(:id, :post_id))` | подзапрос, выбирающий один столбец |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
-| `reselect(:title)`, `except(:order)` (таких методов нет) | `unscope(:select).select(:title)`, `unscope(:order)` |
-| `unscoped { Article.count }` | `Article.unscoped.count` |
-| `create_with(state: "draft").find_or_create_by(title: "Hi")` (такого метода нет) | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
-| `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
-| `find_each` без блока | `find_each { \|article\| ... }`; если нужен номер, считайте в блоке |
+| `unscoped { Article.count }` у модели с `default_scope` | `Article.unscoped.count` |
+| `count("LOWER(title)")` | `count(Arel.sql("LOWER(title)"))`; `count("DISTINCT title")` работает как есть |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | параметры — `start:`, `finish:`, `order:` и размер пачки |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `limit(5).sum(:views)`, `minimum`, `maximum` | `unscope(:limit).sum(:views)` для всех строк, как отвечает Rails; `sum_int(:views)` или `pluck(:views).compact.sum` для этих пяти |
 | `includes(:comments).pluck(:id)`, `sum`, `average` | `preload` вместо `includes`; `eager_load` для соединения, как в Rails, где запись приходит по разу на каждый комментарий |
 | `pluck(Arel.sql("title, views"))` | свой `Arel.sql` для каждого: `pluck(:title, :views)` |
-| `average(Arel.sql("views * 2"))` | `average_sql("views * 2")` |
-| `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys` или `to_a.group_by(&:state)` для записей |
-| `group(:state).recent` (такого метода нет) | сначала скоуп: `recent.group(:state)` |
+| `group(:state).to_a`, `each`, `pluck(:state)` вне `app/` | запрос в скоупе или методе модели ([Группы](#groups-group-and-having)) |
+| `group(:state).recent.count` (такого метода нет) | сначала скоуп: `recent.group(:state).count` |
 | `{ articles: articles }.to_json` | `render json: { articles: articles }`, `{ articles: articles.as_json }.to_json` |
-| `articles.lazy`, `to_set`, `load`, `reload` (таких методов нет) | [Записи как список](#the-records-as-a-list) |
+| `articles.lazy`, `to_set` (таких методов нет) | [Записи как список](#the-records-as-a-list) |
+
+### Части запроса
+
+```ruby
+Article.create_with(state: "draft").find_or_create_by(title: "Hi")   # state получает только новая запись
+Article.recent.except(:order, :limit)                                 # без этих частей
+Article.recent.only(:where)                                           # только с этими частями
+Article.select(:id).reselect(:title)                                  # вместо первого select
+
+Article.from(Article.where(views: 10..), :articles).order(:title)     # запрос в роли таблицы
+busy = Comment.group(:article_id).having("COUNT(*) > ?", 9).select(:article_id)
+Article.with(busy: busy).joins("JOIN busy ON busy.article_id = articles.id")
+Article.with_recursive(steps: [Arel.sql("SELECT 1 AS n"), Arel.sql("SELECT n + 1 FROM steps WHERE n < 9")])
+```
+
+- `from` принимает relation с именем или SQL, который стоит после `FROM`. Условия
+  называют таблицу модели, поэтому дайте запросу это имя.
+- `with` принимает relation, `Arel.sql("SELECT ...")` или Array из них, который
+  соединяется через `UNION ALL`.
+- `async_count`, `async_sum`, `async_minimum`, `async_maximum`, `async_average`,
+  `async_pluck`, `async_pick`, `async_ids` и `load_async` есть, но выполняют запрос
+  сразу: ответ — в `value`.
+- `uncached { ... }` выполняет свой блок. Кэша запросов, который можно отключить, нет.
 
 ## Скоупы
 
@@ -1102,6 +1122,8 @@ Post.new.draft            # => false
   таблице родителя своего быть не может.
 - Он не принимает ни аргументов, ни `all_queries:` и не может использовать `group`
   или `limit`.
+- `Post.unscoped { ... }` вызывает ошибку, так как запросы в блоке сохранили бы скоуп:
+  вызывайте их на `Post.unscoped`.
 - `Post.unscoped.new` тоже получает его значения, в Rails — нет.
 
 ## Запросы помимо `where`
@@ -1129,9 +1151,10 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
   валидаций и колбэков; `upsert` приводит каждое значение так же, как его
   сохраняет `save`, и с `conflict:` не заполняет временные метки. Без
   `conflict:` это `upsert_all` из одной строки, с его `unique_by:`,
-  `update_only:` и `record_timestamps:` ([Массовая запись](#bulk-writes)). Обе
-  формы возвращают число записанных строк, а не результат Rails, и не принимают
-  `returning:`.
+  `update_only:` и `record_timestamps:` ([Массовая запись](#bulk-writes)), а также
+  с `on_duplicate:` из Rails (`:skip`, `:update` или
+  `Arel.sql("calls = stats.calls + 1")`). Обе формы возвращают число записанных строк,
+  а не результат Rails. С `returning: [:id]` ответ — это строки, каждая в виде Hash.
 - С `limit` / `offset` метод `increment` работает в этом окне, как и `count` и `delete_all` (через
   подзапрос).
 - `where_like` экранирует `\`, `%` и `_` в тексте за вас и ищет подстроку (без
@@ -1182,8 +1205,8 @@ Order.sum(Arel.sql("price * quantity"))
 - `sum`, `minimum` и `maximum` у relation с limit или offset вызывают ошибку
   ([Формы, которые вызывают ошибку](#forms-that-raise)). `average` усредняет строки
   окна, а Rails — все строки.
-- `average` принимает имя столбца (для логического это доля true); SQL пишется в `average_sql("price * quantity")`.
-  После `group` он, как и остальные, принимает и `Arel.sql(...)`.
+- `average` принимает имя столбца (для логического это доля true) или
+  `Arel.sql(...)`, как и остальные. `average_sql("price * quantity")` — то же самое.
 - После `includes` ассоциации `has_many` или `has_one` методы `sum` и `average` вызывают ошибку, как и
   `pluck`: Rails тогда соединяет таблицу и считает запись по разу на каждого ребёнка.
   Используйте `preload`, который не меняет вычислений. `count(:state)` после `includes`
@@ -1198,19 +1221,27 @@ Comment.group(:article).count                     # => {#<Article id: 1> => 2, #
 Article.group(:state).having("COUNT(*) > ?", 1).sum(:views)
 Article.group(:state).order(count_all: :desc).limit(3).count
 Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # strftime SQLite
+
+Review.select("book_id, COUNT(*) AS total").group(:book_id).each { |row| row.total }   # по записи на группу
+Review.group(:book_id).pluck(:book_id)
 ```
 
-- После `group` методы `count`, `sum`, `minimum`, `maximum` и `average` возвращают Hash со
-  значением для каждой группы. Ключ — то, что отвечает читатель атрибута (nil для NULL),
+- Как и в Rails, `group` даёт Hash со значением для каждой группы, если дальше идёт
+  `count`, `sum`, `minimum`, `maximum` или `average`, а в остальных случаях — записи. Ключ — то, что отвечает читатель атрибута (nil для NULL),
   Array таких значений для нескольких столбцов, а для `belongs_to` — запись, которую
   загружает ещё один запрос.
 - Порядок ключей не гарантирован. Сортируйте по столбцу или по значению, имя которого —
   `count_all`, `sum_views`, `maximum_created_at`. `limit` и `offset` отбирают группы.
-- `where`, `joins`, `order`, `merge` и подобные могут идти после `group`. Скоуп и `includes`
-  ставятся до него. MySQL отвергает порядок по столбцу, которого нет в группировке:
+- `where`, `joins`, `order`, `merge` и подобные могут идти после `group`. Перед
+  вычислением скоуп и `includes` ставятся до `group`. MySQL отвергает порядок по столбцу, которого нет в группировке:
   снимите порядок скоупа, `Article.recent.reorder(nil).group(:state)`.
-- У группы нет записей и других методов чтения: `to_a`, `pluck`, `first` или `to_json` на ней
-  вызывают ошибку, как и `having` без `group`.
+- Что именно нужно, gen читает в файлах `app/`: по остатку цепочки, а для скоупа,
+  метода или переменной — по тому, как приложение использует это имя. Скоуп, который
+  используется и так и так, считается нужным для вычисления: напишите второй для
+  записей. Вне `app/` (в `lib/` и `test/`) `group` всегда служит вычислению, и `to_a` или
+  `pluck` после него вызывает ошибку: поместите запрос в модель.
+- Записи группы не отвечают на вычисления. Сколько их, скажет `to_a.size`.
+- `having` без `group` вызывает ошибку.
 - Столбец json или зашифрованный столбец, полиморфная ассоциация и имя, которое не
   является столбцом, вызывают `ArgumentError`. `regroup` и `group` с несколькими
   столбцами в одной String отсутствуют.
@@ -1268,7 +1299,8 @@ Author.where(Post.where("posts.author_id = authors.id").arel.exists)   # под�
 `desc`, `nulls_first` и `nulls_last`; `lower`, `count`, `sum`, `average`,
 `minimum` и `maximum`; `+`, `-`, `*` и `/`; а также `as`. Они есть и у того, что
 эти методы возвращают, и у `Arel.sql(...)`. Значения всегда привязываются и не
-записываются в SQL. Их принимают `where`, `order`, `select`, `pluck` и `group`.
+записываются в SQL. Их принимают `where`, `order`, `select`, `pluck`, `group` и
+агрегаты.
 
 Внутренних классов Arel здесь нет: вместо `Arel::Nodes`, `Arel::Table.new`,
 `project` и собранного вручную соединения пишите `Arel.sql(...)` или предложение
@@ -1281,7 +1313,7 @@ posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
 author = Author.select(:id, :name, posts.as("total")).first!
 author.total                                        # => 2, число постов
 
-Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.select("posts.*, score * 2 AS points").first!.points
 Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
 Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 ```
@@ -1294,8 +1326,8 @@ Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
 - Как и в Rails, такое значение входит в `attributes`, а значит, и в `as_json` и
   `render json:`, под именем, которое дал ему SELECT. `only:` и `except:` принимают
   и это имя: `author.as_json(except: [:total])`.
-- `select` принимает столбцы, а другой SQL — только с пометкой `Arel.sql`.
-- После `group` метод `select` возбуждает ошибку: используйте `find_by_sql`.
+- Как и в Rails, String в `select` — это SQL: никогда не стройте его из данных запроса.
+  Одни только столбцы (`"id, title"`) читаются как столбцы.
 
 ### Инструкции: `connection`
 

@@ -17,7 +17,7 @@ module Cybertrain
           "belongs_to" => %w[destroy delete]
         }.freeze
         # What gen does not read in the scope of an association.
-        UNREAD = %i[group readonly create_with].freeze
+        UNREAD = %i[readonly].freeze
         CLASSES = %w[class_name source_type].freeze
 
         # +call+: the declaration; +options+: its keywords, with those of the

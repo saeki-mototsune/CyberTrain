@@ -24,6 +24,6 @@ ok   merge of another model brings its conditions, joins and order under its tab
 ok   merge refuses what it cannot bring, and leaves the relation as it was
 ok   binds stay in step through a subquery, or, a merge and what takes conditions back
 ok   eager_load preloads and joins, and still reads each record once
-ok   references is a hint that changes nothing
+ok   references joins what includes names
 ok   the class answers each of them
-28 tests, 415 assertions, 0 failures
+28 tests, 416 assertions, 0 failures

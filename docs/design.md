@@ -2913,7 +2913,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - A job's record argument (D290) is found without it, as Rails' GlobalID does.
 - One `default_scope` for a model. Rails adds several up, in the order of inheritance, and the cost of reading which of them `unscope` undoes was not worth it: two can be written as one. A single table inheritance subclass has its parent's relation, so it takes the parent's and has none of its own.
 - Differs from Rails: `Post.unscoped.new` takes the values of the `default_scope` too.
-- Not there: `select` after `group` for records (`find_by_sql` says the same), `reflect_on_association`, the registration of types, and `all_queries:`.
+- Not there: `reflect_on_association`, the registration of types, and `all_queries:`.
 - Tests: test/raw_sql.rb and test/mysql/raw_sql.rb with test/fixtures/gen_raw_sql, test/gen_raw_sql.rb (what is written and refused); test/cruby/check_models.rb, check_types.rb, port_models.rb, port_controllers.rb and port_gen_agreement.rb.
 
 ### D284. `delegate`, `class_attribute` and `mattr_accessor`
@@ -3064,6 +3064,21 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - `cybertrain port` takes `current_user` for a `User`: the words in front are dropped until the name is a model with that association.
 - Tests: test/rails_migrations.rb, schema.rb, gen_migrations.rb, mysql/rails_migrations.rb; test/cruby/check_loads.rb, port_models.rb.
 
+### D297. The query methods few applications write: `group` for records, `from`, `with`, SQL in `select`
+
+- Why: of what the model work left out, `cybertrain port --report` counted about 300 places in the five applications it is measured on that were one query method away from Rails. 4 are left (`strict_loading`, `readonly` and the like).
+- `group` answers a Hash before a calculation and a relation before anything else. They are two classes here (`GroupedRelation` is D270's), and a method that answered either would make Spinel box what every chain behind it answers. So gen decides: `Gen::QueryRewrite` writes `group_rows__sql` for the one that reads records, in the copies of the files of `app/` (D262) and in the scopes of gen/models. It reads the rest of the chain. A chain that ends there is a scope's or a method's answer or a variable's value, and then the application's calls of that name decide; what nothing counts is for records.
+- `unscoped { ... }` is `unscoped_block__sql { ... }` in the same way, as it answers what the block does. It raises for a model with a `default_scope`: Rails keeps the scope off in the block with a value of the thread that every query would have to ask for.
+- What `having` binds behind such a group is written in as literals, so that a relation's binds stay those of its conditions.
+- `includes` joins when a Hash condition, an order or `references` names the association's table. The records of the association are still loaded by a query of their own, all of them: Rails takes them from the joined rows, so it has only those that match.
+- A String in `select` is SQL, as in Rails. A list of bare columns is read as columns, so that the record keeps its `id`. The names after `AS` are methods of a record in gen's way of D278.
+- `load` keeps the records in the relation, in the slot that `includes` fills for an association. A relation that is only read keeps none, as before (D270): keeping them for every relation would hold the rows of each list for as long as the page is rendered.
+- The `async_` calculations run at once and answer an object with `value`. One connection serves a request, so there is nothing to run them on.
+- `find_each` and `find_in_batches` without a block answer an object with `each`, `map` and `with_index`, no Enumerator: Spinel has none over a method of the framework's own.
+- `cybertrain check` tells the two groups apart by the same table of calculations, and leaves the columns behind `from` unjudged, as a query may give others.
+- None of it is compiled in an application that does not call it.
+- Tests: test/query_methods.rb and test/mysql/query_methods.rb (test/support/query_methods.rb), test/gen_raw_sql.rb; test/cruby/check_models.rb, check_types.rb, port_models.rb.
+
 ## 5. Request flow
 
 1. `Server` (spinel-http's, aliased in `cybertrain/http/server.rb`) parses HTTP/1.1 on the accepted socket, and `ContextHandler` builds the `Context` around the `Request` and runs the middleware stack on it.
@@ -3097,7 +3112,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 | `config/environments/*.rb` (their names), `config/app.rb` | `gen/environments.rb` | the `case` that runs the current environment's file, and `<name>?` on `Cybertrain::Environment` (D236); written while there is such a file or `config/app.rb` requires it |
 | `db/migrate/*.rb` | `gen/migrations.rb`, `gen/migrate/*.rb` | one `require_relative` and `Migration.register` per migration; written once the directory exists. A copy of each migration of Rails with a class line Spinel takes (D274) |
 | `app/forms/**/*.rb`, `app/models/**/*.rb` with `include ActiveModel::Model` or its kin (lexical scan) | `gen/forms/**` | the form object with `Cybertrain::FormObject` as its superclass: readers, writers and the tables of its names (D274) |
-| `delegate`, `class_attribute`, `mattr_accessor` and their kin in `app/**/*.rb` (lexical scan) | `gen/lifted/**` | the copy of the file with the methods written out (D284); other reasons for a copy: D262 |
+| `delegate`, `class_attribute`, `mattr_accessor` and their kin in `app/**/*.rb` (lexical scan) | `gen/lifted/**` | the copy of the file with the methods written out (D284); other reasons for a copy: D262, a `group` for records or `unscoped` with a block (D297) |
 | `try(:name)` in `app/`, `lib/`, `config/`, `db/`, `test/` (lexical scan) | `gen/try.rb` | `Object#try` and `try!`, a branch for each name (D285); written while there is such a call |
 | `.admin?` and its kin in the same files and in `app/**/*.erb` (lexical scan) | `gen/inquiry.rb` | the questions of `Cybertrain::StringInquirer` (D286); written while the application calls `inquiry` |
 | `db/schema.rb` | `gen/console.rb` | the console's model names and the `case` from a name to its relation |

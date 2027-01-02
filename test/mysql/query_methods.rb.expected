@@ -1,0 +1,21 @@
+ok   group reads a record for each group, and counts where a calculation follows
+ok   a group of records joins, orders by what it selects and is a condition
+ok   the scope of an association may group
+ok   a group of records refuses what would answer a Hash in Rails
+ok   select takes SQL
+ok   count of a distinct column written as SQL
+ok   from takes a relation under a name, and SQL
+ok   with names queries that the query may use
+ok   create_with gives what only a made record has
+ok   includes joins what a condition, an order or references names
+ok   load keeps the records, and reload reads them again
+ok   new on a relation and on an association
+ok   reselect, except and only take parts of a query
+ok   where takes an Array of Ranges
+ok   without takes records and lists of them
+ok   the async_ calculations answer a value that is there
+ok   uncached and unscoped run their block
+ok   upsert answers the columns of returning, and adds up with on_duplicate
+ok   insert_all and upsert_all of an association give its key
+ok   ActiveRecord::Base writes values into SQL
+20 tests, 85 assertions, 0 failures

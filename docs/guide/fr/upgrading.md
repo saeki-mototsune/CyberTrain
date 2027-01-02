@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: a1767a5072fd21896b268f2756ee6ff3ee9f1eef415c75bc4c4fb72534e25597
+source_sha256: 577ad6799492d2a84f1f283fbcf197cb42b76a50d057dffb669423aa5071911a
 ---
 # Mise à jour
 
@@ -495,6 +495,10 @@ Un `dup` devant une chaîne n’est plus nécessaire, et peut rester. `page` et 
 - **`select(:state).distinct` donne un enregistrement par état**, comme dans Rails, et `size` les compte. Chaque ligne était un enregistrement, puisque chacune venait avec son id. Ces enregistrements n’ont plus d’id&nbsp;: écrivez `select(:id, :state)` pour retrouver les anciens.
 - **`in_batches` et `in_batches.each` comptent une ligne autant de fois qu’une jointure la trouve**, comme dans Rails&nbsp;: les lots d’une relation jointe sont donc coupés ailleurs. Ajoutez `distinct` pour retrouver les anciens.
 - **`average` d’une colonne de textes ou de dates lève une erreur**, comme `sum`. Il renvoyait 0.0, ou la moyenne des années.
+- **`group` dans `app/` donne des enregistrements quand aucun calcul ne suit**, comme dans Rails, et ne lève plus d’erreur. Un scope ou une méthode dont le nom est employé quelque part pour un calcul le reste ([Groupes](models.md#groups-group-and-having)).
+- **`includes` joint une association dont une condition ou `references` nomme la table.** Une telle condition échouait dans la base de données, et `references` ne changeait rien. Quand un `joins(:comments)` se trouve à côté, la requête est la même qu’avant.
+- **Une String dans `select` est du SQL.** Un texte qui n’est pas une colonne levait une erreur&nbsp;; veillez à ce que rien n’y vienne d’une requête HTTP.
+- **Un scope ne peut pas s’appeler** `from`, `with`, `except`, `only`, `reselect`, `create_with`, `load`, `reload`, `reset`, `uncached` ou comme l’une des méthodes `async_`, que toute relation possède désormais. gen indique la ligne.
 
 ### Depuis 0.6.1&nbsp;: associations
 

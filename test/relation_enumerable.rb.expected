@@ -18,4 +18,4 @@ ok   first(n) and last(n) sort by the id when the relation has no order
 ok   blocks: return, break, next, numbered parameters, one in another
 ok   a method that takes a relation or an Array calls the same names on both
 ok   records are the same key by class and id
-20 tests, 272 assertions, 0 failures
+20 tests, 277 assertions, 0 failures

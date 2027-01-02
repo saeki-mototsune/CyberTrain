@@ -30,6 +30,7 @@ module Cybertrain
       target.take_merged_loads__rewrite(@select_columns, @select_names, @includes, @include_paths)
       target.take_merged_select__rewrite(@select_texts, @select_star)
       target.add_included__calc(@included)
+      give_queries__rewrite(target, OWN)
       target.check_named_joins__rewrite
     end
 
@@ -87,6 +88,10 @@ module Cybertrain
     # @api private
     def check_preload__assoc(name)
       check_way_scope__assoc(name)
+      unless @row_groups == ""
+        raise ArgumentError, "includes: the scope of #{name} groups its rows, which one query for several records would " \
+                             "do over all of them; read #{name} of each record"
+      end
       return nil unless @limit >= 0 || @offset > 0
 
       raise ArgumentError, "includes: the scope of #{name} has a limit or an offset, which one query for several " \

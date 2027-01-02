@@ -37,8 +37,12 @@ module Cybertrain
     # primary key by default) gets every supplied value (`update_only:`
     # narrows them), and `created_at` / `updated_at` are filled in unless
     # `record_timestamps: false`.
+    # `on_duplicate: Arel.sql("calls = calls + excluded.calls")` says instead
+    # what a row that is there gets, `:skip` nothing. With `returning:` it
+    # answers the rows written, as {.upsert_all} does, not how many.
     # @example
     #   Stat.upsert({ key: "GET /", calls: 1 }, unique_by: :key)
+    #   Stat.upsert({ key: "GET /", calls: 1 }, unique_by: :key, returning: :calls).first["calls"]
     # @param attrs [Hash{Symbol => Object}] the row to insert
     # @param conflict [Array<Symbol>, nil] the conflict target's columns
     # @param update [Hash{Symbol => String}] column => SQL expression, with
@@ -46,27 +50,35 @@ module Cybertrain
     # @param unique_by [Array<Symbol>, Symbol, nil]
     # @param update_only [Array<Symbol>, Symbol, nil]
     # @param record_timestamps [Boolean]
-    # @return [Integer] rows written: 1 inserted or updated, 0 when an empty
-    #   `update` skipped a conflicting row
+    # @param on_duplicate [SqlLiteral, Symbol, nil] the assignments of an
+    #   UPDATE, `:skip` or `:update`, without `update_only:`
+    # @param returning [Array<Symbol>, Symbol, false, nil] the columns of the
+    #   row to answer
+    # @return [Integer, Array<Hash{String => Object}>] rows written: 1
+    #   inserted or updated, 0 when an empty `update` skipped a conflicting
+    #   row; with `returning:` the row, [] for one that was skipped
     # @raise [ArgumentError] on an empty `attrs` or `conflict`, a name
     #   that is not a column name, or an encrypted column
     # @raise [DB::Error] when SQLite refuses the statement (no UNIQUE index
     #   matches `conflict`, a NOT NULL column is missing)
     # @api public
-    def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true,
+                    on_duplicate: nil, returning: nil)
       Model.upsert_row__bulk(table_name, attrs, conflict, update, unique_by, update_only, record_timestamps,
-                             Model.no_column_types, Model.no_decimal_scales, Model.no_encrypted_columns)
+                             Model.no_column_types, Model.no_decimal_scales, Model.no_encrypted_columns,
+                             on_duplicate, returning)
     end
 
     # {.upsert} in its two forms: with `conflict` upsert_into as it is, else
     # the row, its timestamps and what a collision sets, worked out as
     # upsert_all does.
     def self.upsert_row__bulk(table, given, conflict, update, unique_by, update_only, record_timestamps, column_types,
-                              scales, encrypted)
+                              scales, encrypted, on_duplicate = nil, returning = nil)
       attrs = PermittedParams.assignable(given)
       unless conflict.nil?
-        unless unique_by.nil? && update_only.nil?
-          raise ArgumentError, "upsert: conflict: goes with update:, not with unique_by: or update_only:"
+        unless unique_by.nil? && update_only.nil? && on_duplicate.nil? && !returning
+          raise ArgumentError, "upsert: conflict: goes with update:, not with unique_by:, update_only:, on_duplicate: " \
+                               "or returning:"
         end
 
         return Model.upsert_into(table, attrs, conflict, update, column_types, scales, encrypted)
@@ -97,7 +109,62 @@ module Cybertrain
       updated.each do |name|
         sets[name] = "excluded.#{Cybertrain::DB::Dialect.quote_ident(name)}"
       end
-      Model.upsert_into(table, row, targets, sets, column_types, scales, encrypted)
+      unless on_duplicate.nil? || on_duplicate == :update
+        raise ArgumentError, "upsert: on_duplicate: goes without update_only:" unless update_only.nil?
+
+        sets = Model.duplicate_sets__bulk(on_duplicate)
+      end
+      return Model.upsert_into(table, row, targets, sets, column_types, scales, encrypted) unless returning
+
+      returned = Model.bulk_columns("upsert", "returning", Model.key_named__bulk(returning, key), column_types)
+      Model.refuse_encrypted("upsert", "returning: ", returned, encrypted)
+      Model.upsert_returning__bulk(table, row, targets, sets, column_types, scales, encrypted, returned)
+    end
+
+    # What `on_duplicate:` sets, column => SQL: the assignments of its text.
+    def self.duplicate_sets__bulk(given)
+      sets = { "" => "" }
+      sets.delete("")
+      return sets if given == :skip
+
+      case given
+      when SqlLiteral
+        Relation.order_parts__order(given.text__literal).each do |part|
+          at = part.index("=").to_i
+          name = Relation.unquoted__order(part[0, at].to_s.strip)
+          unless at > 0 && Ident.column?(name)
+            raise ArgumentError, "upsert: on_duplicate: #{part.strip.inspect} is not `column = SQL`"
+          end
+
+          sets[name] = part[at + 1, part.size].to_s.strip
+        end
+      else raise ArgumentError, "upsert: on_duplicate: takes :skip, :update or Arel.sql(\"column = SQL\")"
+      end
+      sets
+    end
+
+    # upsert_into, then the columns `returned` of the row it wrote, found by
+    # the conflict target's values, or by the id that the database gave.
+    def self.upsert_returning__bulk(table, row, targets, sets, column_types, scales, encrypted, returned)
+      out = [Model.bulk_empty_row]
+      out.clear
+      types = Array.new(0) { :unknown }
+      returned.each { |name| types << column_types[name] }
+      Cybertrain::DB.transaction do |c|
+        next if Model.upsert_into(table, row, targets, sets, column_types, scales, encrypted) == 0
+
+        rel = Relation.of_table__where(table)
+        targets.each do |name|
+          pair = Cybertrain::Cast.empty_hash
+          pair[name] = row.key?(name) || name != rel.key_name__id ? row[name] : c.last_insert_id
+          rel.add_where(pair)
+        end
+        list = returned.map { |name| Cybertrain::DB::Dialect.quote_ident(name) }.join(", ")
+        sql = "SELECT #{list} FROM #{Cybertrain::DB::Dialect.quote_ident(table)} WHERE #{rel.condition_sql}"
+        found = c.execute(sql.delete(Relation::OWN), rel.binds)
+        found.each { |cells| out << Model.bulk_returned_row(cells, returned, types) }
+      end
+      out
     end
 
     # The work of {.upsert}, given the table and its schema: a class method

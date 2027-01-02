@@ -176,9 +176,9 @@ require "cybertrain/generator/models_emitter"
 # Relation, typed.rb holds TypedRelation, which every generated Relation
 # includes, and RelationDelegation, which every model class extends
 # (docs/design.md D137).
-relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb relation/grouped.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb relation/associations.rb relation/association_writes.rb].map do |f|
-  # CalculatedColumn and GroupedRelation, in the same files, are no Relation.
-  File.read(File.expand_path("../cybertrain/#{f}", __dir__)).sub(/^  class (?:CalculatedColumn|GroupedRelation)\n.*?^  end\n/m, "")
+relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb relation/grouped.rb relation/keyset.rb relation/order.rb relation/queries.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb relation/associations.rb relation/association_writes.rb].map do |f|
+  # These, in the same files, are no Relation.
+  File.read(File.expand_path("../cybertrain/#{f}", __dir__)).gsub(/^  class (?:CalculatedColumn|GroupedRelation|AsyncValue|RecordWalk|BatchWalk)\n.*?^  end\n/m, "")
 end.join("\n")
 emitter_source = File.read(File.expand_path("../cybertrain/generator/models_emitter.rb", __dir__))
 scope_names = relation_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten
@@ -202,7 +202,10 @@ scope_names.concat(Cybertrain::Gen::ModelsEmitter::DELEGATED)
 # arguments and are reserved in ModelScan::RESERVED_SCOPE_NAMES.
 typed_source = File.read(File.expand_path("../cybertrain/relation/typed.rb", __dir__))
 delegation_body = typed_source[/module RelationDelegation\n.*?\n  end\n/m].to_s
+# cybertrain/relation/queries.rb reopens it.
+queries_source = File.read(File.expand_path("../cybertrain/relation/queries.rb", __dir__))
 abort "check-reserved-names: cybertrain/relation/typed.rb has no module RelationDelegation" if delegation_body.empty?
+delegation_body += queries_source[/module RelationDelegation\n.*?\n  end\n/m].to_s
 delegation_names = delegation_body.scan(/^\s*def ([a-z_][A-Za-z0-9_]*[?!]?)\(\.\.\.\)/).flatten.sort
 unless delegation_names == Cybertrain::Gen::ModelsEmitter::DELEGATED.sort
   abort "check-reserved-names: Cybertrain::RelationDelegation (cybertrain/relation/typed.rb) defines " \
@@ -459,9 +462,10 @@ NAME_HOMES = {
   # The generated PasswordsMailer.reset answers a Cybertrain::MailMessage
   # (Rails' name); the framework, which every app compiles with, keeps the
   # name free (WebSocket's Frame#clear_message was its private `reset`).
-  # association_handle.rb's (nil) is in the applications that call
+  # relation/records.rb's answers the relation, and association_handle.rb's the
+  # handle: that one is in the applications that call
   # `association(:name)` alone, and called on what that answers.
-  "reset" => %w[cybertrain/association_handle.rb],
+  "reset" => %w[cybertrain/association_handle.rb cybertrain/relation/records.rb],
   # Every CLI generator's `generate` answers the paths it created
   # (Array<String>). A generator that needs to answer more takes a new
   # name, as phase 4b's do: the signed token is
@@ -870,7 +874,7 @@ else
   end
   unless scopes_missing.empty?
     warn "check-reserved-names: a model's Relation or class already has #{scopes_missing.map(&:inspect).join(", ")} " \
-         "(cybertrain/relation.rb, relation/aggregates.rb, relation/keyset.rb, relation/order.rb, relation/rewrite.rb, relation/typed.rb, relation/finders.rb, relation/batches.rb, relation/associations.rb, relation/association_writes.rb, model.rb, model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb or what models_emitter.rb generates) but " \
+         "(cybertrain/relation.rb, relation/aggregates.rb, relation/keyset.rb, relation/order.rb, relation/queries.rb, relation/rewrite.rb, relation/typed.rb, relation/finders.rb, relation/batches.rb, relation/associations.rb, relation/association_writes.rb, model.rb, model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb or what models_emitter.rb generates) but " \
          "Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES (cybertrain/generator/model_scan.rb) does not refuse it as a scope name; add it"
   end
   unless list_missing.empty?

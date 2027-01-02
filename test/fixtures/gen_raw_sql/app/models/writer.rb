@@ -2,6 +2,7 @@ class Writer < ApplicationRecord
   has_many :books, dependent: :destroy
   has_many :best_books, -> { where(arel_table[:score].gteq(8)) }, class_name: "Book"
   has_many :reviews, through: :books
+  has_many :reviewed_books, -> { joins(:reviews).group(:id) }, class_name: "Book"
 
   # Writers with the number of their books.
   def self.ranked

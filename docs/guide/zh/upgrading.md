@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: a1767a5072fd21896b268f2756ee6ff3ee9f1eef415c75bc4c4fb72534e25597
+source_sha256: 577ad6799492d2a84f1f283fbcf197cb42b76a50d057dffb669423aa5071911a
 ---
 # 升级
 
@@ -458,6 +458,10 @@ visible(articles)             # 不会被报告
 - **`select(:state).distinct` 为每种 state 给出一条记录**，与 Rails 一样，`size` 数的就是它们。以前连 id 也一起读取，所以每一行都是一条记录。这些记录现在没有 id：要以前的结果请写 `select(:id, :state)`。
 - **`in_batches` 和 `in_batches.each` 按连接找到的次数计算一行**，与 Rails 一样，所以带连接的 relation 的分批位置会改变。要以前的分批，请加上 `distinct`。
 - **对文本列或日期列求 `average` 会抛出异常**，与 `sum` 一样。以前返回 0.0，或年份的平均值。
+- **`app/` 中的 `group` 后面没有聚合时返回记录**，与 Rails 一样，不再抛出异常。某处按名字用于聚合的 scope 或方法仍然用于聚合（[分组](models.md#groups-group-and-having)）。
+- **`includes` 会连接被条件或 `references` 指明其表的关联。** 以前这样的条件会在数据库中出错，而 `references` 不起作用。旁边已有 `joins(:comments)` 时，查询与以前相同。
+- **传给 `select` 的 String 是 SQL。** 以前不是列的文本会抛出异常；请确保其中没有来自请求的内容。
+- **scope 不能再取这些名字**：`from`、`with`、`except`、`only`、`reselect`、`create_with`、`load`、`reload`、`reset`、`uncached`，以及各个 `async_` 方法的名字，因为每个 relation 现在都有这些方法。gen 会指出所在的行。
 
 ### 从 0.6.1：关联
 

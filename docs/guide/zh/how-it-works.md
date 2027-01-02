@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: e34bb263b1087a445bfe450e724c1dd810f060d2855ddfec1064594e792ef42d
+source_sha256: 0455211dc8b91e0a527b357021273880fd7b1a11ec9fb78e67dc30a232613147
 ---
 # 工作原理
 
@@ -316,7 +316,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | 在普通类上写 `include ActiveModel::Model` 及同类模块 | 相同，用于 `app/forms` 或 `app/models` 中的类，由 `spin run gen` 读取（[表单对象](models.md#form-objects)） |
 | `class X < ActiveRecord::Migration[8.0]` | 相同，从 4.2 到 8.2；PostgreSQL 的类型、索引和扩展以及应用的模型会被拒绝（[Rails 的迁移](models.md#rails-migrations)） |
 | `has_many :through`、枚举、STI、多态关联 | STI 是以表的 `type` 列区分的模型子类（[单表继承](associations.md#single-table-inheritance)）；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或声明，支持 Rails 的选项和作用域、可经由中间模型写入的 `has_many ... through:`、只读的 `has_one ... through:`、`has_and_belongs_to_many`、`delegated_type`、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](associations.md)、[不同之处](associations.md#differences-from-rails)） |
-| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`having` | 相同（[聚合](models.md#aggregates)、[分组](models.md#groups-group-and-having)）；另有写明类型的读取方法 `pluck_int`、`sum_float_by`（[带类型的读取方法](models.md#typed-readers)） |
+| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、用于读取记录的 `group(:a)`、`having` | 相同（[聚合](models.md#aggregates)、[分组](models.md#groups-group-and-having)）；另有写明类型的读取方法 `pluck_int`、`sum_float_by`（[带类型的读取方法](models.md#typed-readers)） |
 | `update_counters`、`increment!`、`upsert` | 前两个相同（[单列写入](models.md#single-column-writes-counters-and-touch)）；relation 另有 `increment(:col, by: n)`，`upsert` 的更新内容用 SQL 书写（[超出 `where` 的查询](models.md#querying-beyond-where)） |
 | `where`、`order`、`merge`、`find_or_create_by`、`find_each` 等查询方法 | 写法相同，只有[会抛出异常的写法](models.md#forms-that-raise)中的少数形式例外。串联会返回新的 relation（[串联得到新的 relation](models.md#a-chain-answers-a-new-relation)）；`page` 收窄被调用的那个 |
 | 任意列名；关联可以遮蔽 `errors` | 只允许 ASCII 标识符；与框架方法或 Ruby 关键字同名的列会以 `<column>_column` 的名字生成，名称冲突的关联则以后备名称生成（[列名](models.md#column-names)） |
