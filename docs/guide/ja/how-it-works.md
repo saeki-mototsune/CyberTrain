@@ -1,5 +1,5 @@
 ---
-source_sha256: 35c39ad05b0c78d8568d75f50c5b55df4c3ae60a49b4f1d528fb72d8f5d41a3c
+source_sha256: e34bb263b1087a445bfe450e724c1dd810f060d2855ddfec1064594e792ef42d
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -119,7 +119,7 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 
 <!-- list: points -->
 - 足りないサブシステムを名指しする Ruby コード（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`）はコンパイルでき、そこに届いたときに `NameError` を発生させます。コンパイラーも `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)` と表示します。どちらも定数を名指しし、上の表がその行を示します。
-- サブシステムのヘルパーを呼ぶビューは、`spin run gen`（と `spin run gen -- --check`）を終了ステータス 1 で止めます：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)`。それでもレンダリングされたテンプレートは `undefined helper 'turbo_stream_from'` を発生させます。`cybertrain/rate_limit` のないコントローラーの `rate_limit` の行も、`bin/gen.rb` にそれぞれのパッケージの行がないときの `agent:` の付いたルート（[gen が拒否するもの](agents.md#what-gen-refuses)）とメールボックス（[メールを受け取る](external-services.md#receiving-e-mail)）も、同じように gen を止めます。
+- サブシステムのヘルパーを呼ぶビューは、`spin run gen`（と `spin run gen -- --check`）を終了ステータス 1 で止めます：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.1)`。それでもレンダリングされたテンプレートは `undefined helper 'turbo_stream_from'` を発生させます。`cybertrain/rate_limit` のないコントローラーの `rate_limit` の行も、`bin/gen.rb` にそれぞれのパッケージの行がないときの `agent:` の付いたルート（[gen が拒否するもの](agents.md#what-gen-refuses)）とメールボックス（[メールを受け取る](external-services.md#receiving-e-mail)）も、同じように gen を止めます。
 - `./<app> worker`、`./<app> jobs`、`./<app> feeds` は、たとえば `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` と表示して 1 で終了します。
 - `/up` は読み込まれたものについてだけ報告します：ジョブがなければワーカーの停滞を、フィードがなければフィードの停滞を見ません。
 - テレメトリーの送信側の行がないまま DSN を設定すると、起動を拒みます：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。エラーレポーター自体、そのサブスクライバー、ログのリクエスト ID はコアにあります。

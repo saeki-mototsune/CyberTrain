@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: 3b151235b35fa93ec6e73dacc3f94ce23b767b824ddef74e7db1d56e0b50ee77
+source_sha256: ba9905297ccc292910a83f9d0790fbf913000960936ef877b01c253f522d911e
 ---
 # 实时：推送到浏览器的流
 
@@ -11,7 +11,7 @@ source_sha256: 3b151235b35fa93ec6e73dacc3f94ce23b767b824ddef74e7db1d56e0b50ee77
 广播、流端点和流辅助方法位于 spin 软件包 [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire) 中。把它添加到应用，并运行它的生成器：
 
 ```shell 终端 — 应用目录
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.1
 cybertrain generate hotwire
 ```
 

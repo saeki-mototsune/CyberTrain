@@ -1,5 +1,5 @@
 ---
-source_sha256: a902bbfa43222f80e53adef0e98e5ab4ceca04f30a70e033058547e8d9b075e2
+source_sha256: f35e3c7d9721a5df2d814d64cfb8112f1a6a5b10459ba39bb1cbfc74ca743f78
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -153,7 +153,7 @@ Turbo Streams est le paquet cybertrain-hotwire. Ajoutez-le, et lancez le
 générateur qu’il apporte&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.1
 cybertrain generate hotwire
 ```
 
@@ -475,7 +475,7 @@ Le générateur est dans le paquet cybertrain-authentication. Ajoutez-le et
 lancez-le&nbsp;:
 
 ```shell terminal — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 cybertrain generate authentication
 cybertrain db migrate    # crée les tables users et sessions
 ```

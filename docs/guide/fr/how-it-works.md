@@ -1,5 +1,5 @@
 ---
-source_sha256: 35c39ad05b0c78d8568d75f50c5b55df4c3ae60a49b4f1d528fb72d8f5d41a3c
+source_sha256: e34bb263b1087a445bfe450e724c1dd810f060d2855ddfec1064594e792ef42d
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -144,7 +144,7 @@ Ce que fait une ligne manquante&nbsp;:
 
 <!-- list: points -->
 - Du code Ruby qui nomme un sous-système manquant (`ReportJob.perform_later`, `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`) compile, et lève `NameError` quand il est atteint&nbsp;; le compilateur affiche aussi `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`. Les deux nomment la constante, et le tableau ci-dessus nomme sa ligne.
-- Une vue qui appelle un helper d’un sous-système arrête `spin run gen` (et `spin run gen -- --check`) avec le code de sortie 1&nbsp;: `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0)`. Un template rendu malgré tout lève `undefined helper 'turbo_stream_from'`. Une ligne `rate_limit` d’un contrôleur sans `cybertrain/rate_limit` arrête gen de la même façon, tout comme une route qui a `agent:` ([Ce que gen refuse](agents.md#what-gen-refuses)) et une mailbox ([Recevoir des e-mails](external-services.md#receiving-e-mail)) quand `bin/gen.rb` n’a pas la ligne de leur paquet.
+- Une vue qui appelle un helper d’un sous-système arrête `spin run gen` (et `spin run gen -- --check`) avec le code de sortie 1&nbsp;: `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.1)`. Un template rendu malgré tout lève `undefined helper 'turbo_stream_from'`. Une ligne `rate_limit` d’un contrôleur sans `cybertrain/rate_limit` arrête gen de la même façon, tout comme une route qui a `agent:` ([Ce que gen refuse](agents.md#what-gen-refuses)) et une mailbox ([Recevoir des e-mails](external-services.md#receiving-e-mail)) quand `bin/gen.rb` n’a pas la ligne de leur paquet.
 - `./<app> worker`, `./<app> jobs` et `./<app> feeds` affichent par exemple `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` et sortent avec 1.
 - `/up` ne rend compte que de ce qui est chargé&nbsp;: pas de worker figé sans les jobs, pas de flux figé sans les feeds.
 - Un DSN défini sans la ligne de l’envoyeur de télémétrie fait refuser le démarrage&nbsp;: `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`. Le rapporteur d’erreurs lui-même, ses abonnés et les identifiants de requête du journal sont dans le cœur.
