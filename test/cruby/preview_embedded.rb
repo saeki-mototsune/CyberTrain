@@ -51,7 +51,8 @@ ADDED = {
       def index
         day = Time.utc(2026, 1, 2, 3)
         zone = Time.zone.class
-        render plain: "\#{1.day} \#{2.weeks} \#{zone} \#{day.beginning_of_day.hour} \#{Date.current.class} \#{6.doubled}"
+        render plain: "\#{1.day} \#{2.weeks} \#{zone} \#{day.beginning_of_day.hour} \#{Date.current.class} \#{6.doubled} " \
+                      "\#{day.to_fs(:long)} \#{day.to_date.to_fs(:long)} \#{Time::DATE_FORMATS[:day_only]}"
       end
     end
   RUBY
@@ -63,10 +64,12 @@ ADDED = {
       def doubled = self * 2
     end
 
+    Time::DATE_FORMATS[:day_only] = "%d"
+
     module Probe
       def self.fail_here
         "frozen" << "!" if false
-        raise "on line eleven"
+        raise "on line thirteen"
       end
     end
   RUBY
@@ -145,6 +148,7 @@ test "an application runs beside Rails on a test database of its own" do
     assert_equal ["rails x", "Object", "Object"], seen.values_at("i18n", "test_case", "application_controller")
     assert_equal ["rails day", "rails zone", "rails morning", "rails 0.15e1"],
                  seen.values_at("day", "zone", "morning", "decimal")
+    assert_equal [%w[short long], %w[long]], seen["formats"]
     assert seen["time_now"], "Time.now is Ruby's"
     # Ruby's own Time.iso8601 keeps the offset; the framework's answers UTC.
     assert_equal 32_400, seen["iso8601"]
@@ -160,8 +164,8 @@ test "an application runs beside Rails on a test database of its own" do
     assert_equal [200, "admin section at admin/reports"], seen["report"]
     assert_equal 200, seen["where"][0]
     assert_includes seen["where"][1], "the application's own template"
-    assert_equal [200, "86400 1209600 Cybertrain::TimeZone 0 Date 12"], seen["extensions"]
-    assert_match(%r{\A#{Regexp.escape(root)}/lib/probe\.rb:10:}, seen["backtrace"])
+    assert_equal [200, "86400 1209600 Cybertrain::TimeZone 0 Date 12 January 02, 2026 03:00 January 02, 2026 %d"], seen["extensions"]
+    assert_match(%r{\A#{Regexp.escape(root)}/lib/probe\.rb:12:}, seen["backtrace"])
 
     # Its files, from another directory.
     assert_equal [200, "hello from public\n"], seen["public"]
