@@ -40,7 +40,7 @@ def write_bin(text)
   nil
 end
 
-ADD = "cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0"
+ADD = "cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.1"
 REFUSALS = [
   "app/views/articles/show.html.erb:3: turbo_stream_from needs require \"cybertrain/streams\" in bin/shop.rb, from the package cybertrain-hotwire (#{ADD})",
   "app/components/feed_component.html.erb:2: turbo_stream needs require \"cybertrain/streams\" in bin/shop.rb, from the package cybertrain-hotwire (#{ADD})"

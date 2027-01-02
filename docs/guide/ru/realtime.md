@@ -1,6 +1,6 @@
 ---
 description: "Обновление открытых страниц без перезагрузки: Turbo Streams через Server-Sent Events или WebSocket, рассылка из действия, задачи или потока."
-source_sha256: 3b151235b35fa93ec6e73dacc3f94ce23b767b824ddef74e7db1d56e0b50ee77
+source_sha256: ba9905297ccc292910a83f9d0790fbf913000960936ef877b01c253f522d911e
 ---
 # Реальное время: потоки в браузер
 
@@ -15,7 +15,7 @@ source_sha256: 3b151235b35fa93ec6e73dacc3f94ce23b767b824ddef74e7db1d56e0b50ee77
 Добавьте его в приложение и запустите его генератор:
 
 ```shell терминал — каталог приложения
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.1
 cybertrain generate hotwire
 ```
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: a902bbfa43222f80e53adef0e98e5ab4ceca04f30a70e033058547e8d9b075e2
+source_sha256: f35e3c7d9721a5df2d814d64cfb8112f1a6a5b10459ba39bb1cbfc74ca743f78
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -150,7 +150,7 @@ Turbo Streams — это пакет cybertrain-hotwire. Добавьте его 
 генератор, который в нём есть:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.1
 cybertrain generate hotwire
 ```
 
@@ -466,7 +466,7 @@ $ curl http://127.0.0.1:3000/articles.json
 генератор:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 cybertrain generate authentication
 cybertrain db migrate    # создаёт таблицы users и sessions
 ```

@@ -1,5 +1,5 @@
 ---
-source_sha256: a902bbfa43222f80e53adef0e98e5ab4ceca04f30a70e033058547e8d9b075e2
+source_sha256: f35e3c7d9721a5df2d814d64cfb8112f1a6a5b10459ba39bb1cbfc74ca743f78
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -114,7 +114,7 @@ end
 Turbo Streams 就是软件包 cybertrain-hotwire。添加它，并运行它自带的生成器：
 
 ```shell 终端 — blog/
-cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.0
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.2.1
 cybertrain generate hotwire
 ```
 
@@ -354,7 +354,7 @@ $ curl http://127.0.0.1:3000/articles.json
 生成器来自软件包 cybertrain-authentication。添加它，然后运行：
 
 ```shell 终端 — blog/
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 cybertrain generate authentication
 cybertrain db migrate    # 创建 users 和 sessions 表
 ```

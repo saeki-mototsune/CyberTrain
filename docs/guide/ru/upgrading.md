@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: baa45c290648ac03ebb3b8419735668aa9a7d1626fcc5b85f48b340336d5fe9c
+source_sha256: a1767a5072fd21896b268f2756ee6ff3ee9f1eef415c75bc4c4fb72534e25597
 ---
 # Обновление
 
@@ -113,7 +113,7 @@ git diff gen/
 Код, который генератор записал в `app/`, `config/` и `test/`, принадлежит приложению, и `spin run gen` его не трогает. Генератор, который умеет привести такой код в актуальное состояние, запускают в приложении ещё раз. Сегодня это `generate authentication` — в приложении, где он использован. Этот генератор находится в пакете cybertrain-authentication; если пакета в приложении ещё нет, сначала добавьте его:
 
 ```shell терминал — каталог приложения
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 ```
 
 Затем запустите генератор:
@@ -197,7 +197,7 @@ cybertrain build
 
 ```toml spin.toml (фрагмент)
 [dependencies]
-cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.0" }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.2.1" }
 ```
 
 а если в `bin/<app>.rb` и `bin/db.rb` стоит `require "cybertrain"` или `require "cybertrain/mysql"`, то ниже — и эту строку:
@@ -208,6 +208,7 @@ require "cybertrain/streams"
 
 <!-- list: points -->
 - Несколько аргументов `turbo_stream_from`, `signed_stream_name` и `stream_source_path` — это части имени одного потока, как в Rails. В 0.6.1 каждый был отдельным потоком. Вместо `turbo_stream_from @article, "news"` пишите `turbo_stream_from streams: [@article, "news"]`. О старой строке ничто не сообщит: её страница откроет поток `"articles:12:news"` и не получит обновлений. Найдите вызовы `turbo_stream_from` с запятой.
+- Представление, которое отрисовывает `template:` в `turbo_stream`, видит свои `locals:` и переменные экземпляра, как партиал ([Шаблоны](#from-061-templates)), и больше не видит локальных переменных шаблона, который его отрисовывает: передайте нужное в `locals:`. Приложение с пакетом версии `v0.2.0` должно вместе с этой версией перейти на `v0.2.1`, иначе `locals:` рядом с `template:` в шаблоне выбрасывает `undefined helper`.
 - Для хелпера представления и проверки в тесте gen называет строку и пакет. Для кода на Ruby — нет: приложение, которое только вызывает `Cybertrain::Stream.broadcast*`, собирается и без этой строки — компилятор лишь предупреждает `uninitialized constant Cybertrain::Stream`, — а дойдя до вызова, выбрасывает `NameError`. Переводя приложение вручную, найдите в нём `Stream.broadcast`.
 - Файл, который вы запускаете через `cybertrain spin test` и который использует проверки рассылок, добавляет `require "cybertrain/test_help/streams"`: в `cybertrain/test_help/all` их больше нет.
 - Для `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, настроек `stream_*` и собственных Server-Sent Events действия (`stream`, `Cybertrain::SSE`) пакет не нужен. Приложение на `cybertrain/core`, у которого строка потоков стоит только ради `Cybertrain::SSE`, может вместо неё подключить `cybertrain/http/sse`.
@@ -271,10 +272,10 @@ require "cybertrain/generator/mailbox"
 Прежде чем запускать генератор, в первый раз или повторно (с `--force`, с `--confirmable` или для перехода с 0.4), добавьте пакет:
 
 ```shell терминал — каталог приложения
-cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.5
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.6
 ```
 
-Приложение, у которого в `spin.toml` этот пакет более старой версии, должно вместе с этой версией перейти на `v0.1.5`: напишите там `ref = "v0.1.5"` и выполните `cybertrain spin lock`. gen отвергает `resume_session`, который генерирует 0.1.0 ([Значения сессии сохраняют тип](#from-061-params-session-cookies-and-the-request)).
+Приложение, у которого в `spin.toml` этот пакет более старой версии, должно вместе с этой версией перейти на `v0.1.6`: напишите там `ref = "v0.1.6"` и выполните `cybertrain spin lock`. gen отвергает `resume_session`, который генерирует 0.1.0 ([Значения сессии сохраняют тип](#from-061-params-session-cookies-and-the-request)).
 
 Код, который написал прежний генератор, остаётся как есть, и с этой версией он может принять загруженный файл за пароль: паролем тогда становится текст с именем и размером файла, который могут угадать другие. Отправить такой файл может только тот, кто задаёт пароль. Запустите `cybertrain generate authentication` ещё раз с прежними параметрами и примените вместе диффы, которые он выведет для концерна `Authentication` и контроллеров.
 
@@ -896,6 +897,7 @@ record.errors.each { |error| puts "#{error.attribute} #{error.message}" }
 | --- | --- |
 | `assert_enqueued_jobs 1, "WelcomeJob"` | `assert_enqueued_jobs 1, only: WelcomeJob` |
 | `assert_no_enqueued_jobs "WelcomeJob"` | `assert_no_enqueued_jobs only: WelcomeJob` |
+| `assert_enqueued_jobs 1, "cybertrain mail"`, в тестах, которые написал `cybertrain generate authentication` | `assert_enqueued_jobs 1, only: "cybertrain mail"` |
 | `assert_enqueued_with "WelcomeJob", { "user_id" => 1 }` | `assert_enqueued_with job: WelcomeJob, args: [user]` |
 | `perform_enqueued_jobs(time)` | `perform_enqueued_jobs(at: time)` |
 | `assert_enqueued_email_with UserMailer, :welcome, to: address` | `assert_enqueued_email_with UserMailer, :welcome, args: [user]` |
@@ -1279,7 +1281,7 @@ StandardError` тоже его принимает, как принимает л�
 
 Запустите `cybertrain generate authentication` ещё раз в приложении, сгенерированном 0.4 ([Запустите генераторы ещё раз](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.5/test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.6/test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
 
 <!-- list: points -->
 - Блок 0.4 в `ApplicationController` становится строкой `include Authentication`. `--force` заменяет его, только если он ровно такой, каким его написал 0.4.
