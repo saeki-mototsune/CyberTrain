@@ -10,6 +10,7 @@ require "cybertrain/cache"
 
 PARTIALS = {
   "posts/_row.html.erb" => "<p><%= word %></p>",
+  "posts/_comma.html.erb" => "<%= word %>,",
   "posts/_box.html.erb" => "[<%= yield %>]",
   "posts/_pass.html.erb" => "<%= render \"call\", f: -> { yield } %>",
   "posts/_call.html.erb" => "(<%= f.call %><%= yield %>)",
@@ -19,6 +20,7 @@ PARTIALS = {
   "posts/_lines.html.erb" => "\n\n<%= yield %>",
   "posts/_title.html.erb" => "<%= t \".x\", default: \"none\" %>/<%= yield %>",
   "posts/_state.html.erb" => "<% @n = 1 %><%= yield %><%= @n %>",
+  "partial_notes/_partial_note.html.erb" => "<%= partial_note.word %><%= mark %>,",
   "posts/_kept.html.erb" => "<%= kept %>:<%= kept_counter %>:<%= @seen %>;",
   "posts/_chart.svg.erb" => "<svg><%= render \"row\", word: word %><%= render \"part\" %></svg>",
   "posts/_part.svg.erb" => "<g/>",
@@ -27,6 +29,22 @@ PARTIALS = {
   "posts/_strict.html.erb" => "<%# locals: (word:) %><%= word %>",
   "posts/_strict_box.html.erb" => "<%# locals: (title:) %><%= title %><%= yield %>"
 }.freeze
+
+class PartialNote < Cybertrain::Model
+  def initialize(id, word)
+    super()
+    set_id(id)
+    @word = word
+  end
+
+  def model_name = "PartialNote"
+
+  def read_attribute(name) = name == :word ? @word : nil
+end
+
+class PartialNoteRelation < Cybertrain::Relation
+  def to_a = [PartialNote.new(1, "One"), PartialNote.new(2, "Two")]
+end
 
 Cybertrain::Views.configure_embedded(PARTIALS)
 Cybertrain::DB.connect(":memory:", size: 1)
@@ -38,6 +56,7 @@ def partial_page(src, seen = "")
   env["@seen"] = seen
   env["words"] = ["a", "<b>"]
   env["word"] = "w"
+  env["notes"] = PartialNoteRelation.new("partial_notes")
   Cybertrain::Template::Interpreter.new(Cybertrain::Template::Helpers.new(nil)).render(template, env)
 end
 
@@ -108,6 +127,30 @@ test "strict locals of a partial and of its layout" do
   assert_equal "posts/page:1: missing local 'title' for posts/_strict_box.html.erb",
                partial_error("<%= render partial: \"row\", layout: \"strict_box\", locals: { word: word } %>")
   assert_equal "Tw", partial_page("<%= render \"strict_box\", title: \"T\" do %><%= word %><% end %>")
+end
+
+test "a relation is rendered as its records" do
+  assert_equal "One!,Two!,", partial_page("<%= render notes, mark: \"!\" %>")
+  assert_equal "One!,Two!,", partial_page("<%= render partial: notes, locals: { mark: \"!\" } %>")
+  assert_equal "One!,w,Two!,",
+               partial_page("<%= render partial: notes, spacer_template: \"comma\", locals: { mark: \"!\", word: word } %>")
+  assert_equal "One-,Two-,",
+               partial_page("<%= render partial: \"partial_notes/partial_note\", collection: notes, locals: { mark: \"-\" } %>")
+  assert_equal "posts/page:1: render takes no block for a collection", partial_error("<%= render notes do %>x<% end %>")
+end
+
+test "an empty collection looks for its partial, as in Rails" do
+  assert_equal "", partial_page("<%= render partial: \"row\", collection: [], layout: \"box\" %>")
+  assert_includes partial_error("<%= render partial: \"gone\", collection: [] %>"), "posts/_gone.html.erb"
+  assert_includes partial_error("<%= render partial: \"row\", collection: [], layout: \"gone\" %>"), "posts/_gone.html.erb"
+  assert_equal "", partial_page("<%= render partial: [], layout: \"gone\" %>")
+end
+
+test "what the block assigns with formats: stays, and the format ends with the render" do
+  assert_equal "[x]2html",
+               partial_page("<% n = 1 %><%= render layout: \"box\", formats: [:html] do %><% n += 1 %>x<% end %><%= n %><%= render \"part\" %>")
+  assert_equal "<g/>html", partial_page("<%= render partial: \"part\", formats: :svg %><%= render \"part\" %>")
+  assert_includes partial_error("<%= (render partial: \"chart\", formats: :svg, locals: { word: nope }) %>"), "nope"
 end
 
 test "formats: takes the partial's file, and holds for what that renders" do

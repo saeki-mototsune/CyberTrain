@@ -172,6 +172,11 @@ t & text
 
 <p>w</p>
 
+<div>
+  <h1>B</h1>
+  x
+</div>
+2
 === partials/forms_of_render
 <p>Ann</p>
 
@@ -282,6 +287,10 @@ given
 
 <h2>Ann</h2>
 <h2>Bo &lt;3&gt;</h2>
+
+<i>Ann, 0 of 2</i>
+<i>Bo &lt;3&gt;, 1 of 2</i>
+
 
 === partials/recursive
 <ul><li>a<ul><li>b</li></ul>

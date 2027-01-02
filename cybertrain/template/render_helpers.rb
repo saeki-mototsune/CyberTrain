@@ -79,9 +79,9 @@ module Cybertrain
           return render_named__partials(record_partial(first, record_partial_local(first)),
                                         with_object__partials(locals, record_partial_local(first), first), "",
                                         block, interp, env)
-        when Array
+        when Array, Cybertrain::Relation
           one_block__partials!(block)
-          return render_list__partials("", "", first, locals, "", "", nil, interp, env)
+          return render_list__partials("", "", interp.list_items__partials(first), locals, "", "", nil, interp, env)
         end
         name = text_arg(args, 0, "render")
         raise ArgumentError, "render needs a partial name" if name.empty?
@@ -122,13 +122,17 @@ module Cybertrain
         wanted = formats__partials(kwargs["formats"])
         return render_value__partials(value, layout, locals, kwargs, block, interp, env) if wanted.empty?
 
-        # The formats hold for all that is rendered from here.
-        inner = env.dup
-        inner["__template_format"] = chosen_format__partials(value, wanted, env)
+        # The formats hold for all that is rendered from here. They are set in
+        # env itself, where a block assigns its variables.
+        known = env.key?("__template_format")
+        before = env["__template_format"]
+        env["__template_format"] = chosen_format__partials(value, wanted, env)
         begin
-          render_value__partials(value, layout, locals, kwargs, block, interp, inner)
+          render_value__partials(value, layout, locals, kwargs, block, interp, env)
         ensure
-          interp.share_view_state(inner, env)
+          if known then env["__template_format"] = before
+          else env.delete("__template_format")
+          end
         end
       end
 
@@ -138,15 +142,18 @@ module Cybertrain
         name = ""
         case value
         when String, SafeString, Symbol then name = FormBuilder.value_text(value)
-        when Array
+        when Array, Cybertrain::Relation
           one_block__partials!(block)
-          return render_list__partials("", as_name, value, locals, layout, spacer_name__partials(kwargs),
-                                       kwargs["cached"], interp, env)
+          return render_list__partials("", as_name, interp.list_items__partials(value), locals, layout,
+                                       spacer_name__partials(kwargs), kwargs["cached"], interp, env)
         when Cybertrain::Model
-          local = record_partial_local(value)
-          return render_named__partials(record_partial(value, local),
-                                        with_object__partials(locals, as_name.empty? ? local : as_name, value),
-                                        layout, block, interp, env)
+          # Beside a list Rails renders the list, each record with its partial.
+          unless listed
+            local = record_partial_local(value)
+            return render_named__partials(record_partial(value, local),
+                                          with_object__partials(locals, as_name.empty? ? local : as_name, value),
+                                          layout, block, interp, env)
+          end
         else
           # `render partial: nil` with a list renders its records, as in Rails.
           raise ArgumentError, "render needs a partial name" if value.nil? && !listed
@@ -322,8 +329,12 @@ module Cybertrain
       # may be of different models. `cached` is the option's value.
       def render_list__partials(name, as_name, items, locals, layout, spacer, cached, interp, env)
         between = spacer.empty? ? "" : render_named__partials(spacer, locals, "", nil, interp, env).to_s
-        return nil if items.empty?
-
+        if items.empty?
+          # A misspelt name raises as in Rails, before there is an item.
+          found_partial__partials(name, env) unless name.empty?
+          found_partial__partials(layout, env) unless name.empty? || layout.empty?
+          return nil
+        end
         keep = Helpers.truthy?(cached) && keep_partials__cache?
         own = as_name
         own = Helpers.local_of__partials(name) if own.empty? && !name.empty?

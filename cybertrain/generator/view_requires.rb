@@ -207,8 +207,9 @@ module Cybertrain
       end
 
       # Follows the tokens of a tag for `render partial: "x", collection: list,
-      # cached: true`. Options in another order, in parentheses or not, count;
-      # those of another call, of `locals:` or behind a name do not.
+      # cached: true` and `render partial: @posts, cached: true`. Options in
+      # another order, in parentheses or not, count; those of another call, of
+      # `locals:` or behind a name do not.
       class KeptRender
         # The line of the `cached:`.
         attr_reader :line
@@ -218,6 +219,7 @@ module Cybertrain
           @state = :outside # then :called, :options
           @depth = 0
           @list = false
+          @named = false # behind `partial:`
           @asked = false
           @cached = false
         end
@@ -230,6 +232,7 @@ module Cybertrain
             @state = :called
             @depth = 0
             @list = false
+            @named = false
             @asked = false
             @cached = false
             return false
@@ -252,6 +255,11 @@ module Cybertrain
         private
 
         def option(kind, text, at)
+          if @named
+            @named = false
+            # What is no text may be a list of records.
+            @list = true if kind == :ivar || (kind == :ident && text != "nil") || (kind == :op && text == "[")
+          end
           if @asked
             @asked = false
             @cached = text != "false" && text != "nil"
@@ -262,6 +270,7 @@ module Cybertrain
             @state = :outside if @depth < 0
           elsif kind == :label && @depth == 0
             @list = true if text == "collection"
+            @named = text == "partial"
             if text == "cached"
               @asked = true
               @line = at

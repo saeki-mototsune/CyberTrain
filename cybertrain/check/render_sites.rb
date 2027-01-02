@@ -557,11 +557,10 @@ module Cybertrain
         elsif given.key?("object")
           locals = locals.merge(local => given["object"]) if local
           read &&= !local.nil?
-        elsif as && TemplateUses.literal(target).nil?
-          # `render partial: @post, as: :entry`, if it is a record.
-          locals_of_record = true
+        elsif TemplateUses.literal(target).nil? && !target.is_a?(T::Interp)
+          # `render partial: @post`, if it is a record: it is a local too.
+          read = false
         end
-        read = false if locals_of_record
         about = about.merge(locals: locals, locals_read: read, as: item)
         layout = given["layout"]
         if !wrapping && layout && ![T::NilLit, T::FalseLit].include?(layout.class)

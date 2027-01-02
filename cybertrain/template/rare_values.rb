@@ -36,12 +36,14 @@ module Cybertrain
         raise ArgumentError, "a method's name or a lambda is expected, got #{FormBuilder.value_text(how)}"
       end
 
-      # The items of `render collection:`.
+      # The items of `render collection:` and of `render @posts`; a relation is
+      # loaded.
       # @api private
       def list_items__partials(value)
         case value
         when nil, Array, Hash, Range then return splat_items(value, @helper_node)
         when Cybertrain::Errors then return value.objects
+        when Cybertrain::Relation then return value.to_a
         end
         raise ArgumentError, "render collection: must be an Array, got #{FormBuilder.value_text(value)}"
       end

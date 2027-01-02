@@ -99,6 +99,15 @@ test "what layout:, object:, as: and a collection give their partials" do
   assert_includes app.findings.first, "entry"
 end
 
+test "a record's partial has a local that is not written: its layout's are not judged" do
+  box = "app/views/articles/_sbox.html.erb"
+  files = { box => "<%# locals: (article:) %><%= article.title %><%= yield %>\n" }
+  assert_silent show('<%= render partial: @article, layout: "articles/sbox" %>', files)
+  assert_silent show('<%= render partial: [@article], layout: "articles/sbox" %>', files)
+  app = show('<%= render partial: "articles/form", layout: "articles/sbox", locals: { article: @article, size: 1 } %>', files)
+  assert_includes app.findings.join, "articles/sbox is given size"
+end
+
 test "a disable comment beside it" do
   app = show('<%# cybertrain:disable template-missing-partial -- written tomorrow %><%= render "gone" %>')
   assert_equal [], app.findings

@@ -9,3 +9,5 @@
 <%= render partial: post, layout: "slot" %>
 <%= render partial: "posts/post", collection: authors, as: :post %>
 <%= render collection: authors, partial: "posts/heading", as: :post %>
+<%= render partial: post, collection: authors %>
+<%= render partial: post, collection: [] %>
