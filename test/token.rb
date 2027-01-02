@@ -43,6 +43,11 @@ test "a token for a calendar month" do
   assert_equal "x6162--2630746--", Cybertrain::Token.issue_text("invite", "ab", 1.month, "", 1_000).byteslice(0, 16)
 end
 
+test "a token that would expire before 1970 is refused, whatever the key" do
+  assert_raises(ArgumentError) { Cybertrain::Token.issue("invite", 7, 10, "", -10) }
+  assert_raises(ArgumentError) { Cybertrain::Token.issue_text("invite", "ab", 10, "", -10) }
+end
+
 test "a changed id, expiry or MAC does not verify, though id_from still reads the id" do
   forged_id = "8--1900--#{RESET_MAC}"
   assert_equal 8, Cybertrain::Token.id_from(forged_id)

@@ -99,7 +99,7 @@ module Cybertrain
 
       lifetime = expires_in.to_i
       expires = now + lifetime
-      if lifetime < 1 || expires > MAX_ID
+      if lifetime < 1 || expires < 1 || expires > MAX_ID
         raise ArgumentError, "expires_in must be positive, the expiry at most #{MAX_ID} (got #{expires_in})"
       end
       id_text = "x#{Crypto.hex(id)}"
