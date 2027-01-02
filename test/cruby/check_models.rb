@@ -711,6 +711,26 @@ test "silent: queries in every form they may have" do
   ]
 end
 
+test "silent: SQL of the application's own, and the names its SELECTs give" do
+  assert_silent [
+    'Sample.find_by_sql("SELECT samples.*, 1 AS hits FROM samples").first.hits',
+    'Sample.find_by_sql(["SELECT * FROM samples WHERE number > ?", 1]).map(&:word)',
+    'Sample.select("samples.*, COUNT(*) AS uses").group(:id).first&.uses',
+    'Sample.select(Sample.arel_table[:number].as("shown")).first.read_attribute(:shown)',
+    'Sample.count_by_sql("SELECT COUNT(*) FROM samples") + 1',
+    'Sample.connection.select_value("SELECT 1")',
+    "Sample.where(Sample.arel_table[:number].gt(1).or(Sample.arel_table[:word].eq(nil))).to_a",
+    "Sample.order(Sample.arel_table[:number].desc).first",
+    "Sample.first.association(:article).loaded?"
+  ]
+end
+
+test "a name no SELECT gives is still one the record does not have" do
+  assert_found "model-undefined-method", [
+    ['Article.find_by_sql("SELECT articles.*, 1 AS hits FROM articles").first.hitz', 'Article has no method "hitz"']
+  ]
+end
+
 test "a relation as a list of its records" do
   assert_silent [
     "Article.recent.map(&:title)", "Article.recent.map { |one| one.title }.join", "Article.recent.map.with_index { |one, at| at }",

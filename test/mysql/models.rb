@@ -1970,25 +1970,25 @@ end
 
 test "Relation builds SQL from where, order, limit and offset" do
   rel = Post.where(title: "Hello").where(body: nil).order("id DESC").limit(2).offset(4)
-  assert_equal 'SELECT * FROM `posts` WHERE `title` = ? AND `body` IS NULL ORDER BY `id` DESC LIMIT 2 OFFSET 4', rel.to_sql
+  assert_equal 'SELECT * FROM `posts` WHERE `title` = ? AND `body` IS NULL ORDER BY `id` DESC LIMIT 2 OFFSET 4', rel.bound_sql__sql
   assert_equal 1, rel.binds.size
-  assert_equal 'SELECT * FROM `posts` WHERE `id` IN (?, ?)', Post.where(id: [3, 4]).to_sql
-  assert_equal 'SELECT * FROM `posts` WHERE (views > ?)', Post.all.where_sql("views > ?", [3]).to_sql
-  assert_equal 'SELECT * FROM `posts`', Post.all.to_sql
-  assert_equal 'SELECT * FROM `flags` WHERE `group` = ?', Flag.where(group: "x").to_sql
+  assert_equal 'SELECT * FROM `posts` WHERE `id` IN (?, ?)', Post.where(id: [3, 4]).bound_sql__sql
+  assert_equal 'SELECT * FROM `posts` WHERE (views > ?)', Post.all.where_sql("views > ?", [3]).bound_sql__sql
+  assert_equal 'SELECT * FROM `posts`', Post.all.bound_sql__sql
+  assert_equal 'SELECT * FROM `flags` WHERE `group` = ?', Flag.where(group: "x").bound_sql__sql
   assert_equal '`a``b`', Cybertrain::Relation.quote_ident('a`b')
   assert_equal '`a"b`', Cybertrain::Relation.quote_ident('a"b')
 end
 
 test "order validates its columns and quotes them" do
-  assert_equal 'SELECT * FROM `posts` ORDER BY `title`', Post.order("title").to_sql
-  assert_equal 'SELECT * FROM `posts` ORDER BY `title` DESC, `id`', Post.order("title DESC, id").to_sql
-  assert_equal 'SELECT * FROM `posts` ORDER BY `title` ASC, `id` DESC', Post.order("  title  asc ,id desc ").to_sql
-  assert_equal 'SELECT * FROM `posts`', Post.order("").to_sql
+  assert_equal 'SELECT * FROM `posts` ORDER BY `title`', Post.order("title").bound_sql__sql
+  assert_equal 'SELECT * FROM `posts` ORDER BY `title` DESC, `id`', Post.order("title DESC, id").bound_sql__sql
+  assert_equal 'SELECT * FROM `posts` ORDER BY `title` ASC, `id` DESC', Post.order("  title  asc ,id desc ").bound_sql__sql
+  assert_equal 'SELECT * FROM `posts`', Post.order("").bound_sql__sql
   # A Symbol is its name and nil is no order, not a NoMethodError on strip.
-  assert_equal Post.order("title").to_sql, Post.order(:title).to_sql
-  assert_equal 'SELECT * FROM `posts` ORDER BY `title`', Post.order(:title).to_sql
-  assert_equal 'SELECT * FROM `posts`', Post.order(nil).to_sql
+  assert_equal Post.order("title").bound_sql__sql, Post.order(:title).bound_sql__sql
+  assert_equal 'SELECT * FROM `posts` ORDER BY `title`', Post.order(:title).bound_sql__sql
+  assert_equal 'SELECT * FROM `posts`', Post.order(nil).bound_sql__sql
   ["title; DROP TABLE posts", "title DESC; DROP", "lower(title, 1)", "title, ", ",title", "title DESCX",
    "title DESC id", "1title", "a.b.title", "title--"].each do |bad|
     message = assert_raises("ArgumentError") { Post.order(bad) }
@@ -2007,7 +2007,7 @@ test "order validates its columns and quotes them" do
   # order_sql, so reach it through the relation's base method.
   raw = PostRelation.new("posts")
   raw.add_order_sql("lower(title) DESC")
-  assert_equal 'SELECT * FROM `posts` ORDER BY lower(title) DESC', raw.to_sql
+  assert_equal 'SELECT * FROM `posts` ORDER BY lower(title) DESC', raw.bound_sql__sql
 end
 
 test "reverse_order flips quoted order terms (used by last)" do
@@ -2025,7 +2025,7 @@ test "where with a Time value binds it as a single equality" do
   reset_tables
   t = Time.at(1_700_000_000)
   rel = Post.where(created_at: t)
-  assert_equal 'SELECT * FROM `posts` WHERE `created_at` = ?', rel.to_sql
+  assert_equal 'SELECT * FROM `posts` WHERE `created_at` = ?', rel.bound_sql__sql
   assert_equal 1, rel.binds.size
   assert_equal Cybertrain::Cast.to_sql(t), rel.binds[0]
   assert_equal 0, rel.count

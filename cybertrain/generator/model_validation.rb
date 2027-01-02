@@ -77,6 +77,7 @@ module Cybertrain
         @inverse_ones = Array.new(0) { ["", ""] }
         @inverse_manys = Array.new(0) { ["", ""] }
         @scope_method = ""
+        @default_targets = Array.new(0) { "" }
         @nested = false
         @own_counter = ""
         @target_counter = ""
@@ -182,7 +183,7 @@ module Cybertrain
 
       # Whether the scope takes conditions off, the owner's key perhaps.
       def scope_unscopes?
-        scoped__assoc? && @declaration.association_scopes[0].body.match?(/\b(?:unscope|rewhere)\b/)
+        @declaration.own_scope__assoc? && @declaration.association_scopes[0].body.match?(/\b(?:unscope|rewhere)\b/)
       end
 
       def source_type? = @declaration.source_type != ""
@@ -283,6 +284,14 @@ module Cybertrain
         @target_tables = target_tables
         nil
       end
+
+      # The targets of a polymorphic belongs_to that have a default_scope.
+      def set_default_targets(names)
+        @default_targets = names
+        nil
+      end
+
+      def default_target?(name) = @default_targets.include?(name)
 
       # A delegated_type's belongs_to (D164): the reader gets a predicate
       # and a reader per target (`message?`, `message`, `message_id`).
@@ -732,6 +741,8 @@ module Cybertrain
         @validated_reads = Array.new(0) { "" }
         @association_scopes = ModelValidation.no_scopes
         @listed = false
+        @reads_selects = false
+        @handled_names = Array.new(0) { "" }
         @hidden_models = Array.new(0) { "" }
       end
 
@@ -743,6 +754,24 @@ module Cybertrain
 
       def assign_hidden_models(names)
         @hidden_models = names
+        nil
+      end
+
+      # The names by which the application asks for an association with
+      # `association(:name)` (AssociationHandleEmitter.names_in).
+      attr_reader :handled_names
+
+      def assign_handled_names(names)
+        @handled_names = names
+        nil
+      end
+
+      # Whether a record may hold what a SELECT of the application's own
+      # names, which read_attribute then answers.
+      def reads_selects? = @reads_selects
+
+      def reads_selects!
+        @reads_selects = true
         nil
       end
 
@@ -1024,11 +1053,12 @@ module Cybertrain
       # Relation runs it.
       def self.give_association_scopes(validated, all, infos)
         validated.plans.each do |plan|
-          next unless plan.scoped__assoc?
+          next if plan.scope_method == "" || plan.scope_method == DEFAULT_SCOPE
 
           found = infos.find { |info| info.class_name == plan.model }
           found = ModelInfo.empty("", plan.model, Array.new(0) { "" }) if found.nil?
-          scope = association_scope_of(found, plan.declaration.association_scopes[0], plan.scope_method)
+          scope = association_scope_of(found, plan.declaration.association_scopes[0],
+                                       plan.scope_method.delete_prefix("#{DEFAULT_SCOPE}."))
           all.each { |target| target.association_scopes << scope if target.model == plan.model }
         end
         nil
@@ -1119,7 +1149,7 @@ module Cybertrain
       # Whether Rails looks for an inverse of the association by its name, or
       # takes it as one (`back`), whose scope may leave the record out.
       def self.invertible?(plan, back = false)
-        !plan.through? && plan.declaration.foreign_key == "" && !(back && plan.scoped__assoc?)
+        !plan.through? && plan.declaration.foreign_key == "" && !(back && plan.declaration.own_scope__assoc?)
       end
 
       # The association of `model` that `inverse_of:` names; raises
@@ -1245,6 +1275,12 @@ module Cybertrain
             end
             check_sti_declarations(info, at)
             check_scope_names(table, info.scopes)
+            own_default = info.scopes.find { |sc| sc.name == DEFAULT_SCOPE }
+            unless own_default.nil?
+              raise ModelScan::Error, "#{own_default.file}:#{own_default.line}: #{info.class_name}: a single table " \
+                                      "inheritance subclass takes the default_scope of #{validated.model} and has none " \
+                                      "of its own; write it as a scope"
+            end
             scopes = no_scopes
             sti_scopes_of(chain, validated, out).each { |sc| scopes << sc }
             own_scopes = sti_scopes(info, chain, infos, validated.enums)
@@ -2760,7 +2796,7 @@ module Cybertrain
             next
           end
           plan = if a.kind == :has_and_belongs_to_many
-                   habtm_plan(table, definition, a, taken, assoc_names)
+                   habtm_plan(table, definition, infos, a, taken, assoc_names)
                  else
                    declared_plan(table, definition, infos, a, taken, assoc_names)
                  end
@@ -2788,6 +2824,7 @@ module Cybertrain
                                      column.type == :integer, :none, true, false, "", false, notes)
           plan.set_fk_text(column.type == :string || column.type == :text)
           key_schema_plan(plan, table, definition.table(fk.to_table), fk, places)
+          take_schema_scope(plan, infos)
           plans << plan
         end
 
@@ -2824,6 +2861,7 @@ module Cybertrain
                                        child.nil? ? fk.column : child.name, false,
                                        true, :none, true, false, "", false, notes)
             key_schema_plan(plan, table, other, fk, places)
+            take_schema_scope(plan, infos)
             plans << plan
           end
         end
@@ -2927,6 +2965,7 @@ module Cybertrain
           raise ModelScan::Error, at + "class_name: the source #{via.model}##{source.name} is a #{target_model}; " \
                                        "remove class_name: or set source:"
         end
+        # The default_scope of the target comes with the source's step.
         steps = steps_of(via)
         steps_of(source).each do |step|
           if step.step_scope?(true)
@@ -2967,7 +3006,7 @@ module Cybertrain
 
       # A has_and_belongs_to_many: a has_many through the join table, which
       # needs no model; its rows are written without one.
-      def self.habtm_plan(table, definition, a, taken, assoc_names)
+      def self.habtm_plan(table, definition, infos, a, taken, assoc_names)
         at = "#{a.file}:#{a.line}: has_and_belongs_to_many :#{a.name}: "
         model = ModelNaming.class_of(table)
         if owned?(a.name, taken, assoc_names)
@@ -3000,6 +3039,7 @@ module Cybertrain
                                        "other #{target_model}"
         end
 
+        take_default_scope(a, target_model, infos)
         first = ThroughStep.new(name, "", name)
         first.set_step_key(key, own_column.type == :integer)
         last = ThroughStep.new(a.name, target_model, target.name)
@@ -3161,7 +3201,7 @@ module Cybertrain
       def self.counter_column(child, fk, parent, infos, definition)
         owner = ModelNaming.class_of(parent)
         associations_for(owner, infos).each do |h|
-          next unless h.kind == :has_many && h.through_name == "" && !h.scoped__assoc? &&
+          next unless h.kind == :has_many && h.through_name == "" && !h.own_scope__assoc? &&
             declared_class(h, owner, definition) == ModelNaming.class_of(child)
           return h.name + "_count" if declared_key(h, parent, infos, definition) == fk
         end
@@ -3212,6 +3252,7 @@ module Cybertrain
             raise ModelScan::Error, at + "counter_cache: needs the integer column #{target.name}.#{counter}"
           end
         end
+        take_default_scope(a, cls, infos)
         notes = Array.new(0) { "" }
         notes << ModelNaming.shadow_note("#{a.kind} reader", a.name) if Ident.shadowing_column?(a.name)
         parent = a.kind == :belongs_to ? target : table
@@ -3242,8 +3283,42 @@ module Cybertrain
       end
 
       # `latest_of_post__assoc`, of the has_many :latest of `table`'s model.
+      # It is called on what the default_scope of the other model answers,
+      # where that has one; an association without a scope of its own takes
+      # that alone.
       def self.scope_method_of(a, table)
-        a.scoped__assoc? ? "#{a.name}_of_#{Inflector.singularize(table.name)}__assoc" : ""
+        return "" unless a.scoped__assoc?
+        return DEFAULT_SCOPE if a.default_scoped__assoc? && !a.own_scope__assoc?
+
+        name = "#{a.name}_of_#{Inflector.singularize(table.name)}__assoc"
+        a.default_scoped__assoc? ? "#{DEFAULT_SCOPE}.#{name}" : name
+      end
+
+      DEFAULT_SCOPE = ScopeScan::DEFAULT_SCOPE
+
+      # The default_scope of the model that an association without a line of
+      # its own leads to.
+      def self.take_schema_scope(plan, infos)
+        return nil unless default_scope?(plan.model, infos)
+
+        plan.declaration.default_scope__assoc!
+        plan.set_scope_method(DEFAULT_SCOPE)
+        nil
+      end
+
+      # Marks the association of a model with a default_scope.
+      def self.take_default_scope(a, model, infos)
+        a.default_scope__assoc! if default_scope?(model, infos)
+        nil
+      end
+
+      # Whether the model has one, or the model an STI subclass inherits from.
+      def self.default_scope?(model, infos)
+        info = infos.find { |each| each.class_name == model }
+        return false if info.nil?
+        return true if info.scopes.any? { |scope| scope.name == DEFAULT_SCOPE }
+
+        info.superclass != model && default_scope?(info.superclass, infos)
       end
 
       # The `primary_key:` of a line, a column of `table`.
@@ -3336,6 +3411,7 @@ module Cybertrain
         plan = AssociationPlan.new(:belongs_to, a.name, "", "", id_column.name, id_column.null,
                                    id_column.type == :integer, a.dependent, a.optional, false, "", true, notes)
         plan.polymorphic!(type_column.name, type_column.null, "", targets, target_tables)
+        plan.set_default_targets(targets.select { |t| default_scope?(t, infos) })
         plan.set_keys(table, nil)
         plan.set_declaration(a)
         unless a.delegated_types.empty?

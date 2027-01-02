@@ -182,7 +182,7 @@ end
 test "a value in the scope of a join is quoted" do
   seed
   assert_equal "SELECT `posts`.* FROM `posts` INNER JOIN `comments` ON /*Post#quoted*/ `comments`.`post_id` = " \
-               "`posts`.`id` AND `comments`.`body` = 'it''s a ?'", Post.joins(:quoted).to_sql
+               "`posts`.`id` AND `comments`.`body` = 'it''s a ?'", Post.joins(:quoted).bound_sql__sql
   Comment.create!(post_id: titled("c").id, body: "it's a ?")
   assert_equal ["c"], Post.joins(:quoted).where(title: "c").pluck_str(:title)
 end

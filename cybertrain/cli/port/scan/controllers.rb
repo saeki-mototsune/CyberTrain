@@ -342,7 +342,7 @@ module Cybertrain
                                             UnfilteredParameters|UnknownFormat)|
                           AbstractController::DoubleRenderError)\z/x
         # The class methods of ActiveRecord::Base called on it, not on a model.
-        ON_BASE = %i[transaction connected_to].freeze
+        ON_BASE = %i[transaction connected_to connection lease_connection with_connection].freeze
         HTTP_ERRORS = /\AAction(Controller|Dispatch)::([\w:]*Error|BadRequest|UnknownFormat|UnpermittedParameters|
                        InvalidAuthenticityToken|InvalidCrossOriginRequest|MethodNotAllowed|NotImplemented|
                        MissingFile)\z/x

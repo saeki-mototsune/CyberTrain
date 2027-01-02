@@ -383,7 +383,7 @@ test "select loads only the named columns and id; a left-out column raises Missi
   reset_tables
   post = Post.create(title: "Picked", body: "kept body", views: 3)
   Comment.create(post_id: post.id, seen_on: "2026-10-05", commenter: "ann", body: "c")
-  assert_includes Post.select(:title).to_sql, "SELECT `id`, `title` FROM `posts`"
+  assert_includes Post.select(:title).bound_sql__sql, "SELECT `id`, `title` FROM `posts`"
   picked = Post.select(:title, "views").where(id: post.id).first
   assert_equal post.id, picked.id
   assert_equal "Picked", picked.title
@@ -585,7 +585,7 @@ test "the typed readers, where_sql and increment are class methods too" do
   assert_equal 7, Post.sum_int(:views)
   assert_equal 7.0, Post.sum_float(:views)
   assert_equal({ "3" => 1, "4" => 1 }, Post.count_by(:views))
-  assert_equal({ "A" => 1, "B" => 1 }, Post.count_by_sql("title"))
+  assert_equal({ "A" => 1, "B" => 1 }, Post.group(Arel.sql("title")).count)
   assert_equal 2, Post.increment(:views)
   assert_equal 9, Post.sum_int(:views)
 end

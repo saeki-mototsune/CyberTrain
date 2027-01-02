@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: b919c9d9217a732f58788b184068074b94359c74b403fa2b9bc43ac9d33b85eb
+source_sha256: b6b749afbd568a46f72c0a4f8f11ecf9597e4e5378382c4cb794ceade2d9dea8
 ---
 # 升级
 
@@ -556,6 +556,13 @@ scope 与枚举：
 - **gen 会读取 `test/fixtures` 各目录中的夹具**，以前会跳过它们；其中对应不到任何表的文件会被拒绝。
 - 主键可以是 UUID 或其他字符串，也可以有另一个名字（[不是整数 `id` 的主键](models.md#keys-that-are-not-an-integer-id)）。
 - **有这种主键的表以前在 `db/schema.rb` 中写作 `id: false`，没有模型。** `cybertrain db schema` 和下一次迁移会写出它的主键，gen 随后生成它的模型。引用 `id` 不是整数的表时，需要 `type: :uuid` 或 `type: :string`。
+
+SQL：
+
+<!-- list: points -->
+- `default_scope`、`arel_table`、`find_by_sql`、`connection` 和 `association(:name)` 现在与 Rails 中一样可用（[自己编写的 SQL](models.md#sql-of-your-own)）。
+- **`count_by_sql` 执行一条完整的语句并返回其中的数字**，与 Rails 相同。它以前接受用于分组的表达式，现在那样写会得到数据库错误：请把 `Article.count_by_sql("LENGTH(title)")` 写成 `Article.group(Arel.sql("LENGTH(title)")).count`，它的键是数据库的值，不再是文本。
+- **`to_sql` 把值写进文本**，以前每个值是一个 `?`。把它和自己的绑定值一起传给 `execute` 的代码，现在只传它本身。
 
 ### 从 0.6.1：作业的参数
 

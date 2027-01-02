@@ -86,7 +86,8 @@ READERS = %w[find first last take take! first! last! second second! third third!
 
 # What the module defines besides: it answers records, values or nil, or
 # changes a copy for a method of the tables above.
-OTHERS = %w[find_all__write find_beside__write nth__write found__write! build_given_id__write create_or_find__write
+OTHERS = %w[find_by_sql find_all__write find_beside__write nth__write found__write!
+            build_given_id__write create_or_find__write
             save_built__write first_or_create__write walk_batches__batch batch_records__batch chained__copy
             take_part__rewrite whole_table__rewrite add_includes__copy add_preload__copy add_eager_load__copy
             preload_nested preload_included preloaded to_a each nth_from_last__find first_records__find last_records__find

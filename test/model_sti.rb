@@ -68,25 +68,25 @@ test "a subclass's queries see its rows and its descendants'" do
   assert_equal ["Ada:admin", "Sam:super admin"], names(Admin.senior.order(:id))
   assert_equal ["Sam:super admin"], names(Admin.named("Sam"))
   assert_nil Admin.find_by(name: "Gus")
-  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).to_sql
+  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).bound_sql__sql
 end
 
 test "a subclass's kept relation stays as it was after each query on it" do
   kept = Admin.where("level > 1")
-  sql = kept.to_sql
+  sql = kept.bound_sql__sql
   assert_equal ["Sam:super admin"], names(kept.named("Sam"))
   assert_equal ["Ada:admin"], names(kept.where(name: "Ada").limit(1))
   assert_equal ["Ada:admin", "Sam:super admin"], names(kept.senior.order(:id))
-  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", kept.unscoped.to_sql
-  assert_equal sql, kept.to_sql
+  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", kept.unscoped.bound_sql__sql
+  assert_equal sql, kept.bound_sql__sql
   assert_equal ["Ada:admin", "Sam:super admin"], names(kept.order(:id))
 end
 
 test "a subclass keeps its class condition through unscoped, reorder and merge" do
-  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", Admin.unscoped.to_sql
+  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", Admin.unscoped.bound_sql__sql
   assert_equal ["Ada:admin", "Sam:super admin"], names(Admin.where(name: "Sam").limit(1).unscoped.order(:id))
   assert_equal ["Sam:super admin"], names(SuperAdmin.unscoped)
-  assert_equal "SELECT * FROM `users`", User.where(name: "Sam").unscoped.to_sql
+  assert_equal "SELECT * FROM `users`", User.where(name: "Sam").unscoped.bound_sql__sql
   assert_equal ["Sam:super admin", "Ada:admin"], names(Admin.order(:id).reorder(id: :desc))
   assert_equal ["Sam:super admin"], names(User.where(level: 9).merge(Admin.all))
   assert_equal ["Ada:admin"], names(Admin.excluding(SuperAdmin.all))
@@ -101,7 +101,7 @@ test "where takes a record or a Relation of a subclass under the association's n
   assert_equal ["ada's"], Note.where(user: Admin.all).pluck_str(:body)
   assert_equal ["gus's"], Note.where.not(user: Admin.all).pluck_str(:body)
   assert_equal "SELECT * FROM `notes` WHERE `user_id` IN (SELECT `users`.`id` FROM `users` WHERE `users`.`type` IN (?, ?))",
-               Note.where(user: Admin.all).to_sql
+               Note.where(user: Admin.all).bound_sql__sql
   mine.destroy
   other.destroy
 end

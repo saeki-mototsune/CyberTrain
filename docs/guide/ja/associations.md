@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: cc95f2e06e8bdcf88eb023ee4a58645dbc107e1f89f6d59b27c22b44c76db23a
+source_sha256: 8df4dca1c78bcac15dd3f2d9258a599fca0b8369f514efaa76a74bc575c0cd3d
 ---
 # 関連付けと継承
 
@@ -351,6 +351,17 @@ Comment.preload(article: { author: :profile })             # 四回
 ```
 
 段ごとに、その上のレコードの数によらずクエリが一回増えます（SQLite が一つの文に束縛できる数より id が多い段では、id のかたまりごとに一回）。すべての記事のコメント、次にそのコメントすべての著者、という具合です。読み込むものがない段（コメントがない、親がすべて nil）はクエリを実行しません。続けてつないだ二度目の `includes` は一度目に足されます。その段のモデルの関連付けでない名前は、`includes` を呼んだときに、どのクエリよりも前に `ArgumentError`（`unknown association nope for Comment`）になります。検査は実行時で、ジェネレーターは行いません（`docs/design.md` D95）。ポリモーフィックな `belongs_to` の下では親の型ごとにクエリが一回増え、その下の名前は `as:` で宣言したすべての型の関連付けでなければなりません。[through の関連付け](#through-associations)もほかと同じようにネストできます。
+
+### レコードが持っているもの：`association(:name)`
+
+```ruby
+post.association(:comments).loaded?            # => false
+post.association(:author).target = author      # post.author now answers it, without a query
+post.association(:comments).target = comments
+post.association(:author).reset                # the next post.author reads it again
+```
+
+`loaded?`、`target`、`target=`、`reset`、`reload`、`owner`、`reader` に答えます。`target=` は何も保存しません。gen は名前をコードから読むので、そのまま書いてください。変数を渡すと（`association(name)`）、どのモデルにもすべての関連付けのためのメソッドが付きます。
 
 ## ネストした属性
 

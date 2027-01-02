@@ -567,6 +567,7 @@ module Cybertrain
         @inverse_use = :automatic
         @default_method = ""
         @association_scopes = Array.new(0) { ScopeInfo.new("", "", "", "", 0) }
+        @default_scoped = false
         @autosave = ""
         @validate = ""
       end
@@ -578,10 +579,21 @@ module Cybertrain
         nil
       end
 
-      def scoped__assoc? = !@association_scopes.empty?
+      # Whether what it leads to is narrowed: by a scope on the line, or by
+      # the other model's default_scope.
+      def scoped__assoc? = !@association_scopes.empty? || @default_scoped
+
+      def own_scope__assoc? = !@association_scopes.empty?
+
+      def default_scoped__assoc? = @default_scoped
+
+      def default_scope__assoc!
+        @default_scoped = true
+        nil
+      end
 
       # Whether the scope takes the record that has the association.
-      def owner_scoped__assoc? = scoped__assoc? && @association_scopes[0].params != ""
+      def owner_scoped__assoc? = own_scope__assoc? && @association_scopes[0].params != ""
 
       def set_association_scope(scope)
         @association_scopes << scope
@@ -797,6 +809,9 @@ module Cybertrain
         asked_key__id cell_key__id collection_ids__id default_order__id given_id__write id_asked__find
         id_order__order? id_rows__id implicit_order__id key_name__id key_named__bulk keyed_row__bulk keyed_rows__bulk
         set_default_order__id text_key__id? uuid_key__id?
+        add_literal__where add_selected__sql asked_sql__sql bound_sql__sql selects_sql__sql? take_merged_select__rewrite
+        default_scope default__scope find_by_sql unscoped__sti written_binds__sanitize
+        arel arel_table as exists connection lease_connection with_connection
         hash inspect to_s then raise fail
       ]
 
@@ -836,7 +851,7 @@ module Cybertrain
         "attr_readonly" => "attr_readonly :name",
         "attribute" => "attribute :name, :integer, default: 0",
         "belongs_to" => "belongs_to :name, option: value",
-        "default_scope" => "a scope, named where it is meant: scope :name, -> { ... }",
+        "default_scope" => "default_scope { ... }",
         "delegated_type" => "delegated_type :name, types: %w[Model Other]",
         "encrypts" => "encrypts :name",
         "enum" => "enum :name, [:one, :other]",
@@ -1087,8 +1102,7 @@ module Cybertrain
             AttributesScan.collect(file, line, lineno, attribute_lines,
                                    literals_of(file, source, concerns, concern_names, base))
           elsif def_indent < 0 && macro_line?(line, "default_scope")
-            raise Error, "#{file}:#{lineno}: gen reads no default_scope, which changes every query of the model where it " \
-                         "cannot be seen; write it as a scope and name it where it is meant"
+            scopes << default_scope_on(file, line, lineno, scopes)
           elsif def_indent < 0 && macro_line?(line, "generates_token_for")
             made = line.match(/\bwith: :(generates_token_for_l\w+)/)
             rule_calls << RuleCall.new(made[1].to_s, :value, lineno) unless made.nil?
@@ -1287,7 +1301,8 @@ module Cybertrain
           why = Unread.swallowed_text(macro) if macro != "" && SourceText.indent_of(raw) <= open
         else
           # The readers of these refuse what follows them on the line.
-          whole = ["scope", "has_many", "has_one", "belongs_to", "has_and_belongs_to_many", "validate"].include?(macro)
+          whole = ["scope", "default_scope", "has_many", "has_one", "belongs_to", "has_and_belongs_to_many",
+                   "validate"].include?(macro)
           hidden = whole ? "" : Unread.hidden_macro(code, MACROS, macro == "" && !code.start_with?("def "))
           if hidden != ""
             why = Unread.hidden_text(hidden)
@@ -1428,6 +1443,8 @@ module Cybertrain
         part.scopes.each do |sc|
           scopes.each do |e|
             next unless e.name == sc.name
+
+            raise Error, two_default_scopes("#{sc.file}:#{sc.line}", e) if sc.name == ScopeScan::DEFAULT_SCOPE
 
             msg = "#{sc.file}:#{sc.line}: scope :#{sc.name} is already defined at #{e.file}:#{e.line}; rename one of them"
             raise Error, msg
@@ -2721,6 +2738,23 @@ module Cybertrain
           raise Error, at + "scope :#{name} is already defined #{where}; rename one of them"
         end
         info
+      end
+
+      # The `default_scope { ... }` line: a scope that `all` starts with.
+      def self.default_scope_on(file, line, lineno, earlier)
+        found = earlier.find { |scope| scope.name == ScopeScan::DEFAULT_SCOPE }
+        raise Error, two_default_scopes("#{file}:#{lineno}", found) unless found.nil?
+
+        begin
+          ScopeScan.default_scope_info(file, line, lineno)
+        rescue ArgumentError => e
+          raise Error, e.message
+        end
+      end
+
+      def self.two_default_scopes(at, found)
+        "#{at}: a model has one default_scope here, and there is one at #{found.file}:#{found.line}; " \
+          "write both conditions in one"
       end
 
       def self.scope_info(file, line, lineno)

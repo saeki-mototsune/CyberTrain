@@ -58,7 +58,7 @@ def state_of(rel)
            rel.create_with_attrs.keys.join(","), rel.named_joins__rewrite.join(","), rel.repeats_records__order?.to_s,
            rel.records_preloaded?.to_s]
   # A SELECT of records is refused after having_sql, the last of the shape.
-  parts << rel.to_sql if rel.relation_shape.end_with?("|")
+  parts << rel.bound_sql__sql if rel.relation_shape.end_with?("|")
   parts.join(" | ")
 end
 
@@ -175,6 +175,7 @@ test "the readers that take a condition leave the relation as it was" do
   assert !rel.exists?(1)
   assert_equal 2, rel.take(5).size
   assert_equal 2, rel.find_sole_by(title: "Beta").id
+  assert_equal [2], rel.find_by_sql(["SELECT * FROM films WHERE title = ?", "Beta"]).map { |film| film.id }
   assert_equal 2, rel.find_or_create_by(title: "Beta").id
   assert_equal "New", rel.find_or_initialize_by(title: "New").title
   assert_equal 0, rel.delete_by(title: "none")

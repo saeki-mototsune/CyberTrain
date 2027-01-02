@@ -93,6 +93,8 @@ module Cybertrain
       # select (issue #358): the left-out columns and the key-to-column
       # lookup behind read_attribute / write_attribute
       "missing_columns", "attribute_column_of",
+      # SQL of an application's own and association(:name) (D278)
+      "selected__sql", "selected_cell__sql", "selected_row__sql", "selected_value__sql",
       # dirty tracking (docs/design.md D138): the hooks the generated model
       # overrides
       "changed_names__dirty", "change_pair__dirty", "changes_applied__dirty",

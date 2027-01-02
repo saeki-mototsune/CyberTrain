@@ -510,6 +510,20 @@ is one more query, and the path must be an association of every type the
 `as:` declarations name. A [through association](#through-associations)
 nests like any other.
 
+### What a record holds: `association(:name)`
+
+```ruby
+post.association(:comments).loaded?            # => false
+post.association(:author).target = author      # post.author now answers it, without a query
+post.association(:comments).target = comments
+post.association(:author).reset                # the next post.author reads it again
+```
+
+It answers `loaded?`, `target`, `target=`, `reset`, `reload`, `owner` and
+`reader`. `target=` saves nothing. gen reads the names from your code, so write
+them out: with a variable (`association(name)`) every model gets the methods for
+all its associations.
+
 ## Nested attributes
 
 `accepts_nested_attributes_for` lets one form save a record and its

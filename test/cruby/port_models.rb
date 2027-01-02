@@ -279,7 +279,8 @@ PORT_DECLARATIONS = {
         order(:id)
       }
       scope :newest_name, -> { recent(1).pick(:name) }
-      default_scope { order(:id) } #> models.default_scope
+      default_scope { order(:id) }
+      default_scope { limit(3) } #> models.default_scope
 
       enum :status, { active: 0, banned: 1 }
       enum :kind, %w[a b].index_by(&:itself)
@@ -605,7 +606,12 @@ PORT_CODE = {
         ActiveRecord::Base.sanitize_sql_like("x") #> models.sanitize_sql
         Post.sanitize_sql_array(["title = '%s'", "x"]) #> models.sanitize_sql
         sanitize_sql_array(["title LIKE '%s' OR id = ?", 1])
-        Post.connection.execute("SELECT 1") #> models.connection
+        Post.connection.execute("SELECT 1")
+        Post.connection.raw_connection #> models.connection
+        ActiveRecord::Base.connection_pool.with_connection { nil } #> models.connection
+        ActiveRecord::Base.with_connection { |own| own.select_value("SELECT 1") }
+        Post.find_by_sql(["SELECT * FROM posts WHERE id = ?", 1])
+        Post.count_by_sql("SELECT COUNT(*) FROM posts")
         Post.limit(3).first
         Post.limit(3).first(2)
         Post.first(2)
@@ -634,10 +640,17 @@ PORT_CODE = {
         Post.order("FIELD(id, #{sort})") #> models.order
         Post.order("LOWER(title)" => :desc) #> models.order
         Post.order(:views, [:id, "views + 1"]) #> models.order
-        Post.reorder(Arel.sql("title").desc) #> models.order models.sql_builder
-        Post.order(Arel.star.count.desc) #> models.order models.sql_builder
-        Post.select(Arel.sql("LENGTH(title)")) #> models.sql_builder
-        Post.where_sql(arel_table) #> models.sql_builder
+        Post.reorder(Arel.sql("title").desc)
+        Post.order(Arel.star.count.desc)
+        Post.select(Arel.sql("LENGTH(title)"))
+        Post.where(Post.arel_table[:views].gt(3).or(arel_table[:title].matches("a%")))
+        Post.where(Post.where(id: 1).arel.exists)
+        Post.select(:id, Post.where(id: 1).select(:id).arel.as("own"))
+        Post.arel_table.project(Arel.star) #> models.sql_builder
+        Post.where(arel_table[:data].contains("a")) #> models.sql_builder
+        Post.joins(Arel.sql("x")) #> models.sql_builder
+        Post.order(Arel::Nodes::Case.new) #> models.order models.sql_builder
+        Post.where(id: 1).arel.join_sources #> models.sql_builder
       end
 
       def rewriting(list, hash)
@@ -697,7 +710,9 @@ PORT_CODE = {
         with_lock("FOR UPDATE NOWAIT") { value } #> models.transaction_option
         title_changed?
         title_changed?(from: "a") #> models.dirty
-        association(:user) #> models.reflection
+        association(:user).target = nil
+        association(:user).loaded?
+        association(:user).klass #> models.reflection
         Current.set(user: nil) { nil } #> models.current_set
         broadcast_append_to :posts #> models.broadcast
       rescue ActiveRecord::RecordNotFound, ActiveRecord::SoleRecordExceeded

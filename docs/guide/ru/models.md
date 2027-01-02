@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 163283b2932217968953200d950631a0af897427837ebd796add7d90af516e31
+source_sha256: 8d7976d57aca0c31f5187001c0666ec2dba4c25e7aab26c7c9189bdaef85897b
 ---
 # Модели и база данных
 
@@ -74,7 +74,6 @@ gen читает объявления как текст
 прочитать не может, он отклоняет, называя файл, строку и что написать взамен.
 Всегда отклоняются:
 
-- `default_scope`: напишите скоуп и вызывайте его там, где он нужен;
 - `connects_to`, `establish_connection` и `connected_to`: у приложения одна база
   данных;
 - `attr_accessor`, `delegate` и `define_method` в `class_methods` concern;
@@ -1081,6 +1080,30 @@ gen отклоняет, называя файл, строку и причину:
   каждый метод;
 - `_1` в качестве параметра: дайте ему имя или используйте `it`.
 
+### Условие в каждом запросе: `default_scope`
+
+```ruby
+class Post < ApplicationRecord
+  default_scope { where(draft: false).order(:title) }
+end
+
+Post.count                # drafts are left out
+Post.unscoped.count       # every row
+Post.new.draft            # => false
+```
+
+С него начинается каждый запрос модели, а также ассоциации на эту модель,
+`includes`, `joins` и подкласс на той же таблице. `unscoped` убирает его целиком,
+а `unscope(:order)` или `rewhere(draft: true)` — часть. `update` и `destroy`
+записи, `reload` и правило `uniqueness` смотрят на все строки, как в Rails. Новая
+запись получает значения из его равенств.
+
+- У модели один `default_scope`: запишите в нём все условия. У подкласса на
+  таблице родителя своего быть не может.
+- Он не принимает ни аргументов, ни `all_queries:` и не может использовать `group`
+  или `limit`.
+- `Post.unscoped.new` тоже получает его значения, в Rails — нет.
+
 ## Запросы помимо `where`
 
 Помимо условий выше, счётчики, статистика и поля поиска, которые нужны
@@ -1201,7 +1224,6 @@ Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # strftime SQLi
 ```ruby
 Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (также pluck_str, pluck_float)
 Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # группы по часам (strftime SQLite; на MySQL DATE_FORMAT(created_at, '%Y-%m-%dT%H'))
 Stat.where(project_id: 1).sum_int(:calls)                 # также sum_float
 ```
 
@@ -1211,7 +1233,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # также sum_float
 | `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal` и `maximum_` с теми же окончаниями |
 | `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
-| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).count` | `count_by(:kind)` |
 | `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by` и `_by` для минимумов и максимумов |
 | `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`; `having_sql(text, [2.0])` — прежнее имя |
 
@@ -1227,6 +1249,74 @@ Stat.where(project_id: 1).sum_int(:calls)                 # также sum_float
   limit, окно — это первые n различающихся значений.
 - Агрегат по выражению *и* группе — это `group(:kind).sum(Arel.sql("price * quantity"))`
   или `DB.with`.
+
+## Собственный SQL
+
+### Выражения: `arel_table`
+
+```ruby
+posts = Post.arel_table
+
+Post.where(posts[:score].gt(3).or(posts[:title].matches("%ruby%")))
+Post.order(posts[:score].desc.nulls_last, posts[:title].lower.asc)
+Post.joins(:author).where(Author.arel_table[:name].eq("Ann"))
+Author.where(Post.where("posts.author_id = authors.id").arel.exists)   # подзапрос
+```
+
+У столбца `arel_table` есть `eq`, `not_eq`, `gt`, `gteq`, `lt`, `lteq`, `in`,
+`not_in`, `between`, `matches` и `does_not_match`; `and`, `or` и `not`; `asc`,
+`desc`, `nulls_first` и `nulls_last`; `lower`, `count`, `sum`, `average`,
+`minimum` и `maximum`; `+`, `-`, `*` и `/`; а также `as`. Они есть и у того, что
+эти методы возвращают, и у `Arel.sql(...)`. Значения всегда привязываются и не
+записываются в SQL. Их принимают `where`, `order`, `select`, `pluck` и `group`.
+
+Внутренних классов Arel здесь нет: вместо `Arel::Nodes`, `Arel::Table.new`,
+`project` и собранного вручную соединения пишите `Arel.sql(...)` или предложение
+JOIN в `joins`.
+
+### Значения и записи из SELECT
+
+```ruby
+posts = Post.where("posts.author_id = authors.id").select(Arel.sql("COUNT(*)"))
+author = Author.select(:id, :name, posts.as("total")).first!
+author.total                                        # => 2, число постов
+
+Post.select(Arel.sql("posts.*, score * 2 AS points")).first!.points
+Post.find_by_sql(["SELECT * FROM posts WHERE score > ?", 3])        # [Post, ...]
+Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
+```
+
+- Запись отвечает на имя, которое не является столбцом, если SQL называет его там,
+  где его может прочитать gen: `AS points` или `.as("total")` в файле из `app/` или
+  `lib/`. Другое имя читайте через `read_attribute(:points)`. Запись, чей запрос его
+  не выбрал, возбуждает `MissingAttributeError`.
+- Значение такое, каким его даёт база данных: время здесь — текст.
+- `select` принимает столбцы, а другой SQL — только с пометкой `Arel.sql`.
+- После `group` метод `select` возбуждает ошибку: используйте `find_by_sql`.
+
+### Инструкции: `connection`
+
+```ruby
+connection = ActiveRecord::Base.connection
+connection.select_value("SELECT MAX(score) FROM posts")
+connection.select_rows("SELECT title, score FROM posts")      # [["Hi", 3], ...]
+connection.select_all(Post.where(score: 3)).to_a              # [{"id" => 1, ...}, ...]
+connection.exec_update("UPDATE posts SET score = score + 1")  # => 4
+connection.execute("DELETE FROM posts WHERE title = #{connection.quote(title)}")
+```
+
+У него есть `execute`, `exec_query`, методы на `select_`, `insert`, `update`,
+`delete`, `exec_update`, `exec_delete`, `quote` и родственные ему, `transaction`,
+`table_exists?` и `column_exists?`. `lease_connection` и `with_connection` дают тот
+же объект.
+
+- Это соединение, которым пользуется текущий запрос или транзакция. Нет ни пула,
+  который можно опросить, ни `connected_to`.
+- `execute` возвращает строки как Array из Hash, в MySQL тоже.
+- `to_sql` записывает значения в текст, поэтому его можно выполнить как есть.
+
+Данные запроса никогда не попадают в текст SQL: привязывайте их, как в
+`["... > ?", value]`, или пропускайте через `quote`.
 
 ## Соединение таблиц (joins)
 

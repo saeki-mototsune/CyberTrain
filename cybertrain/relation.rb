@@ -135,6 +135,9 @@ module Cybertrain
       # The names select was given, which a subquery takes its one column
       # from ("id" is in the list above whether asked for or not).
       @select_names = NO_TEXTS
+      # The expressions of select, and whether it asks for every column too.
+      @select_texts = NO_TEXTS
+      @select_star = false
       # lock (D147): the locking clause the record SELECT ends with, "" for
       # none.
       @lock = ""
@@ -351,7 +354,7 @@ module Cybertrain
       when Hash then add_where(cond)
       when Params then add_where(PermittedParams.assignable(cond))
       when String then add_where_sql(cond, binds)
-      when SqlLiteral then add_where_sql(cond.text__literal, binds)
+      when SqlLiteral then add_literal__where(cond, binds)
       when Array
         RequestList.refuse_as_sql!(cond, "where(id: list)")
         return nil if cond.empty?
@@ -726,7 +729,7 @@ module Cybertrain
 
     # Whether select named no column.
     # @api private
-    def selected_nothing__where? = @select_names.empty?
+    def selected_nothing__where? = @select_names.empty? && @select_texts.empty?
 
     # The one column a subquery of this relation selects: select's, else id.
     # @api private
@@ -745,7 +748,18 @@ module Cybertrain
     # statement around it, which MySQL reads only from a derived table when
     # that statement changes it.
     # @api private
-    def subquery_sql__where(outer = "") = subquery_of__where(subquery_column__where, outer)
+    def subquery_sql__where(outer = "")
+      return subquery_of__where(subquery_column__where, outer) if @select_texts.empty?
+      if @select_texts.size > 1 || !@select_names.empty? || @select_star
+        raise ArgumentError, "where: a subquery selects one column"
+      end
+
+      refuse_having
+      text = @select_texts[0]
+      return select_from_sql(text, "", @limit, @offset, true) unless windowed? || outer == @table
+
+      Cybertrain::DB::Dialect.relation_window_ids("v", select_from_sql("#{text} AS v", @order, @limit, @offset, true))
+    end
 
     # subquery_sql__where of the column `name`, whatever select names.
     # @api private
@@ -1546,6 +1560,18 @@ module Cybertrain
       add_term__where("(#{text})", "", own.size)
     end
 
+    # add_where_sql of `Arel.sql(...)` and of what Arel makes, whose values
+    # are bound already.
+    def add_literal__where(literal, binds)
+      return add_where_sql(literal.bound_sql__literal, binds) if literal.binds__literal.empty?
+      raise ArgumentError, "where: this SQL has its values already" unless binds.empty?
+
+      check_exact_sql("where", literal.bound_sql__literal)
+      own_terms__copy
+      Relation.append_binds(@binds, literal.binds__literal)
+      add_term__where("(#{literal.bound_sql__literal})", "", literal.binds__literal.size)
+    end
+
     def set_limit(n)
       @limit = n
       nil
@@ -1703,7 +1729,14 @@ module Cybertrain
       asked = Array.new(0) { "" }
       @select_names.each { |name| asked << name }
       names.each do |n|
-        name = column_name__alias(Key.string_of(n))
+        case n
+        when SqlLiteral
+          next add_selected__sql(n) unless n.table__literal == @table && n.column__literal != "*"
+
+          name = n.column__literal
+        when Integer then next add_selected__sql(SqlLiteral.new(n.to_s))
+        else name = column_name__alias(Key.string_of(n))
+        end
         if name != key && column_type(name) == :unknown
           raise ArgumentError, "select: #{name.inspect} is not a column of #{@table}"
         end
@@ -1715,6 +1748,23 @@ module Cybertrain
       @select_names = asked
       nil
     end
+
+    # An expression that select is given, or `posts.*`.
+    def add_selected__sql(literal)
+      if literal.table__literal == @table && literal.column__literal == "*"
+        @select_star = true
+        return nil
+      end
+      text = literal.text__literal
+      check_exact_sql("select", text)
+      @select_texts = @select_texts + [text] unless text.strip == "" || @select_texts.include?(text)
+      nil
+    end
+
+    # Whether the cells of a row are not what the columns say: a record then
+    # takes them from the row (Model#selected_row__sql).
+    # @api private
+    def selects_sql__sql? = @select_star || !@select_texts.empty?
 
     # The columns of `all` (the model's column_names) that the select list
     # leaves out; empty without a select. Computed once per load and shared
@@ -1729,8 +1779,18 @@ module Cybertrain
       out
     end
 
-    # What the record readers SELECT: `*`, or the select list quoted.
+    # What the record readers SELECT: `*`, or the select list quoted. With
+    # an expression in it, only what select was given, as in Rails: an `id`
+    # beside `COUNT(*)` is another question.
     def record_columns_sql(with_id = false)
+      if selects_sql__sql?
+        list = Array.new(0) { "" }
+        list << "#{OWN}*" if @select_star
+        keyless = !@select_star && !@select_names.include?(key_name__id)
+        list << OWN + Relation.quote_ident(key_name__id) if with_id && keyless
+        @select_names.each { |c| list << OWN + Relation.quote_ident(c) unless @select_star }
+        return (list + @select_texts).join(", ")
+      end
       return "#{OWN}*" if @select_columns.empty?
 
       names = !with_id && idless__sql? ? @select_names : @select_columns
@@ -1740,7 +1800,11 @@ module Cybertrain
     # Whether the records come without their id: under distinct it would make
     # every row another one, so select's columns stand alone, as in Rails.
     # @api private
-    def idless__sql? = @distinct && !@rows_joined && !@select_names.empty? && !@select_names.include?(key_name__id)
+    def idless__sql?
+      return false if @select_names.empty? || selects_sql__sql?
+
+      @distinct && !@rows_joined && !@select_names.include?(key_name__id)
+    end
 
     # Loads the association `name` of `records` in one query per chunk of
     # ids and stores it in each record's cache. The generated subclass
@@ -1756,11 +1820,26 @@ module Cybertrain
       nil
     end
 
-    # The SELECT this relation runs, with `?` placeholders (see `binds`).
-    # Handy in a test or a log line.
+    # The SELECT this relation runs, its values written in as literals, as
+    # in Rails: for `connection.select_all(relation.to_sql)`, a test or a log
+    # line.
     # @return [String]
     # @api public
-    def to_sql
+    def to_sql = Model.written_binds__sanitize(bound_sql__sql, binds)
+
+    # The same with a `?` for each of `binds` and, of a select, only what
+    # it was given: connection's rows have no `id` nobody asked for.
+    # @api private
+    def asked_sql__sql
+      return bound_sql__sql if @select_names.empty? || selects_sql__sql?
+
+      list = @select_names.map { |c| OWN + Relation.quote_ident(c) }.join(", ")
+      select_sql(list, @order, @limit, @offset)
+    end
+
+    # The same with a `?` for each of `binds`.
+    # @api private
+    def bound_sql__sql
       sql = select_sql(record_columns_sql, @order, @limit, @offset)
       return sql if @lock == ""
 

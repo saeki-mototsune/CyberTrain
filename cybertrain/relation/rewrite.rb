@@ -197,6 +197,8 @@ module Cybertrain
       when "select"
         @select_columns = NO_TEXTS
         @select_names = NO_TEXTS
+        @select_texts = NO_TEXTS
+        @select_star = false
       when "includes"
         keep_loads__rewrite { |path| !@included.include?(path) }
         @included = NO_TEXTS
@@ -338,7 +340,7 @@ module Cybertrain
     def give_merge__rewrite(target, table)
       same = table == @table
       unless same
-        unless @select_names.empty?
+        unless selected_nothing__where? && !@select_star
           raise ArgumentError, "merge: the select of a relation of #{@table} is no column of #{table}"
         end
         unless @includes.empty?
@@ -362,6 +364,7 @@ module Cybertrain
       target.take_merged_rest__rewrite(@having, @having_binds, @lock)
       target.merge_eager__rewrite(@rows_joined, @eager_parts)
       target.take_merged_loads__rewrite(@select_columns, @select_names, @includes, @include_paths) if same
+      target.take_merged_select__rewrite(@select_texts, @select_star) if same
       target.add_included__calc(@included) if same
       target.check_named_joins__rewrite
     end
@@ -465,6 +468,12 @@ module Cybertrain
       @select_names = @select_names + names.reject { |c| @select_names.include?(c) }
       @includes = @includes + includes.reject { |name| @includes.include?(name) }
       @include_paths = @include_paths + paths.reject { |path| @include_paths.include?(path) }
+      nil
+    end
+
+    def take_merged_select__rewrite(texts, star)
+      @select_texts = @select_texts + texts.reject { |text| @select_texts.include?(text) }
+      @select_star = true if star
       nil
     end
 

@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: cc95f2e06e8bdcf88eb023ee4a58645dbc107e1f89f6d59b27c22b44c76db23a
+source_sha256: 8df4dca1c78bcac15dd3f2d9258a599fca0b8369f514efaa76a74bc575c0cd3d
 ---
 # Ассоциации и наследование
 
@@ -525,6 +525,20 @@ Comment.preload(article: { author: :profile })             # четыре
 добавляет один запрос, и путь должен быть ассоциацией каждого типа, названного
 объявлениями `as:`. [Ассоциация through](#through-associations) вкладывается
 как любая другая.
+
+### Что хранит запись: `association(:name)`
+
+```ruby
+post.association(:comments).loaded?            # => false
+post.association(:author).target = author      # post.author now answers it, without a query
+post.association(:comments).target = comments
+post.association(:author).reset                # the next post.author reads it again
+```
+
+Он отвечает на `loaded?`, `target`, `target=`, `reset`, `reload`, `owner` и
+`reader`. `target=` ничего не сохраняет. gen читает имена из вашего кода, поэтому
+пишите их явно: с переменной (`association(name)`) каждая модель получает методы
+для всех своих ассоциаций.
 
 ## Вложенные атрибуты
 

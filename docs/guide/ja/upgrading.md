@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: b919c9d9217a732f58788b184068074b94359c74b403fa2b9bc43ac9d33b85eb
+source_sha256: b6b749afbd568a46f72c0a4f8f11ecf9597e4e5378382c4cb794ceade2d9dea8
 ---
 # アップグレード
 
@@ -556,6 +556,13 @@ gen は、`append`、`push`、`concat`、`clear`、`replace` という名前の�
 - **gen は `test/fixtures` のディレクトリの中のフィクスチャも読みます。** これまでは読まずに通り過ぎていました。どのテーブルにも行き着かないファイルは拒否します。
 - 主キーは UUID やほかの文字列、別の名前にできます（[整数の `id` でない主キー](models.md#keys-that-are-not-an-integer-id)）。
 - **そのような主キーのテーブルは、これまで `db/schema.rb` に `id: false` と書かれ、モデルがありませんでした。** `cybertrain db schema` と次のマイグレーションが主キーを書き、gen がモデルを作ります。`id` が整数でないテーブルへの参照には、`type: :uuid` か `type: :string` が要ります。
+
+SQL：
+
+<!-- list: points -->
+- `default_scope`、`arel_table`、`find_by_sql`、`connection`、`association(:name)` が Rails と同じように使えます（[自分で書く SQL](models.md#sql-of-your-own)）。
+- **`count_by_sql` は、Rails と同じく文の全体を実行し、その数を返します。** これまではグループ分けの式を取っていました。その書き方はデータベースのエラーになります。`Article.count_by_sql("LENGTH(title)")` は `Article.group(Arel.sql("LENGTH(title)")).count` と書いてください。キーはテキストではなく、データベースの値です。
+- **`to_sql` は値をテキストに書き込みます。** これまでは値ごとに `?` がありました。これを自分のバインドと一緒に `execute` へ渡していたコードは、`to_sql` だけを渡してください。
 
 ### 0.6.1 から：ジョブの引数
 

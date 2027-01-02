@@ -27,15 +27,16 @@ module Cybertrain
 
       # records: the full names of the model classes a job may be given a
       # record of. decimals: whether a model has an exact_decimal column, so
-      # the program has BigDecimal.
-      def self.emit(infos, records = Array.new(0) { "" }, decimals = false)
+      # the program has BigDecimal. scoped: those of the records whose model
+      # has a default_scope, which the record is found without (GlobalID's).
+      def self.emit(infos, records = Array.new(0) { "" }, decimals = false, scoped = Array.new(0) { "" })
         out = +""
         out << HEADER
         jobs = Array.new(0) { JobScan.empty_info }
         infos.each { |info| jobs << info unless JobScan.base_only?(info, infos) }
         return out if jobs.empty?
 
-        out << arguments_source(records, decimals) unless records.empty?
+        out << arguments_source(records, decimals, scoped) unless records.empty?
         infos.each do |info|
           base = JobScan.base_only?(info, infos)
           next if base && !info.job_body.declares?
@@ -49,7 +50,7 @@ module Cybertrain
       end
 
       # What the program's models add to Cybertrain::Job::Arguments.
-      def self.arguments_source(records, decimals)
+      def self.arguments_source(records, decimals, scoped)
         source = +"\nmodule Cybertrain::Job::Arguments\n"
         source << "  def self.record_path(value)\n"
         source << "    case value\n"
@@ -64,7 +65,10 @@ module Cybertrain
         source << "\n"
         source << "  def self.find_record(name, id)\n"
         source << "    case name\n"
-        records.each { |name| source << "    when #{name.inspect} then ::#{name}.find(id)\n" }
+        records.each do |name|
+          all = scoped.include?(name) ? "::#{name}.unscoped" : "::#{name}"
+          source << "    when #{name.inspect} then #{all}.find(id)\n"
+        end
         source << "    else\n"
         source << "      message = \"\#{name} is not a model of this application\"\n"
         source << "      raise ArgumentError, message\n"

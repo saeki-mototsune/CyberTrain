@@ -108,18 +108,17 @@ module Cybertrain
       int_totals(found)
     end
 
-    # {#count_by} over a raw SQL expression, for buckets a column name
-    # cannot say. The expression is used as written, like
-    # {ArticleRelation#order_sql}'s: never build it from request data.
-    # @example hour buckets
-    #   Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")
-    #   # => {"2026-10-25T09" => 3, "2026-10-25T10" => 1}
-    # @param expr [String] SQL text
-    # @return [Hash{String => Integer}]
+    # The number that SQL of your own answers, 0 for no row. What the
+    # relation says is not in it.
+    # @example
+    #   Post.count_by_sql(["SELECT COUNT(*) FROM posts WHERE score > ?", 3])  # => 2
+    # @param sql [String, Array, SqlLiteral] as {TypedRelation#find_by_sql}
+    #   takes it
+    # @return [Integer]
     # @api public
-    def count_by_sql(expr)
-      check_exact_sql("count_by_sql", expr)
-      int_totals(grouped_cell("COUNT", expr, "*"))
+    def count_by_sql(sql)
+      found = Relation.select_rows(Model.sanitize_sql(sql), Cast.empty_binds, statement_name__sql("Count"))
+      found.empty? ? 0 : Cast.int(found[0].values[0])
     end
 
     # The sum of `column` over the matching rows (`SUM`), `0` when there are

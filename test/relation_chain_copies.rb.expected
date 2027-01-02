@@ -12,4 +12,4 @@ ok   an order's values and a having stay with the relation they were given to
 ok   a group, what is chained from it and its relation share nothing
 ok   a frozen relation is the start of others
 ok   a call that raises leaves the relation as it was
-14 tests, 2813 assertions, 0 failures
+14 tests, 2814 assertions, 0 failures

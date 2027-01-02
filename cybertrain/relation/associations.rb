@@ -28,6 +28,7 @@ module Cybertrain
       target.take_merged_rest__rewrite(@having, @having_binds, @lock)
       target.merge_eager__rewrite(@rows_joined, @eager_parts)
       target.take_merged_loads__rewrite(@select_columns, @select_names, @includes, @include_paths)
+      target.take_merged_select__rewrite(@select_texts, @select_star)
       target.add_included__calc(@included)
       target.check_named_joins__rewrite
     end

@@ -58,6 +58,9 @@ module Cybertrain
     module ScopeScan
       SHAPE = "scope takes a lambda: scope :name, ->(args) { ... }"
 
+      # The name of a model's default_scope among its scopes.
+      DEFAULT_SCOPE = "default__scope"
+
       # Words a body with none of which is taken to answer a relation.
       BRANCHES = %w[if unless case while until return and or && || &. nil false try].freeze
 
@@ -89,6 +92,40 @@ module Cybertrain
         end
         info = read_lambda(at, name, tokens, line, k + 3, stop, ScopeInfo.new(file, name, "", "", lineno))
         refuse_unread(at, "scope :#{name}", info)
+        info
+      end
+
+      # The ScopeInfo of `default_scope { ... }` or `default_scope -> { ...
+      # }`.
+      # @raise [ArgumentError] "<file>:<line>: ..."
+      def self.default_scope_info(file, line, lineno)
+        at = "#{file}:#{lineno}: "
+        shape = "write it as default_scope { ... }"
+        tokens = LiftTokens.new(file, line)
+        stop = tokens.token_words.size
+        stop -= 1 while tokens.word(stop - 1) == "\n"
+        k = 1
+        if tokens.word(1) == "("
+          raise ArgumentError, "#{at}default_scope takes a block and nothing else; #{shape}" unless
+            tokens.close_of(1) == stop - 1
+
+          k = 2
+          stop -= 1
+        end
+        raise ArgumentError, at + shape unless ["{", "do", "->", "lambda", "proc"].include?(tokens.word(k))
+
+        source = line[tokens.from_of(k), tokens.to_of(stop - 1) - tokens.from_of(k)].to_s
+        source = "-> #{source}" if tokens.word(k) == "{"
+        source = "-> {#{source[2, source.size - 5]}}" if tokens.word(k) == "do" && tokens.close_of(k) == stop - 1
+        given = LiftTokens.new(file, source)
+        info = ScopeInfo.new(file, DEFAULT_SCOPE, "", "", lineno)
+        read_lambda(at, "default_scope", given, source, 0, given.token_words.size, info, "default_scope: #{shape}")
+        raise ArgumentError, "#{at}a default_scope takes no arguments" unless info.params == ""
+
+        refuse_unread(at, "default_scope", info)
+        if calls?(info, "group") || calls?(info, "limit")
+          raise ArgumentError, "#{at}a default_scope with group or limit is not supported; write it as a scope"
+        end
         info
       end
 

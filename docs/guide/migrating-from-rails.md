@@ -546,7 +546,8 @@ end
 - Models: `ApplicationRecord`, the validations, scopes, enums, callbacks,
   attributes and concerns stay as they are written; gen names the line of the
   few forms it does not take ([The model's file](models.md#the-models-file)).
-  Among those are `default_scope` and an `attribute` with a type of your own.
+  Among those is an `attribute` with a type of your own. Arel's `arel_table`,
+  `find_by_sql` and `connection` work too ([SQL of your own](models.md#sql-of-your-own)).
   Models in modules keep their names, tables and fixtures ([Models in modules
   and table names](models.md#models-in-modules-and-table-names)).
   Associations stay too, with their scopes and options,

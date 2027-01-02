@@ -6,6 +6,7 @@ require "cybertrain/generator/model_naming"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/model_callback_emitter"
 require "cybertrain/generator/association_emitter"
+require "cybertrain/generator/association_handle_emitter"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/enum_emitter"
 require "cybertrain/generator/attachment_emitter"
@@ -133,6 +134,9 @@ module Cybertrain
         src << emit_locking(validated.locking_column)
         src << ModelNaming.from_top(NestedEmitter.methods(model, validated.nested, plans), hidden)
         src << ModelNaming.from_top(CollectionEmitter.methods(table, plans), hidden)
+        handles = AssociationHandleEmitter.methods(plans, validated.handled_names)
+        handles += AssociationHandleEmitter.list_writers(plans, validated.handled_names)
+        src << ModelNaming.from_top(handles, hidden)
         src << AttributesEmitter.methods(model, table, validated.attribute_lines)
         src << AttributesEmitter.alias_methods(model, table, enums, validated.attribute_lines,
                                                AttributesScan::AttributeLines.new, dirty_taken_names(table, plans),
@@ -261,6 +265,7 @@ module Cybertrain
         unless sub.sti_lines.column_defaults.empty? && sub.sti_lines_above.column_defaults.empty?
           src << AttributesEmitter::DEFAULTS_LINE
         end
+        src << default_scope_line(name, table, sub.scopes)
         src << "    assign_attributes(attrs) unless attrs.empty?\n"
         src << ModelCallbackEmitter.initialize_line if sub.sti_initializes?
         src << "  end\n"
@@ -275,7 +280,9 @@ module Cybertrain
         src << "  end\n"
         src << "\n"
         types = sub.type_names.map { |n| "\"#{n}\"" }.join(", ")
-        src << "  def self.all = #{name}Relation.new(\"#{table.name}\").where(type: [#{types}])\n"
+        whole = "#{name}Relation.new(\"#{table.name}\").where(type: [#{types}])"
+        src << "  def self.all = #{whole}#{default_scope_call(sub.scopes)}\n"
+        src << "  def self.unscoped__sti = #{whole}\n" if default_scoped?(sub.scopes)
         sub.scopes.each { |scope| src << scope_class_method(scope) }
         src << EnumEmitter.enum_class_methods(name, validated.enums)
         src << "\n"
@@ -636,9 +643,24 @@ module Cybertrain
       # `def self.min_views(n) = all.min_views(n)`: the parameters, and what
       # passes them on.
       def self.scope_class_method(scope)
+        return "" if scope.name == ScopeScan::DEFAULT_SCOPE
         return "  def self.#{scope.name} = all.#{scope.name}\n" if scope.params == ""
 
         "  def self.#{scope.name}(#{scope.params}) = all.#{scope.name}(#{scope.scope_args})\n"
+      end
+
+      def self.default_scoped?(scopes) = scopes.any? { |scope| scope.name == ScopeScan::DEFAULT_SCOPE }
+
+      # `.default__scope`, which `all` ends with in a model that has one.
+      def self.default_scope_call(scopes) = default_scoped?(scopes) ? ".#{ScopeScan::DEFAULT_SCOPE}" : ""
+
+      # The line of `initialize` that gives a new record what the
+      # default_scope's conditions say, as in Rails.
+      def self.default_scope_line(model, table, scopes)
+        return "" unless default_scoped?(scopes)
+
+        "    assign_attributes(#{model}Relation.new(\"#{table.name}\")#{default_scope_call(scopes)}.equalities__rewrite) " \
+          "unless attrs.equal?(Cybertrain::Model::NO_ATTRIBUTES)\n"
       end
 
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums, locking = "",
@@ -648,7 +670,8 @@ module Cybertrain
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
         src << emit_typed_relation_hooks(model, chain, initializes && plans.any? { |plan| plan.inverse_read? },
-                                         listed, KeyEmitter.relation_include(table))
+                                         listed, KeyEmitter.relation_include(table),
+                                         default_scoped?(scopes))
         src << emit_exact_relation(table)
         # The records `preloaded` keeps (includes, docs/design.md D47), seeded
         # with the model's type (NOTES rule 9).
@@ -697,7 +720,7 @@ module Cybertrain
       # has after_initialize callbacks and may have an owner for them to see.
       # `listed`: whether a has_many leads to the model.
       def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" }, owned = false, listed = false,
-                                         key = "")
+                                         key = "", default_scoped = false)
         src = +"  include Cybertrain::TypedRelation\n"
         src << "  include Cybertrain::TypedAssociation\n" if listed
         src << key
@@ -713,7 +736,7 @@ module Cybertrain
         src << "  def typed_record__assoc(record) = record.is_a?(#{model}) ? record : nil\n" if listed
         unless chain.empty?
           src << "  def record_class_names__where = [#{chain.map { |n| "\"#{n}\"" }.join(", ")}]\n"
-          src << "  def whole_table__rewrite = #{model}.all\n"
+          src << "  def whole_table__rewrite = #{model}.#{default_scoped ? "unscoped__sti" : "all"}\n"
         end
         src << "  def check_include(path) = #{model}Relation.check_include_path(path)\n"
         src << "  def join_through(path, kind) = #{model}Relation.join_path(path, kind, join_fragments, join_table_names)\n"
@@ -1004,6 +1027,7 @@ module Cybertrain
         src << AttributesEmitter.ivars(model, lines.attribute_decls, normalizes)
         src << SecurePasswordEmitter.ivars(validated.secure_passwords) unless validated.nil?
         src << AttributesEmitter::DEFAULTS_LINE unless lines.column_defaults.empty?
+        src << default_scope_line(model, table, validated.scopes) unless validated.nil?
         # A record loaded from a row (from_row) passes no attributes: skip
         # the each, and the Proc it allocates, for every row of every query.
         src << "    assign_attributes(attrs) unless attrs.empty?\n"
@@ -1049,7 +1073,7 @@ module Cybertrain
         readers.each { |n| src << "    when :#{n} then self.#{n}\n" }
         src << AttributesEmitter.read_arms(lines)
         src << SecurePasswordEmitter.read_arms(validated.secure_passwords) unless validated.nil?
-        src << "    else nil\n"
+        src << "    else #{!validated.nil? && validated.reads_selects? ? "selected_value__sql(name)" : "nil"}\n"
         src << "    end\n"
         src << "  end\n"
         src << "\n"
@@ -1140,7 +1164,7 @@ module Cybertrain
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                      sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
-                     where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock joins
+                     where_sql pluck_str pluck_int pluck_float count_by count_by_sql find_by_sql sum_int sum_float increment lock joins
                      left_outer_joins left_joins
                      destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
                      first_or_create! first_or_initialize first! last! second third take take! sole touch_all
@@ -1149,7 +1173,7 @@ module Cybertrain
 
       def self.emit_persistence(model, table, scopes, encrypted, enums = ModelInfo.no_enums, normalizes = false)
         src = +""
-        src << "  def self.all = #{model}Relation.new(\"#{table.name}\")\n"
+        src << "  def self.all = #{model}Relation.new(\"#{table.name}\")#{default_scope_call(scopes)}\n"
         scopes.each { |scope| src << scope_class_method(scope) }
         src << EnumEmitter.enum_class_methods(model, enums)
         src << "\n"

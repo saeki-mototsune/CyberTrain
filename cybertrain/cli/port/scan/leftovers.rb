@@ -23,6 +23,8 @@ module Cybertrain
                    ActiveModel::EachValidator].freeze
         # What `Rails` answers here too.
         ANSWERS = %i[env logger].freeze
+        # What `ActiveRecord::Base` does (Cybertrain::RawConnection).
+        CONNECTIONS = %i[connection lease_connection with_connection].freeze
         # How many calls after the constant the text names (`Rails.application.name`).
         CALLS = 2
 
@@ -70,6 +72,9 @@ module Cybertrain
           when Prism::ConstantReadNode, Prism::ConstantPathNode then return constant(node, around)
           when Prism::ClassNode then return [parent(node), node.body].each { |part| walk(part, [*around, node]) }
           when Prism::CallNode
+            if CONNECTIONS.include?(node.name) && Ast.receiver(node)&.delete_prefix("::") == "ActiveRecord::Base"
+              return [node.arguments, node.block].each { |part| walk(part, [*around, node]) }
+            end
             return walk(node.arguments, [*around, node]) if ANSWERS.include?(node.name) && Ast.receiver(node) == "Rails"
           when Prism::ModuleNode then return walk(node.body, [*around, node])
           end

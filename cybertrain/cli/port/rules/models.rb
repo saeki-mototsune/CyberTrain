@@ -257,8 +257,9 @@ module Cybertrain
                write: "another name, also where it is called",
                doc: models
         define "models.default_scope", :rewrite, :M,
-               found: "`default_scope`", write: "a scope that the callers name",
-               doc: "cybertrain/model.rb"
+               found: "a second `default_scope` of a class, one with `limit` or `group`, or one that is no block",
+               write: "one `default_scope { ... }` with all the conditions; a scope that the callers name for the rest",
+               doc: models
         define "models.enum_values", :rewrite, :S,
                found: "an `enum` whose labels are computed or stand in another file, or with a lambda in `default:`",
                write: "the labels in the line, or in a constant of the class: `enum :role, { member: 0, admin: 1 }`",
@@ -363,17 +364,16 @@ module Cybertrain
                write: "one condition for each, joined with `or`: `a.or(b)`",
                doc: models
         define "models.order", :rewrite, :S,
-               found: "`order` with an SQL expression as a plain String, or with Arel",
+               found: "`order` with an SQL expression as a plain String, or with a class of Arel",
                write: "`order(Arel.sql(\"score * 2 DESC\"))`; a column of a joined table, a function of one column " \
                       "and `NULLS LAST` need no mark",
                doc: models
         define "models.sql_builder", :rewrite, :M,
                found: "SQL that is no column nor a function of one, as a plain String in `pluck`, `group`, `sum`, " \
-                      "`minimum`, `maximum` and `average`; Arel, other than `Arel.sql(text)` of one value in " \
-                      "`order`, `where`, `having`, `group`, `pluck`, `count`, `sum`, `minimum`, `maximum` and " \
-                      "`update_all`",
-               write: "mark it with `Arel.sql(\"...\")` where a query takes that, one for each column; " \
-                      "`where_sql`, `average_sql`, or SQL with `Cybertrain::DB.with`",
+                      "`minimum`, `maximum` and `average`; the classes of Arel (`Arel::Nodes`), its queries " \
+                      "(`arel_table.project`, `join`) and functions of one database (`extract`, `contains`)",
+               write: "mark it with `Arel.sql(\"...\")`, one for each column; the comparisons and functions of " \
+                      "`Post.arel_table[:views]`, `Arel.sql(\"... > ?\", 3)`, or `find_by_sql` for a whole query",
                doc: models
         define "models.sanitize_sql", :rewrite, :S,
                found: "`ActiveRecord::Base.sanitize_sql_array` and the like, `sanitize_sql_for_order`, `%s` in the SQL",
@@ -381,8 +381,10 @@ module Cybertrain
                       "(`Post.sanitize_sql_array(...)`), with `?` or `:name`",
                doc: models
         define "models.connection", :rewrite, :S,
-               found: "`connection.execute`, `select_all`, `find_by_sql`",
-               write: "`Cybertrain::DB.with { |c| c.execute(sql, binds) }`",
+               found: "`connection_pool`, `connection_db_config`, and what a `connection` has of one database " \
+                      "(`raw_connection`, `reset_pk_sequence!`) or for migrations (`add_index`)",
+               write: "`connection.execute`, `select_all`, `select_value`, `exec_update`, `quote`; DDL in a migration; " \
+                      "the pool is `Cybertrain::DB`'s",
                doc: models
         define "models.merge", :rewrite, :S,
                found: "`merge` with another model's scope that has a `select` or an `includes`",
@@ -424,8 +426,8 @@ module Cybertrain
                doc: models
         define "models.select_sql", :rewrite, :M,
                found: "`select` with SQL: an alias, a function, a column of another table",
-               write: "`select(:id, :title)`; `pluck(:id, Arel.sql(\"...\"))` for values, or SQL with " \
-                      "`Cybertrain::DB.with`",
+               write: "`select(:id, :title)`, and SQL marked as such: `select(Arel.sql(\"posts.*, users.name AS " \
+                      "author_name\"))`, whose records answer `author_name`",
                doc: models
         define "models.count_column", :rewrite, :S,
                found: "`count(\"DISTINCT x\")`",
@@ -478,7 +480,7 @@ module Cybertrain
                write: "compare `x_was` and `x` (`x_change`, `saved_change_to_x`); `after_create` for a new record",
                doc: models
         define "models.reflection", :unsupported, :M,
-               found: "`association(:x)`, `reflect_on_association`, `instantiate` and other internals",
+               found: "`reflect_on_association`, `instantiate`, `association(:x).scope` and other internals",
                write: "drop it, or name the association",
                doc: "docs/design.md"
 
