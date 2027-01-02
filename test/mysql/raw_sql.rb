@@ -7,6 +7,8 @@ require "cybertrain/config"
 require "cybertrain/active_record"
 require "cybertrain/model"
 
+# cybertrain-test: standalone -- its tests are in a file it requires, which a bundle would load for every test (D143)
+
 # test/raw_sql.rb on MySQL, against the server CYBERTRAIN_TEST_MYSQL_URL
 # names (script/test-mysql runs this program): the same tests
 # (test/support/raw_sql.rb), with the same snapshot, on the tables
