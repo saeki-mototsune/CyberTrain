@@ -29,7 +29,13 @@ module RailsDecimal
 end
 BigDecimal.prepend(RailsDecimal)
 
+class Date
+  DATE_FORMATS = { long: ->(_date) { "rails long" } }
+end
+
 class Time
+  # Active Support's has lambdas too.
+  DATE_FORMATS = { short: "rails short", long: ->(_time) { "rails long" } }
   def self.zone = "rails zone"
   def beginning_of_day = "rails morning"
 end
@@ -113,6 +119,7 @@ out["day"] = 1.day
 out["zone"] = Time.zone
 out["morning"] = now.beginning_of_day
 out["decimal"] = BigDecimal("1.5").to_s
+out["formats"] = [Time::DATE_FORMATS.keys, Date::DATE_FORMATS.keys]
 out["time_now"] = Time.now.between?(now, now + 600)
 out["left_behind"] = [1.respond_to?(:minutes), Time.respond_to?(:current), Date.respond_to?(:current),
                       Time.respond_to?(:find_zone!), now.respond_to?(:in_time_zone)]
