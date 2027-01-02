@@ -28,6 +28,12 @@ class AssetOpenController < Cybertrain::Controller
   skip_forgery_protection
 end
 
+# The helpers of an application, as gen/helpers.rb writes them: it has a route
+# named like the address of an audio file.
+class AssetHelpers < Cybertrain::Template::Helpers
+  def asset_route__routes?(name) = ["audio_path", "audio_url"].include?(name)
+end
+
 def asset_digest(name)
   case name
   when "logo.png" then "/assets/logo-1a2b3c4d.png"
@@ -40,7 +46,13 @@ def asset_digest(name)
   end
 end
 
+# The names of routes that were asked for. An unknown one raises, which an
+# asset's address is not to cost.
+ASKED_ROUTES = [""]
+ASKED_ROUTES.clear
+
 def asset_routes(name, args, options)
+  ASKED_ROUTES << name
   path = case name
          when "post_path", "post_url" then "/posts/#{Cybertrain::Gen.param(args[0])}"
          when "audio_path" then "/audio/#{Cybertrain::Gen.param(args[0])}"
@@ -63,7 +75,7 @@ def assets_with(helpers, src)
   Cybertrain::Template::Interpreter.new(helpers).render(Cybertrain::Template::Template.parse(src, "t"), env)
 end
 
-def assets(src) = assets_with(Cybertrain::Template::Helpers.new(nil), src)
+def assets(src) = assets_with(AssetHelpers.new(nil), src)
 
 def assets_error(src)
   message = assert_raises("Cybertrain::Template::RuntimeError") { assets(src) }
@@ -76,7 +88,7 @@ def asset_context
   ctx
 end
 
-def asset_page = Cybertrain::Template::Helpers.new(Cybertrain::Controller.new(asset_context))
+def asset_page = AssetHelpers.new(Cybertrain::Controller.new(asset_context))
 
 # A page under a policy, and its nonce.
 def asset_policy_page
@@ -84,7 +96,7 @@ def asset_policy_page
   policy = Cybertrain::ContentSecurityPolicy.new
   policy.script_src :self
   ctx.csp_policy = policy
-  [Cybertrain::Template::Helpers.new(Cybertrain::Controller.new(ctx)), ctx.csp_nonce]
+  [AssetHelpers.new(Cybertrain::Controller.new(ctx)), ctx.csp_nonce]
 end
 
 test "a name is a file of app/assets, with its query and its fragment" do
@@ -119,10 +131,25 @@ end
 
 test "a route of the application has its name before an asset" do
   assert_equal "/audio/a.mp3 /a.mp3", assets("<%= audio_path \"a.mp3\" %> <%= path_to_audio \"/a.mp3\" %>")
-  # One that no route has is asked for once.
-  assert_equal "/a.png /b.png", assets("<%= image_path \"/a.png\" %> <%= image_path \"/b.png\" %>")
+  # One that no route has is not asked for.
+  ASKED_ROUTES.clear
+  assert_equal "/a.png /b.png", assets("<%= image_path \"/a.png\" %> <%= asset_path \"/b.png\" %>")
+  assert_equal [], ASKED_ROUTES
   assert_equal "unknown route helper 'photo_path'", assets_error("<%= photo_path \"/a.png\" %>")
   assert_equal "method method", assets("<%= defined?(image_url) %> <%= defined?(path_to_image) %>")
+end
+
+test "integrity: true, the hash of a file in Propshaft, is refused, and text is an attribute" do
+  ["stylesheet_link_tag \"/a\"", "javascript_include_tag \"/a\"", "preload_link_tag \"/a.js\""].each do |call|
+    name = call.split(" ")[0].to_s
+    refused = "#{name} does not support integrity: true (no hash of the file is worked out): " \
+              "write the hash, integrity: \"sha384-...\""
+    assert_equal refused, assets_error("<%= #{call}, integrity: true %>")
+    assert_equal refused, assets_error("<%= #{call}, \"Integrity\" => true %>")
+    assert_includes assets("<%= #{call}, integrity: \"sha384-x\" %>"), " integrity=\"sha384-x\""
+    refute assets("<%= #{call}, integrity: nil %>").include?("integrity")
+  end
+  assert_equal "<script src=\"/a.js\"></script>", assets("<%= javascript_include_tag \"/a\", integrity: false %>")
 end
 
 test "an address with a host: the request's, or host: and protocol:" do
@@ -225,7 +252,7 @@ test "csrf_meta_tags has the token where an action skips the check, as in Rails"
   tags = "<meta name=\"csrf-param\" content=\"authenticity_token\">\n<meta name=\"csrf-token\" content=\"tok\">"
   assert_equal tags, assets_with(asset_page, "<%= csrf_meta_tags %>")
   assert_equal tags, assets_with(asset_page, "<%= csrf_meta_tag %>")
-  open = Cybertrain::Template::Helpers.new(AssetOpenController.new(asset_context))
+  open = AssetHelpers.new(AssetOpenController.new(asset_context))
   assert_equal tags, assets_with(open, "<%= csrf_meta_tags %>")
 end
 

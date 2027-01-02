@@ -190,6 +190,8 @@ module Cybertrain
           elsif T::FLASH.include?(name) then nil
           elsif T::RUBY.include?(name) then nil
           elsif T::KERNEL.include?(name) then found("views.kernel_method", node)
+          elsif T::ROUTED_ADDRESSES.include?(name) && !@names.asset_route?(name)
+            found("views.helper_options", node) if numbered_host?(asset_options(node)["host"])
           elsif name.match?(/_(path|url)\z/) || @path.start_with?("app/components/") then nil
           else found("views.unknown_helper", node)
           end
@@ -223,7 +225,8 @@ module Cybertrain
           return if name == "tag" && node.arguments && found("views.tag_call", node)
           return if name == "content_for" && content_for_read(node)
           return if url_options(node, name)
-          return found("views.stylesheet", node) if name == "stylesheet_link_tag" && app_stylesheet?(node)
+          return found("views.stylesheet", node) if every_file?(node, name)
+          return found("views.helper_options", node) if refused_asset?(node, name)
           return found("views.link_block", node) if %w[link_to button_to].include?(name) && Ast.block?(node)
 
           if Ast.block?(node) && !T::TAKES_BLOCK.include?(name)
@@ -235,10 +238,63 @@ module Cybertrain
           keyword_values(node, name)
         end
 
-        # `:app` is Propshaft's name for every stylesheet.
-        def app_stylesheet?(node)
-          first = Ast.positional(node).first
-          first.is_a?(Prism::SymbolNode) && first.unescaped == "app"
+        # `:app` and `:all` are Propshaft's names for every stylesheet. Of the
+        # scripts they name a file, as in Rails, where there is one.
+        def every_file?(node, name)
+          return false unless T::SOURCE_TAGS.include?(name)
+
+          given = Ast.positional(node).grep(Prism::SymbolNode).map(&:unescaped) & %w[app all]
+          if name.start_with?("javascript")
+            given.reject! { |file| @source.files("{app,lib,vendor}/**/#{file}.js").any? }
+          end
+          given.any?
+        end
+
+        # What a helper of the assets refuses when it renders.
+        def refused_asset?(node, name)
+          return refused_discovery?(node) if name == "auto_discovery_link_tag"
+
+          options = asset_options(node)
+          tag = T::SOURCE_TAGS.include?(name)
+          return true if tag && truthy_literal?(options["preload_links_header"])
+          return true if (tag || name == "preload_link_tag") && options["integrity"].is_a?(Prism::TrueNode)
+
+          (tag || name == "asset_path" || T::ASSET_ADDRESSES.include?(name)) && numbered_host?(options["host"])
+        end
+
+        # auto_discovery_link_tag's attributes are its third argument, or the
+        # keywords behind an address; before one they are the address.
+        def refused_discovery?(node)
+          type, _, third = given = Ast.positional(node)
+          return false if given.any?(Prism::SplatNode)
+
+          attributes = given.size == 2 ? Ast.keywords(node) : hash_pairs(third)
+          return true if (attributes.keys - %w[rel type title **]).any?
+
+          type.is_a?(Prism::SymbolNode) && !%w[rss atom json].include?(type.unescaped) &&
+            (third.nil? || third.is_a?(Prism::HashNode)) && !attributes.key?("type") && !attributes.key?("**")
+        end
+
+        # The options of a call, with or without braces, by their names in
+        # lower case.
+        def asset_options(node)
+          hash_pairs(Ast.positional(node).last).merge(Ast.keywords(node)).transform_keys(&:downcase)
+        end
+
+        def hash_pairs(node)
+          return {} unless node.is_a?(Prism::HashNode)
+
+          node.elements.to_h { |pair| pair.is_a?(Prism::AssocNode) ? [Ast.key(pair.key), pair.value] : ["**", pair] }
+        end
+
+        def truthy_literal?(node)
+          [Prism::TrueNode, Prism::StringNode, Prism::SymbolNode].any? { |type| node.is_a?(type) }
+        end
+
+        # `host: "assets%d.example.com"` names several servers.
+        def numbered_host?(node)
+          parts = node.is_a?(Prism::InterpolatedStringNode) ? node.parts : [node]
+          parts.grep(Prism::StringNode).any? { |part| part.unescaped.include?("%d") }
         end
 
         def hash_keys(node)

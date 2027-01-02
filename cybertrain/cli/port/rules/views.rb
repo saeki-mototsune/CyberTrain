@@ -60,7 +60,7 @@ module Cybertrain
           write: "the route's helper, `articles_path(page: 2)`, or `link_to \"All\", { action: :index }`; " \
                  "for `:back`, an `@back = request.referer` of the action"
         define "views.stylesheet", :rewrite, :S, doc: assets,
-          found: "`stylesheet_link_tag :app`",
+          found: "`:app` or `:all` in `stylesheet_link_tag`, or in `javascript_include_tag` with no such file",
           write: "`stylesheet_link_tag \"application\", \"print\"`, each by its name"
         define "views.frame", :rewrite, :S, doc: template,
           found: "`turbo_frame_tag` with a suffix or other attributes",
@@ -316,7 +316,7 @@ module Cybertrain
         define "helpers.template_helper", :rewrite, :S, doc: template,
           found: "`dom_id`, `safe_join`, `t`, `pluralize` and others called in helpers",
           write: "the Ruby form: `Cybertrain::Html.dom_id`, `Cybertrain::Html.safe_join`, `I18n.t`, " \
-                 "`Cybertrain::NumberHelper.number_to_currency`"
+                 "`Cybertrain::NumberHelper`, `asset_path(\"logo.svg\")`"
         define "helpers.parameters", :rewrite, :M, doc: template,
           found: "a helper with `*`, `**`, `&` without a name, or more than three optional parameters",
           write: "name every parameter (`&block`); the attributes it needs become keywords"

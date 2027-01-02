@@ -2,6 +2,7 @@ ok   a name is a file of app/assets, with its query and its fragment
 ok   skip_pipeline: is a file of public/, in the directory of its type
 ok   the source of an image is a record too
 ok   a route of the application has its name before an asset
+ok   integrity: true, the hash of a file in Propshaft, is refused, and text is an attribute
 ok   an address with a host: the request's, or host: and protocol:
 ok   nonce: true is the request's nonce, and nothing without a policy
 ok   an attribute is written once, in whatever case its name is given
@@ -9,4 +10,4 @@ ok   text names an attribute of an asset's tag and never its host
 ok   auto_discovery_link_tag takes an action, with the host
 ok   what has no meaning here, or is no argument, is refused
 ok   csrf_meta_tags has the token where an action skips the check, as in Rails
-11 tests, 127 assertions, 0 failures
+12 tests, 147 assertions, 0 failures

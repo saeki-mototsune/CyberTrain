@@ -100,6 +100,8 @@ module Cybertrain
           return if node.variable_call? && !%w[tag turbo_stream].include?(name)
           return "helpers.tag_builder" if T::ELEMENTS.include?(name)
 
+          return "helpers.template_helper" if T::ROUTED_ADDRESSES.include?(name) && !@names.asset_route?(name)
+
           "helpers.template_helper" if T::BUILT_IN.key?(name) && !T::WORKS_IN_RUBY.include?(name)
         end
 

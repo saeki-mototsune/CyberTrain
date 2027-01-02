@@ -15,6 +15,13 @@ module Cybertrain
                              path_to_audio path_to_video url_to_asset url_to_image url_to_javascript
                              url_to_stylesheet url_to_font url_to_audio url_to_video].freeze
 
+        # Those that a route of the application may have too.
+        ROUTED_ADDRESSES = %w[asset_url image_path image_url javascript_path javascript_url stylesheet_path
+                              stylesheet_url font_path font_url audio_path audio_url video_path video_url].freeze
+
+        # The tags of several files of the assets.
+        SOURCE_TAGS = %w[stylesheet_link_tag javascript_include_tag].freeze
+
         # name => [fewest arguments, most arguments, keywords]
         BUILT_IN = {
           "asset_path" => [1, 1, %w[type extname skip_pipeline host protocol]], "button_to" => [2, 2, %w[method class data]],
@@ -95,7 +102,7 @@ module Cybertrain
           declined__links? contact_options__links contact_number__links contact_value__links contact_link__links
           phone_to__links sms_to__links button_form__links button_verb__links method_field__links token_field__links
           own_token__links special_link__links posts_here__links? form_attributes__links open_tag__links attributes_alone__links back_url__links
-          asset_or_route__assets asset_address__assets asset_options__assets asset_url__assets
+          asset_or_route__assets asset_route__routes? refuse_integrity__assets! asset_address__assets asset_options__assets asset_url__assets
           host_start__assets named_asset__assets source_address__assets image_html__assets srcset__assets
           media_tag__assets picture_tag__assets picture_content__assets source_tags__assets
           every_stylesheet__assets! favicon_link_tag__assets preload_link_tag__assets directive_nonce__assets

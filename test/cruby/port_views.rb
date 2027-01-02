@@ -48,6 +48,10 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= image_tag "a.png", alt: "A", size: 20, aria: { hidden: true } %>
   <%= javascript_include_tag "a", "b", defer: true %>
   <%= image_url("a.png") %>
+  <%= image_url "a.png", host: "cdn.test" %><%= stylesheet_link_tag "a", integrity: "sha384-x", nopush: true %>
+  <%= stylesheet_link_tag "a", preload_links_header: false %><%= image_tag "a.png", integrity: true, host: "a%d" %>
+  <%= auto_discovery_link_tag :atom, { action: "feed" }, { title: "News" } %>
+  <%= auto_discovery_link_tag :rss, action: "feed", page: 2 %>
   <%= video_tag "a.mp4", "a.ogv", controls: true %>
   <%= tag.a "x", href: "/", target: "_blank", data: { a: "b" } %>
   <%= tag.div class: "x" do %>y<% end %>
@@ -404,6 +408,48 @@ end
 test "every rule of views, helpers and assets is found, but the one for routed pwa templates" do
   ids = PORT::Rules::ALL.values.select { |rule| %w[views helpers assets].include?(rule.area) }.map(&:id)
   assert_equal %w[views.pwa], ids - FOUND.map { |finding| finding.rule.id }
+end
+
+test "what an asset helper refuses when it renders" do
+  {
+    "stylesheet_link_tag \"a\", :app" => "views.stylesheet", "stylesheet_link_tag :all, media: \"all\"" => "views.stylesheet",
+    "javascript_include_tag \"a\", :all" => "views.stylesheet",
+    "stylesheet_link_tag \"a\", preload_links_header: true" => "views.helper_options",
+    "javascript_include_tag \"a\", { preload_links_header: true }" => "views.helper_options",
+    "javascript_include_tag \"a\", host: \"a%d.test\"" => "views.helper_options",
+    "asset_path \"a\", host: \"a%d.test\"" => "views.helper_options",
+    "image_url \"a\", host: \"a%d.test\"" => "views.helper_options",
+    "path_to_image \"a\", host: \"a%d.\#{x}\"" => "views.helper_options",
+    "stylesheet_link_tag \"a\", integrity: true" => "views.helper_options",
+    "preload_link_tag \"a.js\", integrity: true" => "views.helper_options",
+    "javascript_include_tag \"a\", \"Integrity\" => true" => "views.helper_options",
+    "auto_discovery_link_tag :rss, \"/f\", hreflang: \"en\"" => "views.helper_options",
+    "auto_discovery_link_tag :rss, \"/f\", { class: \"a\" }" => "views.helper_options",
+    "auto_discovery_link_tag :xml, \"/f\"" => "views.helper_options"
+  }.each do |call, rule|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, [rule]], [call, found.map { |finding| finding.rule.id }]
+  end
+  # A file of that name is one in Rails too.
+  found, = scan("app/views/a/b.html.erb" => "<%= javascript_include_tag :app %>", "app/assets/javascripts/app.js" => "")
+  assert_equal [], found.map { |finding| finding.rule.id }
+end
+
+test "an asset's address that app/helpers asks for, unless a route may have the name" do
+  calls = %w[image_path image_url asset_url audio_path path_to_image]
+  calls.each do |name|
+    helper = "module AHelper\n  def icon(x) = #{name}(x)\nend\n"
+    found, = scan("app/helpers/a_helper.rb" => helper)
+    assert_equal [name, ["helpers.template_helper"]], [name, found.map { |finding| finding.rule.id }]
+  end
+  drawn = { "app/helpers/a_helper.rb" => "module AHelper\n  def icon(x) = image_path(x) + asset_path(x)\nend\n" }
+  ["resources :images", "get \"x\", as: :image", "get \"/image\" => \"a#b\""].each do |line|
+    found, = scan(drawn.merge("config/routes.rb" => "Rails.application.routes.draw do\n  #{line}\nend\n"))
+    assert_equal [line, []], [line, found.map { |finding| finding.rule.id }]
+  end
+  found, = scan(drawn.merge("app/views/a/b.html.erb" => "<%= image_path x, host: \"a%d\" %>",
+                            "config/routes/a.rb" => "resource :image\n"))
+  assert_equal [], found.map { |finding| finding.rule.id }
 end
 
 test "pwa templates that a route draws are to be moved" do

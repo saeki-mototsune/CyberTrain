@@ -102,15 +102,8 @@ ROUTER.get("/tags", "tags") { |ctx| AssetsController.new(ctx).process(:tags) { |
 ROUTER.get("/importmap", "importmap") { |ctx| AssetsController.new(ctx).process(:importmap) { |c| c.importmap } }
 ROUTER.get("/unknown", "unknown") { |ctx| AssetsController.new(ctx).process(:unknown) { |c| c.unknown } }
 
-# What gen's resolver does with a name that no route has.
-def no_route(name)
-  raise ArgumentError, "unknown route helper '#{name}'" unless name.empty?
-
-  "/"
-end
-
 def build_app(config)
-  Cybertrain::Application.new(router: ROUTER, url_resolver: ->(name, args, options) { no_route(name) }, config: config)
+  Cybertrain::Application.new(router: ROUTER, url_resolver: ->(name, args, options) { "/" }, config: config)
 end
 
 APP = build_app(CONFIG)

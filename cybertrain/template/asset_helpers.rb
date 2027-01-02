@@ -21,14 +21,15 @@ module Cybertrain
       # Rails' do; any other is an attribute.
       SOURCE_TAG_KEYWORDS = %w[extname skip_pipeline host protocol preload_links_header nopush crossorigin nonce].freeze
       # The attributes that those write of their own.
-      SOURCE_TAG_OWN = %w[src href rel crossorigin nonce].freeze
+      SOURCE_TAG_OWN = %w[src href rel crossorigin nonce integrity].freeze
       FAVICON_OWN = %w[rel type href].freeze
       FAVICON_KEYWORDS = %w[skip_pipeline].freeze
-      PRELOAD_OWN = %w[rel href as type crossorigin fetchpriority nonce].freeze
+      PRELOAD_OWN = %w[rel href as type crossorigin fetchpriority nonce integrity].freeze
       PRELOAD_KEYWORDS = %w[skip_pipeline as type crossorigin fetchpriority nopush].freeze
       PICTURE_KEYWORDS = %w[image skip_pipeline].freeze
       DISCOVERY_KEYWORDS = %w[rel type title].freeze
       NONCE_NAMES = %w[nonce].freeze
+      INTEGRITY_NAMES = %w[integrity].freeze
       CSP_META_OWN = %w[name content].freeze
       JS_HEX = "0123456789abcdef"
 
@@ -48,19 +49,15 @@ module Cybertrain
       # (`resources :images`), as in Rails. path_to_image and url_to_image are
       # never a route's.
       def asset_or_route__assets(name, args, kwargs, env)
-        unless @unrouted.key?(name)
-          begin
-            return route_or_hint(name, args, kwargs, env)
-          rescue Views::NoRoutes
-            @unrouted[name] = true
-          rescue ArgumentError => e
-            raise e unless e.message.start_with?("unknown route helper '#{name}'")
+        return route_or_hint(name, args, kwargs, env) if asset_route__routes?(name)
 
-            @unrouted[name] = true
-          end
-        end
         asset_address__assets(name, args, kwargs)
       end
+
+      # Whether the application has a route of this name, which is that of an
+      # asset's address. gen/helpers.rb answers for those that it has: to ask
+      # the resolver would raise for each name that is none.
+      def asset_route__routes?(_name) = false
 
       # The address of a file: `type:` adds the extension a script or a
       # stylesheet is missing, `extname:` another one (false for none), `host:`
@@ -499,6 +496,9 @@ module Cybertrain
           raise ArgumentError, "#{name} does not support preload_links_header: (no Link header is sent)"
         end
 
+        refuse_integrity__assets!(name, options)
+        # false asks for no check, as in Propshaft.
+        skip = options["integrity"] == false ? SOURCE_TAG_KEYWORDS + INTEGRITY_NAMES : SOURCE_TAG_KEYWORDS
         own = Cast.empty_hash
         own["rel"] = "stylesheet" if type == "stylesheet"
         address = type == "stylesheet" ? "href" : "src"
@@ -515,9 +515,18 @@ module Cybertrain
 
           seen << text
           own[address] = asset_url__assets(source, type, options, false)
-          out << Html.tag_attributes_over(own, options, SOURCE_TAG_KEYWORDS)
+          out << Html.tag_attributes_over(own, options, skip)
         end
         out
+      end
+
+      # Propshaft writes the hash of the file for `integrity: true`, which is
+      # not worked out here. As `integrity="true"` a browser checks nothing.
+      def refuse_integrity__assets!(name, options)
+        return nil unless options["integrity"] == true
+
+        raise ArgumentError, "#{name} does not support integrity: true (no hash of the file is worked out): " \
+                             "write the hash, integrity: \"sha384-...\""
       end
 
       # Propshaft's names for all the stylesheets of an application.
@@ -549,6 +558,7 @@ module Cybertrain
         options = Helpers.lower_names__assets(HelperOptions.merged(args, kwargs, 1), PRELOAD_OWN)
         given = HelperOptions.positional(args, kwargs, 1)
         helper_arity!("preload_link_tag", given, 1, 1)
+        refuse_integrity__assets!("preload_link_tag", options)
         source = given[0]
         href = named_asset__assets(source, "", "", Helpers.truthy?(options["skip_pipeline"]))
         extension = "#{HeaderName.lower(File.extname(FormBuilder.value_text(source)))}".delete(".")

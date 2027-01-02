@@ -123,7 +123,7 @@ module Cybertrain
         csrf_meta_tag video_tag audio_tag picture_tag favicon_link_tag preload_link_tag auto_discovery_link_tag
         path_to_asset path_to_image path_to_javascript path_to_stylesheet path_to_font path_to_audio
         path_to_video url_to_asset url_to_image url_to_javascript url_to_stylesheet url_to_font url_to_audio
-        url_to_video asset_or_route__assets asset_address__assets asset_options__assets asset_url__assets
+        url_to_video asset_or_route__assets asset_route__routes? refuse_integrity__assets! asset_address__assets asset_options__assets asset_url__assets
         host_start__assets named_asset__assets source_address__assets image_html__assets srcset__assets
         media_tag__assets picture_tag__assets picture_content__assets source_tags__assets
         every_stylesheet__assets! favicon_link_tag__assets preload_link_tag__assets directive_nonce__assets

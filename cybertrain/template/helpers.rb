@@ -86,9 +86,6 @@ module Cybertrain
         # cycle's state, name => values and position, for this render.
         @cycles = { "" => TextCycle.new(Array.new(0) { "" }) }
         @cycles.delete("")
-        # Rails' names of an asset's address that no route has, name => true.
-        @unrouted = { "" => true }
-        @unrouted.delete("")
       end
 
       # Marks these helpers as rendering with no request (Views.render_partial).

@@ -18,7 +18,9 @@ module Cybertrain
 
       # recalls: whether a path helper may take a segment from the request
       # (RouteSpec#recalls?).
-      def self.emit(modules, recalls = false)
+      # asset_routes: the template's names of the asset addresses that a route
+      # has too (asset_route_names).
+      def self.emit(modules, recalls = false, asset_routes = Array.new(0) { "" })
         out = +""
         out << HEADER
         out << "class ApplicationHelpers < Cybertrain::Template::Helpers\n"
@@ -27,6 +29,9 @@ module Cybertrain
         out << "\n"
         out << "  def url_base__routes = request_base__routes\n"
         out << "  def recall__routes = request_recall__routes\n" if recalls
+        unless asset_routes.empty?
+          out << "  def asset_route__routes?(name) = [#{asset_routes.map { |n| literal(n) }.join(", ")}].include?(name)\n"
+        end
         out << "\n"
         out << "  def app_helper_call(name, args, kwargs, block, interp, env)\n"
         defs = HelperScan.no_helper_defs
@@ -44,6 +49,23 @@ module Cybertrain
         out << "\n"
         out << "Cybertrain::Views.helpers_builder = ->(controller) { ApplicationHelpers.new(controller) }\n"
         out
+      end
+
+      # What an asset's address is called in a template, without `_path` and
+      # `_url` (Template::Helpers.asset_address?).
+      ASSET_ADDRESSES = %w[asset image javascript stylesheet font audio video].freeze
+
+      # Of the routes' names (`image`), those that hide an asset's address, as
+      # a template calls them.
+      def self.asset_route_names(names)
+        found = Array.new(0) { "" }
+        ASSET_ADDRESSES.each do |name|
+          next unless names.include?(name)
+
+          found << "#{name}_path"
+          found << "#{name}_url"
+        end
+        found
       end
 
       # The `when "name"` arm: the argument checks, then the call. checks:
