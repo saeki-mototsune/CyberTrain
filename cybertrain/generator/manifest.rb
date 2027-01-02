@@ -9,6 +9,7 @@ require "cybertrain/generator/job_scan"
 require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
 require "cybertrain/generator/try_emitter"
+require "cybertrain/generator/inquiry_emitter"
 require "cybertrain/generator/mailer_preview_scan"
 require "cybertrain/generator/extension"
 require "cybertrain/generator/forms_emitter"
@@ -18,7 +19,8 @@ module Cybertrain
   module Gen
     # Writes gen/app.rb, the one file an app's binaries require to load
     # everything: Object#try (gen/try.rb, TryEmitter, while the application
-    # calls `try(:name)`), the classes above the models (ApplicationRecord), generated
+    # calls `try(:name)`), the questions of `inquiry` (gen/inquiry.rb,
+    # InquiryEmitter, while it calls that), the classes above the models (ApplicationRecord), generated
     # models, routes, assets, the embedded public/ and
     # locales, the app's helpers and components with their generated tables,
     # the console tables, the generated controllers, then the app's
@@ -58,18 +60,20 @@ module Cybertrain
       # table that was added or dropped before gen/models is rewritten.
       # `lifted`: the controllers, models ("app/models/x.rb") and jobs that have a
       # copy under gen/lifted. `models` and the two lists of concerns: what
-      # the scans of app/ answer, which Runner has. `tries`: whether there
-      # is a gen/try.rb.
+      # the scans of app/ answer, which Runner has. `tries`, `inquiry`:
+      # whether there is a gen/try.rb and a gen/inquiry.rb.
       def self.emit_with_models(root, model_files, lifted = lifted_files(root),
                                 models = ModelScan.scan_dir("#{root}/app/models"),
                                 concerns_of_models = FormScan.concerns(root),
                                 concerns_of_controllers = ConcernScan.scan_dir("#{root}/app/controllers"),
                                 forms = FormsEmitter.read_forms(root, concerns_of_models, model_names(model_files)),
-                                tries = !TryEmitter.scan(root, Array.new(0) { "" }).empty?)
+                                tries = !TryEmitter.scan(root, Array.new(0) { "" }).empty?,
+                                inquiry = InquiryEmitter.called?(root))
         lines = []
         places = ModelPlaces.scan_dir("#{root}/app/models")
         # Object#try, which any file below may call while it loads.
         lines << "try" if tries
+        lines << "inquiry" if inquiry
         model_concerns = concern_files(root, concerns_of_models)
         form_paths = forms.map { |form| relative(root, form.form_file.form_path) }
         # The abstract classes (ModelBases) before the generated models that
@@ -230,16 +234,8 @@ module Cybertrain
         # views and so is not part of cybertrain/mailer (D98).
         out << "cybertrain/mailer/base" if mailer_classes?(root)
         RailsErrors.framework_specs(root).each { |spec| out << spec }
-        out << "cybertrain/core_ext/inquiry" if calls_inquiry?(root)
         Extensions.requires(root).each { |spec| out << spec }
         out
-      end
-
-      # Whether the application calls `role.inquiry`, whose file slows the
-      # compiler down for every program that has it (D286).
-      def self.calls_inquiry?(root)
-        paths = Dir.glob("#{root}/{app,lib,config,test}/**/*.rb")
-        paths.any? { |path| File.file?(path) && File.read(path).match?(/(?:\.|&:)inquiry\b/) }
       end
 
       def self.mailer_classes?(root) = !MailerScan.scan_dir("#{root}/app/mailers").empty?

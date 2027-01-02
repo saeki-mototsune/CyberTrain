@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 60c1f7002c4350d12b72dcdd01e71799f46d2fa2a4295037c3ed8c7c2dfef454
+source_sha256: 3a94db8f69178200f17850eb9b6918a6850a8acf83021697ee1389b99310bfcf
 ---
 # Mise à jour
 
@@ -805,6 +805,7 @@ Migrations&nbsp;:
 - Là où l’application ajoute dans `lib/` une méthode d’un de ces noms à `Object`, `String` ou `Hash`, c’est toujours la sienne qui répond, aussi pour le framework. Supprimez-la, sauf si elle doit différer.
 - Lancez `cybertrain spin run gen` et commitez `gen/try.rb`, que gen écrit dès que l’application appelle `try(:name)`.
 - Un texte que `truncate_bytes` coupe finit par "…", trois de ses octets, comme dans Rails, et un emoji de plusieurs points de code reste ou part en entier. Écrivez `omission: ""` pour la coupe sans marque d’avant&nbsp;; `cybertrain check` signale les appels (`truncate-bytes-omission`).
+- `date + 1.week` est la Date une semaine plus tard, comme dans Rails. Une Date prenait l’entier pour des jours, et `1.week` vaut 604&nbsp;800. Un multiple de 86&nbsp;400 est donc lu comme des secondes&nbsp;: pour autant de jours, écrivez `date.next_day(n)`.
 
 ### Depuis 0.6.1&nbsp;: vues
 
@@ -1341,7 +1342,6 @@ Une valeur par défaut a changé après 0.4
   `render_inline(source)` de premier niveau, en conflit avec celui du
   framework&nbsp;: renommez-le `render_helper_template` dans ce fichier, appels
   compris.
-- `1.month.ago` s’écrit `Time.current.months_ago(1)`.
 - `assert_equal` échoue avec le texte sur deux lignes de Minitest&nbsp;; un
   instantané de test qui passe ne change pas.
 - `cybertrain generate authentication`, relancé, écrit les tests en forme

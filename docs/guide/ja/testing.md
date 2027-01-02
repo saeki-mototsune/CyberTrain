@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 1009c85e3ff9c4a5f4c87e99394e001252296ba8fee31618e67698a7ef533f05
+source_sha256: 771cbd15663f6a8619ac68f35ccd7829c0f5ff737ac5786fc404af3ba74ec01f
 ---
 # アプリをテストする
 
@@ -333,9 +333,9 @@ test "the cache entry expires" do
 end
 ```
 
-`travel_to(time)`、`travel(seconds)`、`freeze_time`、`travel_back` は Rails のヘルパーです：どれも時計を止め、1 秒未満の部分を落とします。ブロックを渡すと、ブロックが終わったとき（例外が起きたときも）元の時刻に戻り、渡さなければ `travel_back` かテストの終わりまで移動したままです。フレームワークが時刻を記録するものはすべてこれに従います：`Time.current`、テストプログラムの中の `Time.now`、レコードのタイムスタンプ、キャッシュの有効期限、レート制限、セッションの寿命、ジョブの `run_at`、トークンの有効期限、スケジューラー。待ちとタイムアウト（ストリームの読み取り、受信者）は実時間のままなので、時計を止めても待ちが止まったままになることはありません。本番では `Time.now` はシステムの時計です：移動に従うべきコードは、Rails が勧めるとおり `Time.current` を読みます。`Time.now` は組み込みのものと同じくプロセスの `TZ` での現地時刻を返し、`Time.current` は UTC です。`travel_to` が取るのは Time で、Date は取りません。`Time.zone.local` もありません：瞬間は `Time.utc(...)` で書いてください。スケジューラーは覚えていること（最後の回復、次の実行時刻）をタイムトラベルの間も持ち続けます。スケジューラーやワーカーのスレッドが動いている間にタイムトラベルするテストはサポートしていません。
+`travel_to(time)`、`travel(seconds)`、`freeze_time`、`travel_back` は Rails のヘルパーです：どれも時計を止め、1 秒未満の部分を落とします。ブロックを渡すと、ブロックが終わったとき（例外が起きたときも）元の時刻に戻り、渡さなければ `travel_back` かテストの終わりまで移動したままです。フレームワークが時刻を記録するものはすべてこれに従います：`Time.current`、テストプログラムの中の `Time.now`、レコードのタイムスタンプ、キャッシュの有効期限、レート制限、セッションの寿命、ジョブの `run_at`、トークンの有効期限、スケジューラー。待ちとタイムアウト（ストリームの読み取り、受信者）は実時間のままなので、時計を止めても待ちが止まったままになることはありません。本番では `Time.now` はシステムの時計です：移動に従うべきコードは、Rails が勧めるとおり `Time.current` を読みます。`Time.now` は組み込みのものと同じくプロセスの `TZ` での現地時刻を返し、`Time.current` は UTC です。`travel_to` が取るのは Time で、Date は取りません。瞬間は `Time.utc(...)` か `Time.zone.local(...)` で書いてください。スケジューラーは覚えていること（最後の回復、次の実行時刻）をタイムトラベルの間も持ち続けます。スケジューラーやワーカーのスレッドが動いている間にタイムトラベルするテストはサポートしていません。
 
-期間は Integer の秒です：`5.minutes` は `300` で、`2.weeks.ago` と `3.days.from_now` は時計の上の Time を返します。`1.month` はありません（1 か月には秒での長さがありません）：実行されたときに `NoMethodError` になります。Time のカレンダーのメソッドを使ってください：`Time.current.months_ago(1)`、`advance(months: 1)`、`beginning_of_day`、`end_of_month`、`yesterday`（[時刻とタイムゾーン](models.md#times-and-the-time-zone)）。`advance` は時、分、秒をカレンダーの部分のあとに経過時間として足し、Integer を取ります。実時間の時計はマイクロ秒を保ちます。
+期間は Integer の秒です：`5.minutes` は `300` で、`2.weeks.ago` と `3.days.from_now` は時計の上の Time を返します。`1.month.ago` はカレンダーでの 1 か月前です。壁時計の時刻で考えるところでは、Time のカレンダーのメソッドを使ってください：`advance(months: 1)`、`beginning_of_day`、`end_of_month`、`yesterday`（[時刻とタイムゾーン](models.md#times-and-the-time-zone)）。`advance` は時、分、秒をカレンダーの部分のあとに経過時間として足し、Integer を取ります。実時間の時計はマイクロ秒を保ちます。
 
 ## ストリームとコンポーネントのテスト
 

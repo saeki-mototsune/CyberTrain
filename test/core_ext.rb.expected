@@ -10,5 +10,7 @@ ok   numbers of bytes
 ok   the keys of a Hash
 ok   to_query
 ok   to_fs, in Time.zone for a UTC Time
+ok   calendar months and years
+ok   Time.zone's times are UTC, read in the zone by in_time_zone
 ok   an Array's objects keep their class
-12 tests, 88 assertions, 0 failures
+14 tests, 105 assertions, 0 failures

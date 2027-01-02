@@ -34,6 +34,7 @@
 # A write whose `name=value` (signed or sealed, percent-encoded: as sent) is over 4096
 # bytes raises Session::CookieOverflow, as Rails does, instead of sending a
 # cookie the browser would silently drop.
+require "cybertrain/calendar_span"
 require "base64"
 require "cybertrain/cast"
 require "cybertrain/clock"
@@ -311,6 +312,7 @@ module Cybertrain
       case value
       when nil, false then return Cast.time_or_nil(nil)
       when Integer then return Clock.now + value if value < EPOCH_FROM
+      when CalendarSpan then return value.from_now
       end
       text = value.is_a?(Date) ? value.to_s : value
       time = Cast.time_or_nil(text)
@@ -319,7 +321,7 @@ module Cybertrain
       shown = value.class.name.to_s
       shown = value.to_s if value.is_a?(Integer) || value.is_a?(Float)
       shown = value.inspect if value.is_a?(String)
-      message = "cookies: expires: takes a Time, a Date or a duration (1.hour), not #{shown}"
+      message = "cookies: expires: takes a Time, a Date or a duration (1.hour, 1.month), not #{shown}"
       raise ArgumentError, message
     end
 
