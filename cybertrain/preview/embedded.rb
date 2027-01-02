@@ -31,7 +31,8 @@ module Cybertrain
       # @api public
       ALWAYS_RENAMED = %i[I18n ActiveSupport ActiveModel ActiveRecord ActiveJob ActionMailer ActionDispatch
                           ActionController AbstractController Arel Rails ViewComponent ApplicationController ApplicationHelpers
-                          ApplicationHelper ApplicationRecord ApplicationJob ApplicationMailer].freeze
+                          ApplicationHelper ApplicationRecord ApplicationJob ApplicationMailer
+                          DATE_FORMATS].freeze
       PREFIX = "Cybertrain".freeze
 
       # The framework file that starts everything, and the test database's

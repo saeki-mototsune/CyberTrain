@@ -16,4 +16,4 @@ ok   a constant set to an equal value is no clash
 ok   what cannot be kept apart in a core class is an error
 ok   a file with a syntax error is left for Ruby to report
 ok   a load that cannot work is refused before anything is loaded
-18 tests, 110 assertions, 0 failures
+18 tests, 111 assertions, 0 failures
