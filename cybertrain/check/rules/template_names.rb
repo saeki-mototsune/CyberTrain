@@ -35,6 +35,7 @@ module Cybertrain
             next if !call.recv.nil? || app.render_sites.component_of(key)&.view_methods&.include?(call.name)
 
             address(findings, source, call)
+            next rendered(findings, source, call) if call.name == "render"
             taken = HelperOptions.taken_by(call.name)
             next refused(findings, source, call, taken) if taken
 
@@ -50,14 +51,23 @@ module Cybertrain
 
         # The helper raises for an option of another name, nil or not. Beside
         # a `**hash` or a computed key, which may hold anything, nothing is said.
-        def self.refused(findings, source, call, taken)
+        def self.refused(findings, source, call, taken, remedy = "drop it, or write the tag itself")
           return unless call.kwarg_names.all? { |name| name.is_a?(String) && name.match?(/\A[a-z_]\w*\z/) }
 
           call.kwarg_names.each_with_index do |name, at|
             next if taken.include?(name.downcase)
 
-            unread(findings, source, call, name, call.kwarg_ats[at], taken, "does not take")
+            unread(findings, source, call, name, call.kwarg_ats[at], taken, "does not take", remedy)
           end
+        end
+
+        # `render partial: "x", post: @post`: what is no option of it is no local
+        # of the partial either.
+        def self.rendered(findings, source, call)
+          names = call.kwarg_names
+          return unless call.args.empty? && names.include?("partial") && !names.include?("component")
+
+          refused(findings, source, call, Template::Helpers::RENDER_OPTIONS, "put it into locals: { ... }")
         end
 
         # `link_to "x", { action: :index, "host" => "a.example" }`: a key
@@ -80,20 +90,20 @@ module Cybertrain
           end
         end
 
-        def self.unread(findings, source, call, name, at, known, verb)
+        def self.unread(findings, source, call, name, at, known, verb, remedy = "drop it, or write the tag itself")
           span = source.name_span(at, name) || source.span(at)
           near = Check.similar(name, known)
           close = Check.nearest(name, near)
           fixes = []
           replaces = close && span.from != span.to && !call.kwarg_names.include?(close)
           fixes << Fix.replace("use #{close}:", span, close) if replaces
-          fixes << Fix.hint(known.empty? ? "drop it" : "drop it, or write the tag itself")
+          fixes << Fix.hint(known.empty? ? "drop it" : remedy)
           takes = known.empty? ? "it takes none" : "it takes #{known.sort.map { |each| "#{each}:" }.join(", ")}"
           findings.add("template-ignored-argument", span, "#{call.name} #{verb} #{name}: (#{takes})",
                        did_you_mean: near, fixes: fixes)
         end
 
-        private_class_method :options, :address, :unread, :refused
+        private_class_method :options, :address, :unread, :refused, :rendered
 
         # template-unassigned-ivar, in one template.
         class Unassigned

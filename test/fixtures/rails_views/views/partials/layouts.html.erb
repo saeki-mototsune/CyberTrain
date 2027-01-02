@@ -1,0 +1,5 @@
+<%= render partial: "row", layout: "slot", locals: { word: "w" } %>
+<%= render partial: "partials/row", layout: "partials/box", locals: { word: "w", heading: "H" } %>
+<%= render partial: "row", layout: nil, locals: { word: "w" } %>
+<%= render partial: "slot", layout: "slot" %>
+<%= render partial: "entry_of", object: "o", layout: "box", locals: { heading: "H" } %>

@@ -34,7 +34,8 @@ ok   the helpers' names are the generator's reserved ones
 ok   the form builder's methods are those it answers
 ok   what the block of a label or of a collection's boxes gets answers a few methods
 ok   the options a field refuses are those that raise
+ok   the options of render partial: are those it takes
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-39 tests, 769 assertions, 0 failures
+40 tests, 768 assertions, 0 failures

@@ -289,7 +289,7 @@ end
 test "**options takes the locals a locals: comment does not name" do
   assert_equal "1[:q, :r]23", scope_render("<%= render \"rest\", a: 1, q: 2, r: 3 %>")
   assert_equal "1[]1", scope_render("<%= render \"rest\", a: 1 %>")
-  assert_equal "5[:rest_item_counter]", scope_render("<%= render partial: \"rest_item\", collection: [5] %>")
+  assert_equal "5[:rest_item_counter, :rest_item_iteration]", scope_render("<%= render partial: \"rest_item\", collection: [5] %>")
   assert_equal "01", scope_render("<%= render partial: \"numbered\", collection: items %>")
   assert_equal "ab", scope_render("<%= render partial: \"named\", collection: items %>")
 end
@@ -298,7 +298,7 @@ test "local_assigns has the locals a template was given" do
   assert_equal "2true92", scope_render("<%= render \"asks\", x: nil, y: 2 %>")
   assert_equal "false9", scope_render("<%= render \"asks\" %>")
   assert_equal "[:x]false9", scope_render("<%= render \"passes\", x: 1 %>")
-  assert_equal "[:counts, :counts_counter]", scope_render("<%= render partial: \"counts\", collection: [5] %>")
+  assert_equal "[:counts, :counts_counter, :counts_iteration]", scope_render("<%= render partial: \"counts\", collection: [5] %>")
   assert_equal "0", scope_render("<%= local_assigns.size %>")
 end
 

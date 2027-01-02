@@ -1,0 +1,5 @@
+<%= render partial: "maybe", object: nil, as: :word %>
+<%= render partial: "maybe", object: false, as: "word" %>
+<%= render partial: "shared/note", object: "o", as: :text %>
+<%= render partial: "row", object: "o", as: :word, locals: { word: "lost" } %>
+<%= render partial: "posts/post", object: post %>

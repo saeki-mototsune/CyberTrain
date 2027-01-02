@@ -82,6 +82,24 @@ module Cybertrain
         end
       end
 
+      # For `render collection:, cached:` (render_helpers.rb).
+      # @api private
+      def keep_partials__cache? = Cybertrain.config.perform_caching
+
+      # @api private
+      def partial_key__cache(template, digest, seed)
+        Helpers.fragment_key(template, digest, Helpers.fragment_part(seed))
+      end
+
+      # @api private
+      def read_partial__cache(key) = Cybertrain::Cache.read(key)
+
+      # @api private
+      def write_partial__cache(key, html)
+        Cybertrain::Cache.write(key, html)
+        nil
+      end
+
       # `views/posts/show:1a2b3c4d/posts/3-20261215090000000000`; the
       # template's extensions dropped, no digest part with skip_digest:.
       def self.fragment_key(template, digest, part)

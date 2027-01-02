@@ -1,3 +1,78 @@
+=== partials/block_arguments
+<li>0:apple</li><li>1:&lt;fig&gt;</li><li>2:cherry</li>
+
+<li>2</li><li>2</li>
+
+<li>d0</li><li>d0</li><li>d0</li>
+
+=== partials/block_lambda
+<li>0-apple</li><li>1-&lt;fig&gt;</li><li>2-cherry</li>
+
+<div>
+  <h1>8</h1>
+  4
+</div>
+
+=== partials/block_nested
+<div><div>
+  <h1>Inner</h1>
+  (Ann)
+</div>
+</div>
+
+{<div>
+  <h1>In</h1>
+  Tea &amp; &lt;b&gt;cake&lt;/b&gt;
+</div>
+}[|]
+
+
+<div>
+  <h1>apple</h1>
+  APPLE
+</div>
+<div>
+  <h1>&lt;fig&gt;</h1>
+  &lt;FIG&gt;
+</div>
+<div>
+  <h1>cherry</h1>
+  CHERRY
+</div>
+
+=== partials/block_object
+[one|]
+
+given
+
+=== partials/block_of_a_name
+<div>
+  <h1>H</h1>
+  Ann & the quick brown fox
+</div>
+
+<div>
+  <h1>H</h1>
+  braces
+</div>
+
+<div>
+  <h1>H</h1>
+  in a Hash
+</div>
+
+<b>x</b>/x
+
+<small>no yield</small>
+
+=== partials/block_state
+
+[5|AB]
+
+2 5 AB
+2021ABPQ
+
+21 ABPQ
 === partials/collection
 <ul>
   <li class="even">0 apple</li>
@@ -12,6 +87,21 @@
 0/a/-
 1/b/-
 
+=== partials/collection_cached
+<li class="even">0 apple</li>
+<li class="odd">1 &lt;fig&gt;</li>
+<li class="even">2 cherry</li>
+
+<li class="even">0 apple</li>
+<li class="odd">1 &lt;fig&gt;</li>
+<li class="even">2 cherry</li>
+
+<p>x</p>
+
+<li class="even">0 apple</li>
+<li class="odd">1 &lt;fig&gt;</li>
+<li class="even">2 cherry</li>
+
 === partials/collection_empty
 []
 === partials/collection_empty_is_nil
@@ -20,6 +110,30 @@ nothing here
 apple, 0 3 true
 &lt;fig&gt;, 1 3 false
 cherry. 2 3 false
+
+=== partials/collection_kinds
+<li class="even">0 1</li>
+<li class="odd">1 2</li>
+<li class="even">2 3</li>
+
+0/tea/-
+1/milk/-
+
+nil
+no pairs
+<li class="even">0 apple</li>
+<li class="odd">1 &lt;fig&gt;</li>
+<li class="even">2 cherry</li>
+
+=== partials/collection_layout
+<p class="0"><p>apple</p>
+</p>
+<hr>
+<p class="1"><p>&lt;fig&gt;</p>
+</p>
+<hr>
+<p class="2"><p>cherry</p>
+</p>
 
 === partials/collection_locals
 <b class="a">apple of 3</b>
@@ -32,6 +146,31 @@ cherry. 2 3 false
 <li class="odd">1 &lt;fig&gt;</li>
 <hr>
 <li class="even">2 cherry</li>
+
+=== partials/collection_spacer_locals
+<b class="a">apple of 3</b>
+<hr class="a">
+<b class="a">&lt;fig&gt; of 3</b>
+<hr class="a">
+<b class="a">cherry of 3</b>
+
+=== partials/collection_strict
+apple;
+&lt;fig&gt;;
+cherry
+
+apple.
+&lt;fig&gt;.
+cherry.
+
+=== partials/formats
+&lt; html
+
+t & text
+
+t & text
+
+<p>w</p>
 
 === partials/forms_of_render
 <p>Ann</p>
@@ -60,6 +199,29 @@ cherry. 2 3 false
 <p>last</p>
 
 printed
+=== partials/layouts
+[<p>w</p>
+|<p>w</p>
+]
+
+<div>
+  <h1>H</h1>
+  <p>w</p>
+
+</div>
+
+<p>w</p>
+
+[[|]
+|[|]
+]
+
+<div>
+  <h1>H</h1>
+  entry o
+
+</div>
+
 === partials/nil_local
 given
 
@@ -70,12 +232,56 @@ entry given
 
 thing given 1
 
+=== partials/objects
+given
+
+given
+
+<small>o</small>
+
+<p>o</p>
+
+<i>Tea &amp; &lt;b&gt;</i>
+
 === partials/partial_and_a_layout
 <div>
   <h1>H</h1>
   <p>w</p>
 
 </div>
+
+=== partials/records
+<i>Tea &amp; &lt;b&gt;</i>
+
+<i>Tea &amp; &lt;b&gt; n</i>
+
+<i>Ann, 0 of 2</i>
+<i>Bo &lt;3&gt;, 1 of 2</i>
+
+<i>Ann, 0 of 2 n</i>
+<i>Bo &lt;3&gt;, 1 of 2 n</i>
+
+<i>Tea &amp; &lt;b&gt;</i>
+
+<i>Ann, 0 of 2 n</i>
+<i>Bo &lt;3&gt;, 1 of 2 n</i>
+
+<i>Ann, 0 of 2</i>
+<hr>
+<i>Bo &lt;3&gt;, 1 of 2</i>
+
+<h2>Ann</h2>
+<h2>Bo &lt;3&gt;</h2>
+
+[<i>Tea &amp; &lt;b&gt;</i>
+|<i>Tea &amp; &lt;b&gt;</i>
+]
+
+<i>Ann, 0 of 2</i>
+<i>Bo &lt;3&gt;, 1 of 2</i>
+
+<h2>Ann</h2>
+<h2>Bo &lt;3&gt;</h2>
 
 === partials/recursive
 <ul><li>a<ul><li>b</li></ul>
@@ -92,3 +298,7 @@ none|none|
   <p>Ann</p>
 
 </div>
+=== partials/yield_without_a_block
+[|E]
+[|E]
+

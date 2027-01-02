@@ -1,0 +1,10 @@
+ok   a block sees the variables where it is written, and its errors name its own line
+ok   yield gives the block its arguments
+ok   a lambda yields to the block of the partial it is written in
+ok   a block leaves for `next`, not for `break`
+ok   options that render has not, or not together, raise by name
+ok   strict locals of a partial and of its layout
+ok   formats: takes the partial's file, and holds for what that renders
+ok   cached: keeps each item's HTML under the item, or what a lambda makes of it
+ok   cached: renders every time while perform_caching is off
+9 tests, 39 assertions, 0 failures

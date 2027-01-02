@@ -8,6 +8,7 @@ ok   require "cybertrain/streams" accepts the views
 ok   require "cybertrain" alone does not: the stream helpers are a package's
 ok   a helper's name in any literal is text, and a call in its interpolation
 ok   a helper given as a method is a call of it
+ok   the kept partials of a collection need cybertrain/cache
 ok   turbo_frame_tag and dom_id need no line and no package
 ok   the catalog knows which package holds a subsystem
 ok   the catalog knows the agent access's package, its line in bin/gen.rb and the packages' generators
@@ -16,4 +17,4 @@ ok   a commented-out line does not count
 app/controllers/sessions_controller.rb:3: rate_limit needs require "cybertrain/rate_limit" in bin/shop.rb
 ok   a controller's rate_limit without cybertrain/rate_limit is refused
 ok   with no bin/NAME.rb nothing is refused
-13 tests, 53 assertions, 0 failures
+14 tests, 55 assertions, 0 failures

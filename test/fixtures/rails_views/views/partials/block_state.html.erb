@@ -1,0 +1,5 @@
+<% content_for :extra, "A" %><% count = 1 %>
+<%= render "slot" do %><% content_for :extra, "B" %><% count += 1 %><% @count = 5 %><%= @count %><% end %>
+<%= count %> <%= @count %> <%= content_for(:extra) %>
+<%= render "sets" do %><%= @count %><% @count += 1 %><% content_for :extra, "Q" %><% end %>
+<%= @count %> <%= content_for(:extra) %>

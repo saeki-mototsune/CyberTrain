@@ -1,0 +1,4 @@
+<%= render partial: "note", formats: [:html], locals: { text: "<" } %>
+<%= render partial: "note", formats: :text, locals: { text: "t" } %>
+<%= render partial: "note", formats: [:text, :html], locals: { text: "t" } %>
+<%= render partial: "row", formats: [:json, :html], locals: { word: "w" } %>

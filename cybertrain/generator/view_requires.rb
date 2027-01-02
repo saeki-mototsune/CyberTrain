@@ -34,6 +34,10 @@ module Cybertrain
     # Spinel compiles it against the no-op of ActiveSupport::Concern, with
     # no warning, and the binary would limit nothing.
     module ViewRequires
+      # Among the missing helpers, `cached:` of `render partial:, collection:`,
+      # which needs the cache.
+      KEPT = "cached:"
+
       # Every refusal for the application at `root`, in file and line
       # order; empty when the views need nothing bin/NAME.rb lacks.
       # @param root [String]
@@ -52,6 +56,7 @@ module Cybertrain
         FeatureCatalog.view_helpers.each do |helper|
           missing << helper unless loaded.include?(FeatureCatalog.helper_subsystem(helper))
         end
+        missing << KEPT unless loaded.include?("cache")
         return out if missing.empty?
 
         %w[app/views app/components].each do |dir|
@@ -178,6 +183,7 @@ module Cybertrain
         lexer = Template::ExprLexer.new(code, path, line, 0, Template::LocalNames.new)
         before = ""
         named = false # behind `method(`
+        render = KeptRender.new
         while true
           token = next_token(lexer)
           kind = token.tok_kind
@@ -185,6 +191,9 @@ module Cybertrain
 
           at = line + newlines(code, 0, token.tok_at)
           text = token.tok_text
+          if render.keeps?(kind, text, before, at) && missing.include?(KEPT)
+            out << "#{path}:#{render.line}: cached: of render needs #{FeatureCatalog.requirement("cache", name)}"
+          end
           if kind == :ident || (kind == :sym && named)
             if before != "." && before != "&." && missing.include?(text)
               out << FeatureCatalog.missing_helper_message(path, at, text, name)
@@ -194,6 +203,71 @@ module Cybertrain
           end
           named = text == "(" && before == "method"
           before = kind == :op || text == "method" ? text : ""
+        end
+      end
+
+      # Follows the tokens of a tag for `render partial: "x", collection: list,
+      # cached: true`. Options in another order, in parentheses or not, count;
+      # those of another call, of `locals:` or behind a name do not.
+      class KeptRender
+        # The line of the `cached:`.
+        attr_reader :line
+
+        def initialize
+          @line = 0
+          @state = :outside # then :called, :options
+          @depth = 0
+          @list = false
+          @asked = false
+          @cached = false
+        end
+
+        # Whether the token ends the options that keep the items' partials:
+        # said once, at the value of the last of the two.
+        # @return [Boolean]
+        def keeps?(kind, text, before, at)
+          if kind == :ident && text == "render" && before != "." && before != "&."
+            @state = :called
+            @depth = 0
+            @list = false
+            @asked = false
+            @cached = false
+            return false
+          end
+          return false if @state == :outside
+
+          if @state == :called
+            return false if kind == :op && text == "("
+
+            @state = kind == :label ? :options : :outside
+            return false if @state == :outside
+          end
+          option(kind, text, at)
+          return false unless @list && @cached
+
+          @state = :outside
+          true
+        end
+
+        private
+
+        def option(kind, text, at)
+          if @asked
+            @asked = false
+            @cached = text != "false" && text != "nil"
+          end
+          if kind == :op
+            @depth += 1 if ["(", "[", "{"].include?(text)
+            @depth -= 1 if [")", "]", "}"].include?(text)
+            @state = :outside if @depth < 0
+          elsif kind == :label && @depth == 0
+            @list = true if text == "collection"
+            if text == "cached"
+              @asked = true
+              @line = at
+            end
+          end
+          nil
         end
       end
 

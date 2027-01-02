@@ -76,7 +76,7 @@ module Cybertrain
           "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, %w[include_seconds scope locale]],
           "token_list" => [0, 99, ANY],
           "time_tag" => [1, 2, ANY], "translate" => [1, 1, ANY],
-          "truncate" => [1, 1, %w[length omission separator escape]], "turbo_frame_tag" => [1, 1, %w[src loading target class data]],
+          "truncate" => [1, 1, %w[length omission separator escape]], "turbo_frame_tag" => [1, 99, ANY],
           "turbo_stream" => [0, 0, []], "turbo_stream_from" => [0, 99, ANY],
           "turbo_stream_action_tag" => [1, 1, ANY], "turbo_stream_refresh_tag" => [0, 0, ANY],
           "turbo_refreshes_with" => [0, 0, %w[method scroll]], "turbo_refresh_method_tag" => [0, 1, []],
@@ -107,10 +107,17 @@ module Cybertrain
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper
           render_given render_helper render_keywords
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper
-          string_url text_arg to_html yield loop partial_html render_collection render_records
+          string_url text_arg to_html yield loop partial_html
+          render_options__partials render_value__partials known_options__partials! one_block__partials!
+          as_name__partials spacer_name__partials with_object__partials formats__partials
+          chosen_format__partials found_partial__partials render_named__partials render_locals__partials
+          render_list__partials record_partial_local__partials item_in__partials kept_item__partials
+          lasting_item__partials keep_partials__cache? partial_key__cache read_partial__cache
+          write_partial__cache frame_id__partials frame_words__partials enter_block__partials
+          leave_block__partials
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
-          polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
+          polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_item
           dom_id_of__form path_of__form record_of__form partial_env render_partial_scope route_or_hint
           form_with__forms form_for__forms misnamed_form_options__forms! form_names__forms
           form_id__forms assigned_record__forms nested_fields__forms child_index__forms
@@ -198,6 +205,10 @@ module Cybertrain
 
         # simple_format's own, which come behind the attributes.
         FORMAT_OPTIONS = %w[sanitize wrapper_tag sanitize_options].freeze
+
+        # What `render partial:` takes: RENDER_OPTIONS of
+        # cybertrain/template/render_helpers.rb.
+        RENDER_OPTIONS = %w[partial layout locals object as collection spacer_template cached formats].freeze
 
         # The helpers that ignore a keyword, or an argument too many, that
         # they do not know; the others raise.

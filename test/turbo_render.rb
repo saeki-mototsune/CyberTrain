@@ -51,9 +51,24 @@ test "turbo_frame_tag with a record and options" do
   # class: and data: as on any tag.
   assert_equal "<turbo-frame id=\"t\" class=\"c\" data-turbo-action=\"advance\"></turbo-frame>",
                turbo_inline("<%= turbo_frame_tag \"t\", class: \"c\", data: { turbo_action: \"advance\" } %>")
-  assert_equal "articles/inline:1: unknown keyword 'lazy' for 'turbo_frame_tag' (known: src, loading, target, class, data)",
-               turbo_inline_error("<%= turbo_frame_tag \"t\", lazy: true %>")
-  assert_equal "articles/inline:1: wrong number of arguments for 'turbo_frame_tag' (given 0, expected 1)", turbo_inline_error("<%= turbo_frame_tag %>")
+  # Any other attribute too; test/rails_views.rb compares them with turbo-rails.
+  assert_equal "<turbo-frame id=\"watch_article_3\" refresh=\"morph\"></turbo-frame>",
+               turbo_inline("<%= turbo_frame_tag article, :watch, refresh: :morph %>")
+end
+
+test "ids that turbo_frame_tag refuses" do
+  place = "articles/inline:1:"
+  assert_equal "#{place} turbo_frame_tag needs an id: a record, or a name", turbo_inline_error("<%= turbo_frame_tag %>")
+  assert_equal "#{place} turbo_frame_tag takes its id as the first argument, not as id:",
+               turbo_inline_error("<%= turbo_frame_tag \"a\", id: \"b\" %>")
+  assert_equal "#{place} wrong number of arguments for 'turbo_frame_tag' (given 3, expected 1..2)",
+               turbo_inline_error("<%= turbo_frame_tag article, :a, :b %>")
+  first = "#{place} turbo_frame_tag takes a record as its first argument, and then a prefix: turbo_frame_tag post, :comments"
+  assert_equal first, turbo_inline_error("<%= turbo_frame_tag \"a\", article %>")
+  assert_equal first, turbo_inline_error("<%= turbo_frame_tag [article, :a] %>")
+  assert_equal "#{place} turbo_frame_tag takes its attributes without braces: turbo_frame_tag \"tray\", class: \"x\"",
+               turbo_inline_error("<%= turbo_frame_tag \"a\", { class: \"b\" } %>")
+  assert_equal "#{place} invalid attribute name 'a b'", turbo_inline_error("<%= turbo_frame_tag \"a\", \"a b\": 1 %>")
 end
 
 class TurboRenderController < Cybertrain::Controller

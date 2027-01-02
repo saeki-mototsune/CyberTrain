@@ -56,6 +56,14 @@ module Cybertrain
         raise RuntimeError, message
       end
 
+      # Around the block of a partial that a component's template renders: the
+      # names in it are the component's again.
+      # @api private
+      def enter_block__partials = nil
+
+      # @api private
+      def leave_block__partials = nil
+
       # Whether helper_call answers the name, found out without calling it.
       def helper_defined?(name, interp, env)
         false
@@ -110,6 +118,8 @@ module Cybertrain
         @last_error = ""
         # The call of the helper that runs (item_value__forms).
         @helper_node = INode::LEAF
+        # What `yield` prints in the template that renders now.
+        @given = Yielded::NONE
         # Whether <%= %> escapes: false while a `.text.erb` template
         # renders (a mail's text part, docs/design.md D98), as Rails leaves
         # text/plain unescaped.
@@ -146,7 +156,8 @@ module Cybertrain
       # partials, components, mailer views), so this is where the telemetry
       # sink is told of them (docs/design.md D220): one question to it when
       # it observes none.
-      def render(template, env)
+      # given: what its `yield` prints, in a partial with a block or a layout.
+      def render(template, env, given = Yielded::NONE)
         # A `break` left the block that a helper still renders for.
         return String.new if @flow != 0
 
@@ -163,6 +174,8 @@ module Cybertrain
         saved_escape = @escape
         saved_tracks = @tracks
         saved_stack = @stack
+        saved_given = @given
+        @given = given
         @tracks = template.tracks_blocks?
         @stack = BlockStack.new if @tracks
         note_given(template.later_names, env) unless template.later_names.empty?
@@ -190,6 +203,7 @@ module Cybertrain
           @escape = saved_escape
           @tracks = saved_tracks
           @stack = saved_stack
+          @given = saved_given
         end
         result
       end
@@ -215,7 +229,8 @@ module Cybertrain
       # Renders a helper block's body, binding its first block parameter
       # (`|f|`) to arg; the environment is restored afterwards, also when the
       # body raises, as a `rescue` may go on from there.
-      def capture(block, env, arg = nil)
+      # list: all the arguments, for a block that takes more than one.
+      def capture(block, env, arg = nil, list = nil)
         return String.new if @flow != 0
 
         names = block.inames
@@ -226,7 +241,8 @@ module Cybertrain
         saved_out = @out
         @out = String.new
         begin
-          if block.ib.ikind == INode::K_PARAMS || names.size > 1
+          if !list.nil? then bind_arguments(block, env, list)
+          elsif block.ib.ikind == INode::K_PARAMS || names.size > 1
             # Without one a lambda (`&f`) is called with none.
             args = []
             args << arg unless arg.nil?
@@ -855,12 +871,8 @@ module Cybertrain
       end
 
       def eval_helper_call(n, env)
-        if n.istr == "yield"
-          key = n.ikids.empty? ? "__content" : "__content_#{to_s_value(eval_expr(n.ikids[0], env))}"
-          content = env[key]
-          # As Rails: a slot that nothing filled is an empty text, not nil.
-          return content.nil? ? SafeString.of("") : content
-        end
+        return eval_yield(n, env) if n.istr == "yield"
+
         block = n.ib.ikind == INode::K_NONE ? nil : call_block_of(n, env)
         v = call_helper(n.istr, eval_args(n, env), eval_kwargs(n, env), block, n, env)
         @flow == 0 ? v : end_flow
@@ -1971,6 +1983,7 @@ module Cybertrain
 end
 
 require "cybertrain/template/rare_values"
+require "cybertrain/template/yielded"
 require "cybertrain/template/value_methods"
 require "cybertrain/template/control"
 require "cybertrain/template/pattern_methods"

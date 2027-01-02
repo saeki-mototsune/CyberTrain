@@ -36,6 +36,16 @@ module Cybertrain
         raise ArgumentError, "a method's name or a lambda is expected, got #{FormBuilder.value_text(how)}"
       end
 
+      # The items of `render collection:`.
+      # @api private
+      def list_items__partials(value)
+        case value
+        when nil, Array, Hash, Range then return splat_items(value, @helper_node)
+        when Cybertrain::Errors then return value.objects
+        end
+        raise ArgumentError, "render collection: must be an Array, got #{FormBuilder.value_text(value)}"
+      end
+
       # What a lambda without a parameter gives.
       # @api private
       def lambda_value__forms(closure) = call_closure(closure, @no_args, @helper_node)
@@ -329,7 +339,7 @@ module Cybertrain
       # --- lambdas ------------------------------------------------------------------
 
       def make_closure(n, env)
-        closure = Closure.new(n, env, @stack, @name, @digest)
+        closure = Closure.new(n, env, @stack, @name, @digest, @given)
         @stack.stack_closures << closure if closure.open_scopes > 0
         closure
       end

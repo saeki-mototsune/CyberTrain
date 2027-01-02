@@ -9,11 +9,12 @@
 #   script/rails-view-parity --check          compare them, and write nothing
 #   script/rails-view-parity --print CASE...  print what Rails renders, e.g. blocks/destructuring
 #
-# It needs Ruby 3.2 or newer, Action View 8.1 and the MIME types of Action Pack,
-# which are installed by hand;
+# It needs Ruby 3.2 or newer, Action View 8.1, the MIME types of Action Pack and
+# turbo-rails for its one helper, which are installed by hand;
 # nothing in the gate or CI runs it:
 #
 #   gem install --no-document --install-dir DIR actionpack -v 8.1.1
+#   gem install --no-document --install-dir DIR --ignore-dependencies turbo-rails -v 2.0.23
 #   GEM_HOME=DIR GEM_PATH=DIR script/rails-view-parity
 #
 # Exit status 1 when --check finds a difference or a template raises in Rails.
@@ -27,6 +28,9 @@ begin
 rescue Gem::MissingSpecError
   abort "Action View #{RAILS} is not installed: see the top of script/rails-view-parity"
 end
+# Only a file of it is read, as the gem asks for the whole of Rails.
+TURBO = Gem::Specification.find_all_by_name("turbo-rails", "~> 2.0.0").max_by(&:version)
+abort "turbo-rails 2.0 is not installed: see the top of script/rails-view-parity" if TURBO.nil?
 require "logger"
 require "active_support/all"
 require "action_view"
@@ -84,6 +88,7 @@ class RailsViewPost
   def persisted? = !id.nil?
   def to_key = id && [id]
   def to_param = id&.to_s
+  def to_partial_path = "posts/post"
   def cover = nil
 end
 
@@ -92,8 +97,11 @@ ROUTES.draw do
   resources(:posts) { resources :posts }
   namespace(:admin) { resources :posts }
 end
+module Turbo; end
+load "#{TURBO.full_gem_path}/app/helpers/turbo/frames_helper.rb"
 # As the railties put them together.
 VIEW = Class.new(ActionView::Base.with_empty_template_cache) do
+  include Turbo::FramesHelper
   include ROUTES.url_helpers
   include ActionView::RoutingUrlFor
 end

@@ -41,8 +41,6 @@ module Cybertrain
       # number.human.storage_units.units.* after the byte, as
       # NumberHelper::SIZE_UNITS lists them.
       STORAGE_UNIT_KEYS = ["kb", "mb", "gb", "tb", "pb", "eb"].freeze
-      # The keywords turbo_frame_tag takes.
-      TURBO_FRAME_KEYWORDS = %w[src loading target class data]
       # The elements of SVG that `tag.path` and the like close at once when
       # they have no content, as Action View's TagBuilder does.
       SELF_CLOSING = %w[animate animateMotion animateTransform circle ellipse line path polygon polyline rect set stop
@@ -135,14 +133,16 @@ module Cybertrain
         end
         out = +""
         base = partial_env(env)
+        turn = one ? PartialIteration::NONE : PartialIteration.new(records.size)
         i = 0
         while i < records.size
           record = records[i]
           out << between if i > 0
           name = "#{record_name__render(record)}#{extension}"
           local = as_name.empty? ? record_partial_local(record) : as_name
-          html = render_item(name, local, record, one ? -1 : i, locals, interp, base)
+          html = render_item(name, local, record, turn, locals, "", interp, base)
           out << html.to_s
+          turn.next_turn
           i += 1
         end
         out
@@ -158,6 +158,11 @@ module Cybertrain
         @components.pop
         nil
       end
+
+      # Takes off what render_partial_scope put on the stack, and puts it back.
+      def enter_block__partials = component_pop
+
+      def leave_block__partials = component_push(Component.new)
 
       # The names #helper_call answers itself (script/check-reserved-names holds
       # the list to its `when`s).
@@ -1108,8 +1113,10 @@ module Cybertrain
       # text view (`format` "text", Views.render_mailer_view) it is
       # "_comment.text.erb", with no fallback to the HTML partial (a missing
       # one is the render's Template::RuntimeError, as any missing partial).
+      # Another format (`render formats: :svg`) has that fallback.
       def partial_file(dir, name, format = "")
-        key = format == "text" ? "#{dir}\ttext" : dir
+        html = format.empty? || format == "html"
+        key = html ? dir : "#{dir}\t#{format}"
         by_name = @partial_files[key]
         if by_name.nil?
           by_name = { "" => "" }
@@ -1120,8 +1127,13 @@ module Cybertrain
         return file unless file.nil?
 
         path = Helpers.partial_path(dir, name)
-        extension = format == "text" ? ".text.erb" : ".html.erb"
-        file = path.end_with?(".erb") ? path : "#{path}#{extension}"
+        file = path
+        unless path.end_with?(".erb")
+          file = "#{path}.#{html ? "html" : format}.erb"
+          unless html || format == "text" || Views.configured_engine.exists?(file)
+            file = "#{path}.html.erb"
+          end
+        end
         by_name[name] = file
         file
       end
@@ -1397,274 +1409,6 @@ module Cybertrain
         return text unless text.empty?
 
         raise ArgumentError, "dom_id expects a record, got #{FormBuilder.value_text(record)}"
-      end
-
-      # --- partials ----------------------------------------
-
-      # `render` in any of its forms.
-      def render_given(args, kwargs, block, interp, env)
-        if args.size == 1 && kwargs.empty?
-          first = args[0]
-          case first
-          when Hash
-            args = []
-            kwargs = render_keywords(first)
-          end
-        end
-        return render_component_helper(kwargs, block, interp, env) if args.empty? && !kwargs["component"].nil?
-
-        render_helper(args, kwargs, interp, env)
-      end
-
-      # `render(options)`: its keywords in a Hash, none of them from text, which
-      # may be a request's (docs/design.md D271).
-      def render_keywords(given)
-        out = Cast.empty_hash
-        given.each_key do |key|
-          name = Key.string_of(key)
-          unless key.is_a?(Symbol)
-            raise ArgumentError, "the option #{name} must not come from text: write '#{name}: value', with a Symbol"
-          end
-
-          out[name] = given[key]
-        end
-        out
-      end
-
-      # render "form", post: @post  /  render partial: "form", locals: { post: @post }
-      # The partial sees the instance variables and the locals it is given
-      # (partial_env), not its caller's; the instance variables it sets and
-      # what it adds with content_for reach the caller. Not named render_partial:
-      # Controller#render_partial returns nil, and two same-named methods
-      # with different return types emptied `kwargs` here once both were in
-      # one program (spikes/NOTES.md rules 34 and 41).
-      #
-      # With collection: (an Array), the partial once per item, as the local
-      # named by as: (the partial's own name by default) with
-      # `<as>_counter` from 0 (to a partial with strict locals only when it
-      # declares it), locals: given to each, and spacer_template: (a
-      # partial) between items; an empty collection gives nil, so that `render(...)
-      # || "none"` says what to show instead. `render
-      # @comments` renders each record's comments/_comment the same way, and
-      # `render @comment` one record.
-      def render_helper(args, kwargs, interp, env)
-        locals = kwargs
-        name = ""
-        if args.empty?
-          name = FormBuilder.value_text(kwargs["partial"])
-          raise ArgumentError, "render needs a partial name" if name.empty?
-
-          given = kwargs["locals"]
-          case given
-          when Hash then locals = HelperOptions.named(given)
-          when nil then locals = Cast.empty_hash
-          else raise ArgumentError, "render locals: must be a Hash"
-          end
-          return render_collection(name, kwargs, locals, interp, env) if kwargs.key?("collection")
-        else
-          first = args[0]
-          case first
-          when Array, Cybertrain::Model
-            helper_arity!("render", args, 1, 1)
-            helper_no_keywords!("render", kwargs)
-            return render_records(first, interp, env)
-          end
-          name = text_arg(args, 0, "render")
-          if args.size > 1
-            helper_arity!("render", args, 1, 2)
-            helper_no_keywords!("render", kwargs)
-            second = args[1]
-            case second
-            when Hash then locals = HelperOptions.named(second)
-            else raise ArgumentError, "render takes a Hash of locals behind the partial's name"
-            end
-          end
-        end
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
-                                                                 FormBuilder.value_text(env["__template_format"])))
-        scope = partial_env(env)
-        names = Array.new(0) { "" }
-        locals.each_key do |key|
-          next if args.empty? && (key == "partial" || key == "locals")
-
-          names << key
-          scope[key] = locals[key]
-        end
-        render_partial_scope(template, names, interp, scope, env)
-      end
-
-      # render partial:, collection:, as:, spacer_template:, locals:.
-      def render_collection(name, kwargs, locals, interp, env)
-        items = kwargs["collection"]
-        case items
-        when Array
-          return nil if items.empty?
-
-          slash = name.rindex("/")
-          as_name = slash.nil? ? name : name[slash + 1, name.size - slash - 1].to_s
-          as_name = FormBuilder.value_text(kwargs["as"]) if kwargs.key?("as")
-          spacer = ""
-          if kwargs.key?("spacer_template")
-            no_locals = Cast.empty_hash
-            spacer = partial_html(FormBuilder.value_text(kwargs["spacer_template"]), no_locals, interp, env).to_s
-          end
-          return render_items(name, as_name, items, locals, spacer, interp, env)
-        end
-        msg = "render collection: must be an Array, got #{FormBuilder.value_text(items)}"
-        raise ArgumentError, msg
-      end
-
-      # `render @comments` (each record's <route key>/_<singular>) and
-      # `render @comment`.
-      def render_records(value, interp, env)
-        case value
-        when Array then return nil if value.empty?
-        end
-        out = +""
-        no_locals = Cast.empty_hash
-        base = partial_env(env)
-        begin
-          case value
-          when Cybertrain::Model
-            key = record_partial_local(value)
-            # One object: no counter, as in Rails.
-            html = render_item(record_partial(value, key), key, value, -1, no_locals, interp, base)
-            out << html.to_s
-          when Array
-            i = 0
-            while i < value.size
-              record = value[i]
-              case record
-              when Cybertrain::Model
-                key = record_partial_local(record)
-                # One item at a time: the records may be of different models.
-                html = render_item(record_partial(record, key), key, record, i, no_locals, interp, base)
-                out << html.to_s
-              else record_expected!(record)
-              end
-              i += 1
-            end
-          end
-        ensure
-          interp.share_view_state(base, env)
-        end
-        SafeString.of(out)
-      end
-
-      def record_expected!(value)
-        msg = "render expects records in a collection, got #{FormBuilder.value_text(value)}"
-        raise ArgumentError, msg
-      end
-
-      # "comment" for a Comment, "note" for an Admin::Note.
-      def record_partial_local(record)
-        key = model_key(record)
-        slash = key.rindex("/")
-        slash.nil? ? key : key[slash + 1, key.size - slash - 1].to_s
-      end
-
-      # "comments/comment" for a Comment, "admin/notes/note" for an
-      # Admin::Note (ActiveModel's to_partial_path).
-      def record_partial(record, local)
-        key = model_key(record)
-        slash = key.rindex("/")
-        plural = Inflector.pluralize(local)
-        return "#{plural}/#{local}" if slash.nil?
-
-        "#{key[0, slash]}/#{plural}/#{local}"
-      end
-
-      # The partial once per item, spacer between.
-      def render_items(name, as_name, items, locals, spacer, interp, env)
-        out = +""
-        base = partial_env(env)
-        begin
-          i = 0
-          while i < items.size
-            out << spacer if i > 0
-            html = render_item(name, as_name, items[i], i, locals, interp, base)
-            out << html.to_s
-            i += 1
-          end
-        ensure
-          interp.share_view_state(base, env)
-        end
-        SafeString.of(out)
-      end
-
-      # One item: locals, then the item as `as_name`, then `<as_name>_counter`
-      # (index; none when it is -1) unless the partial's strict locals leave
-      # it out. base: the collection's partial_env, made once; what an item
-      # leaves for the rest of the view is in it for the next.
-      def render_item(name, as_name, item, index, locals, interp, base)
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(base["__template_dir"]), name,
-                                                                 FormBuilder.value_text(base["__template_format"])))
-        counter = "#{as_name}_counter"
-        scope = base.dup
-        names = Array.new(0) { "" }
-        locals.each_key do |key|
-          names << key
-          scope[key] = locals[key]
-        end
-        names << as_name unless names.include?(as_name)
-        scope[as_name] = item
-        if index >= 0 && template.strict.takes?(counter)
-          names << counter unless names.include?(counter)
-          scope[counter] = index
-        end
-        render_partial_scope(template, names, interp, scope, base)
-      end
-
-      # What a partial sees of its caller's env, in a Hash of its own: the
-      # instance variables, the framework's names ("__template_dir") and the
-      # page's `flash` and `params`, not the caller's local of that name.
-      def partial_env(env)
-        scope = Cast.empty_hash
-        env.each_key do |key|
-          scope[key] = env[key] if key.start_with?("@") || key.start_with?("__")
-        end
-        scope["flash"] = env["__flash"] if env.key?("__flash")
-        scope["params"] = env["__params"] if env.key?("__params")
-        scope
-      end
-
-      # The partial template in scope, a partial_env of the caller's that holds
-      # the locals it is given too (`names`); env: where what it leaves for
-      # the rest of the view goes.
-      def render_partial_scope(template, names, interp, scope, env)
-        Helpers.settle_locals(template, names, scope)
-        html = ""
-        inner = !@components.empty?
-        # A partial rendered from a component's template is not the
-        # component's: a base Component (no view methods) on top of the
-        # stack keeps the component's methods out of its names.
-        component_push(Component.new) if inner
-        begin
-          html = interp.render(template, scope)
-        ensure
-          component_pop if inner
-          # Also of a partial that raised, as a template may rescue it.
-          interp.share_view_state(scope, env)
-        end
-        SafeString.of(html)
-      end
-
-      # render component: "card", title: "x" [do ... end]: the component the
-      # app's Gen::Components.build makes from the other keywords (through
-      # Views.component_builder), rendered with the block's output as its
-      # content.
-      def render_component_helper(kwargs, block, interp, env)
-        name = FormBuilder.value_text(kwargs["component"])
-        attrs = Cast.empty_hash
-        kwargs.each_key { |key| attrs[key] = kwargs[key] unless key == "component" }
-        built = Views.component_builder.call(name, attrs)
-        content = block.nil? ? "" : interp.capture(block, env)
-        # The case types the builder's result (a lambda's value is
-        # polymorphic) before the method call.
-        case built
-        when Cybertrain::Component then built.render_with(self, content, interp)
-        else raise Component::Unknown, "component_builder returned no component for '#{name}'"
-        end
       end
 
       # --- i18n (docs/design.md D79) -----------------------------------------
@@ -2025,30 +1769,6 @@ module Cybertrain
         FormBuilder.html_text(v)
       end
 
-      # turbo_frame_tag @article, src: article_path(@article), loading: "lazy",
-      # target: "_top" do ... end: `<turbo-frame id="article_3" src="..."
-      # loading="lazy" target="_top">...</turbo-frame>`. The id is a String
-      # or a record's dom_id; each attribute is written only when given
-      # (class: and data: too), escaped once (a SafeString as it is).
-      def turbo_frame_tag(args, kwargs, block, interp, env)
-        helper_arity!("turbo_frame_tag", args, 1, 1)
-        helper_keywords!("turbo_frame_tag", kwargs, TURBO_FRAME_KEYWORDS, 0)
-        target = args[0]
-        out = +"<turbo-frame"
-        case target
-        when Cybertrain::Model
-          out << FormBuilder.text_attr("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
-        else
-          id = dom_id_of__form(target, "")
-          out << (id.empty? ? Html.known_attribute_html("id", target) : FormBuilder.text_attr("id", id))
-        end
-        out << Html.tag_attributes(kwargs)
-        out << ">"
-        out << interp.capture(block, env) unless block.nil?
-        out << "</turbo-frame>"
-        SafeString.of(out)
-      end
-
       # current_page?("/articles"): whether this GET or HEAD request is for
       # that path (a trailing slash aside); with a query in the argument
       # ("/articles?page=2") the query must match too. A record or an Array
@@ -2198,6 +1918,7 @@ module Cybertrain
 end
 
 # They reopen the class above.
+require "cybertrain/template/render_helpers"
 require "cybertrain/template/link_helpers"
 require "cybertrain/template/asset_helpers"
 require "cybertrain/template/text_helpers"

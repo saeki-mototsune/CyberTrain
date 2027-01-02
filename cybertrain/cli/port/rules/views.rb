@@ -54,8 +54,8 @@ module Cybertrain
           found: "`:app` or `:all` in `stylesheet_link_tag`, or in `javascript_include_tag` with no such file",
           write: "`stylesheet_link_tag \"application\", \"print\"`, each by its name"
         define "views.frame", :rewrite, :S, doc: template,
-          found: "`turbo_frame_tag` with a suffix or other attributes",
-          write: "`turbo_frame_tag dom_id(record, :suffix)`; `<turbo-frame id=...>` by hand for other attributes"
+          found: "`turbo_frame_tag` with no id, with `id:`, or with its attributes in braces",
+          write: "`turbo_frame_tag record, :prefix, class: \"x\"` or `turbo_frame_tag \"name\"`"
         define "views.helper_options", :rewrite, :S, doc: template,
           found: "arguments that the built-in helper refuses",
           write: "the signature in the helper table of the template guide; `tag.x` takes any attribute"
@@ -114,17 +114,12 @@ module Cybertrain
 
         # --- render ----------------------------------------------------------
 
-        define "views.render_layout", :rewrite, :M, doc: template,
-          found: "`render layout: \"x\" do`",
-          write: "a component: `render component: \"x\" do`, with `<%= content %>` in its template"
-        define "views.render_block", :rewrite, :M, doc: helpers,
-          found: "`render \"x\" do`, or `render partial:` with `layout:`",
-          write: "a component: `render component: \"x\" do`, with `<%= content %>` in its template",
-          silent: "the block or the layout is dropped"
+        define "views.render_block", :rewrite, :S, doc: helpers,
+          found: "`render partial: \"x\" do`, or a block for a collection",
+          write: "`render layout: \"x\" do` or `render \"x\" do`; `render partial:, layout:` for each item"
         define "views.render_options", :rewrite, :S, doc: helpers,
-          found: "`cached:`, `formats:`, `variants:` or `object:` on `render`",
-          write: "`<% cache x do %>` inside the partial; `locals: { x: y }` for `object:`",
-          silent: "the option is dropped"
+          found: "`variants:`, `handlers:` or an unknown option on `render`, or `object:` beside `collection:`",
+          write: "the partial's own file name for a variant; `locals: { x: y }` for what the partial is to have"
         define "views.render_other", :rewrite, :S, doc: helpers,
           found: "`render template:`, `file:`, `inline:`, `plain:`, `html:` in a view",
           write: "a partial: `render \"dir/name\"`"

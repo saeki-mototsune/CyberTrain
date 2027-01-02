@@ -60,7 +60,7 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= tag.div class: "x" do %>y<% end %>
   <%= content_tag :p, "x", data: { a: "b" } %>
   <%= stylesheet_link_tag "application" %>
-  <%= turbo_frame_tag dom_id(@article) do %>x<% end %>
+  <%= turbo_frame_tag dom_id(@article) do %>x<% end %><%= turbo_frame_tag @article, :edit, loading: :lazy, role: "x" do %>x<% end %>
   <%= turbo_stream_from @article %><%= turbo_stream_from @article, :comments, id: "feed", channel: "Turbo::StreamsChannel" %>
   <%= turbo_stream.replace([@article, :meta], partial: "article", locals: { article: @article }, method: :morph) %>
   <%= turbo_stream.append "list", partial: "article", collection: @articles, as: :article %>
@@ -72,6 +72,9 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= truncate @article.title, length: 20 %>
   <%= render "form", article: @article %>
   <%= render partial: "article", collection: @articles, as: :article %>
+  <%= render "box", a: 1 do %>x<% end %><%= render layout: "t/box", locals: { a: 1 } do |b| %><%= b %><% end %>
+  <%= render partial: "a", collection: @a, cached: true, layout: "t/box", spacer_template: "b" %>
+  <%= render partial: "a", object: @a, as: :b, formats: [:html] %><%= render @articles, cached: true %>
   <%= render component: "card", title: "x" do %>y<% end %>
   <% content_for :title, "x" %><%= yield(:title) %>
   <%= form_with model: @article do |f| %><%= f.text_field :title, class: "x" %><% end %>
@@ -150,7 +153,7 @@ HITS = {
   "views.form_options" => "<%= form_with model: @article, builder: @b do |f| %>x<% end %>",
   "views.url_options" => "<%= link_to \"x\", action: \"index\" %>",
   "views.stylesheet" => "<%= stylesheet_link_tag :app %>",
-  "views.frame" => "<%= turbo_frame_tag @article, :edit do %>x<% end %>",
+  "views.frame" => "<%= turbo_frame_tag \"a\", { class: \"x\" } do %>x<% end %>",
   "views.helper_options" => "<%= sanitize @article.body, scrubber: @scrubber %>",
   "views.dropped_options" => "<%= rails_blob_path @article.image, as: \"x\" %>",
   "views.dropped_block" => "<%= submit_tag \"x\" do %>y<% end %>",
@@ -163,9 +166,8 @@ HITS = {
   "views.missing_helper" => "<%= cdata_section(\"a\") %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",
   "views.paginate" => "<%= paginate @articles, articles_path, param_name: :p %>",
-  "views.render_layout" => "<%= render layout: \"t/box\", locals: { a: 1 } do %>x<% end %>",
-  "views.render_block" => "<%= render \"box\" do %>x<% end %>",
-  "views.render_options" => "<%= render partial: \"a\", collection: @a, cached: true %>",
+  "views.render_block" => "<%= render partial: \"box\" do %>x<% end %>",
+  "views.render_options" => "<%= render partial: \"a\", variants: [:phone] %>",
   "views.render_other" => "<%= render template: \"a/b\" %>",
   "views.component_render" => "<%= render CardComponent.new(title: \"x\") %>",
   "views.form_method" => "<%= form_with model: @a do |f| %><%= f.weekday_select :x %><% end %>",
@@ -655,11 +657,11 @@ end
 
 # The Turbo Streams' helpers and builder are held to these tables by the
 # package cybertrain-hotwire, which has their sources.
-SOURCE = %w[helpers asset_helpers text_helpers form_tags form_helpers cache_helpers form_builder form_builder/calls form_builder/dates
+SOURCE = %w[helpers render_helpers asset_helpers text_helpers form_tags form_helpers cache_helpers form_builder form_builder/calls form_builder/dates
             interpreter rare_values].to_h do |name|
   [name, File.read("cybertrain/template/#{name}.rb")]
 end
-HELPER_CALLS = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "form_tags", "form_helpers", "cache_helpers")
+HELPER_CALLS = SOURCE.values_at("helpers", "render_helpers", "asset_helpers", "text_helpers", "form_tags", "form_helpers", "cache_helpers")
                      .flat_map { |text| Ast.calls(Prism.parse(text).value) }
 
 # The literal calls `check!("helper", ...)`: name => its arguments.
@@ -678,7 +680,8 @@ end
 
 test "the helpers' numbers of arguments are those they check" do
   checks(:helper_arity!).each do |name, (_, _, least, most)|
-    next if name == "render" || TABLES::AFTER_OWN.include?(name)
+    # Two at most only where the first is a record.
+    next if %w[render turbo_frame_tag].include?(name) || TABLES::AFTER_OWN.include?(name)
 
     limits = [least, most].map { |node| node.slice[/\d+\z/] || node.slice }
     # `block.nil? ? 1 : 0`: the table has the one without a block.
@@ -725,6 +728,10 @@ test "the options a field refuses are those that raise" do
   listed = ->(file, name) { SOURCE[file][/^    #{name} = %w\[(.*?)\]/m, 1].split }
   assert_equal listed.call("form_builder", "REFUSED_KEYS"), TABLES::FIELD_REFUSED
   assert_equal listed.call("form_builder/dates", "DATE_REFUSED_KEYS"), TABLES::DATE_REFUSED
+end
+
+test "the options of render partial: are those it takes" do
+  assert_equal SOURCE["render_helpers"][/RENDER_OPTIONS = %w\[(.*?)\]/m, 1].split.sort, TABLES::RENDER_OPTIONS.sort
 end
 
 test "the values' methods are those the interpreter answers" do

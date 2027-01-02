@@ -1,0 +1,13 @@
+<%= turbo_frame_tag post, :watch, src: post_path(post), target: "_top", refresh: :morph do %><% end %>
+<%= turbo_frame_tag "a", src: post, loading: :lazy, refresh: "morph" %>
+<%= turbo_frame_tag "a", src: posts_path(a: 1, b: 2) %>
+<%= turbo_frame_tag "a", src: [post, :posts] %>
+<%= turbo_frame_tag "a", src: nil, target: nil, loading: nil, class: nil %>
+<%= turbo_frame_tag "a", src: "" %>
+<%= turbo_frame_tag "a", src: raw("/?a=1&amp;b=2") %>
+<%= turbo_frame_tag post, :container, class: { "by-system": yes, "by-hand": no } do %>x<% end %>
+<%= turbo_frame_tag "a", class: ["b", nil, { c: yes }], style: "x: y", role: "tree", tabindex: 0 %>
+<%= turbo_frame_tag "a", data: { controller: "x", turbo_permanent: true, ids: [1, 2], action: "a->b" }, aria: { label: "L", busy: no } %>
+<%= turbo_frame_tag "a", autoscroll: true, disabled: true, hidden: no, title: "a & b" %>
+<%= turbo_frame_tag "a", **options %>
+<%= turbo_frame_tag "a", target: :other, "data-x" => "<" %>

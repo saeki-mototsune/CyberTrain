@@ -1,0 +1,3 @@
+<%= render layout: "each", locals: { names: words } do |word, i| %><%= i %>:<%= word %><% end %>
+<%= render "each", names: pairs do |pair| %><%= pair.size %><% end %>
+<%= render layout: "each", locals: { names: words } do |word, i, more = "d", *rest| %><%= more %><%= rest.size %><% end %>

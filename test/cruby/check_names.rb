@@ -206,11 +206,23 @@ test "an option the helper refuses" do
   assert_equal ["length"], app.report.findings.first.did_you_mean
   assert_silent app.repair
   { "pluralize(2, \"ox\", pural: \"oxen\")" => "plural", "sanitize(\"x\", tag: [])" => "tags", "cycle(\"a\", \"b\", nam: \"c\")" => "name",
-    "number_with_precision(1, precison: 2)" => "precision", "turbo_frame_tag(\"x\", clas: \"y\")" => "class",
+    "number_with_precision(1, precison: 2)" => "precision",
     "path_to_image(\"a.png\", hots: \"b\")" => "host", "time_ago_in_words(1, include_second: true)" => "include_seconds", "number_to_percentage(1, precison: 2)" => "precision",
     "excerpt(\"x\", \"y\", radus: nil)" => "radius", "content_for(:a, \"x\", flsh: true)" => "flush" }.each do |call, near|
     assert_equal [call, [near]], [call, show("<%= #{call} %>").report.findings.flat_map(&:did_you_mean)]
   end
+end
+
+test "an option render does not take, beside partial:" do
+  note = { "app/views/articles/_note.html.erb" => "n\n" }
+  app = show("<%= render partial: \"articles/note\", colection: [], locals: { size: 1 } %>", note)
+  assert_equal ["render does not take colection: (it takes as:, cached:, collection:, formats:, layout:, locals:, object:, partial:, spacer_template:)"],
+               app.report.findings.map(&:message)
+  assert_equal ["collection"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+  other = show("<%= render partial: \"articles/note\", writer: 1 %>", note)
+  assert_includes other.report.findings.first.fixes.map(&:description), "put it into locals: { ... }"
+  assert_silent show("<%= render \"articles/note\", writer: 1 %><%= render partial: \"articles/note\", layout: \"articles/note\", formats: [:html] %>", note)
 end
 
 test "silent: what a helper that refuses options takes, and options that are not all known" do

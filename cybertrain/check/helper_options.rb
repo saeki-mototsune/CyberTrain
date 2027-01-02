@@ -31,7 +31,7 @@ module Cybertrain
       def self.read
         defs = Types::Framework::Defs.new
         constants = {}
-        %w[helpers link_helpers asset_helpers text_helpers form_tags form_helpers form_builder
+        %w[helpers render_helpers link_helpers asset_helpers text_helpers form_tags form_helpers form_builder
            form_builder/fields form_builder/choices form_builder/dates].each do |file|
           tree = Prism.parse(File.read("#{Types::Framework::ROOT}/template/#{file}.rb", encoding: "UTF-8")).value
           tree.accept(defs)

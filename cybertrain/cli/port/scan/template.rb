@@ -34,10 +34,9 @@ module Cybertrain
         }.freeze
 
         # What the parser refuses too, on the line where one of these is, and
-        # what it says of a block that `render_block` and `render_layout` are
-        # about.
+        # what it says of a block that `render_block` is about.
         REFUSED = %w[views.syntax views.return views.constant views.kernel_method].freeze
-        PARTIAL_BLOCK = "a block for a partial"
+        PARTIAL_BLOCK = "'render partial:' takes no block"
 
         attr_reader :bare, :readers
 
@@ -225,6 +224,7 @@ module Cybertrain
           return found("views.stylesheet", node) if every_file?(node, name)
           return found("views.helper_options", node) if refused_asset?(node, name) || refused_format?(node, name)
           return found("views.form_options", node) if refused_form?(node, name)
+          return found("views.frame", node) if name == "turbo_frame_tag" && refused_frame?(node)
           return found("views.link_block", node) if %w[link_to button_to].include?(name) && Ast.block?(node)
 
           if Ast.block?(node) && !T::TAKES_BLOCK.include?(name)
@@ -233,6 +233,11 @@ module Cybertrain
             arguments(node, name)
           end
           keyword_values(node, name)
+        end
+
+        # `id:` beside the id, or the attributes in braces.
+        def refused_frame?(node)
+          Ast.keywords(node).key?("id") || Ast.positional(node).any?(Prism::HashNode)
         end
 
         # An option that the helper refuses, or `model: nil`.
@@ -389,13 +394,17 @@ module Cybertrain
           return component_render(node, first) if component?(first)
           return if keywords.key?("component")
 
-          if first.nil? && keywords.key?("layout") && !keywords.key?("partial")
-            found("views.render_layout", node)
-          elsif Ast.block?(node) || (first.nil? && keywords.key?("layout"))
+          if first.is_a?(Prism::HashNode)
+            keywords = hash_pairs(first)
+          elsif first
+            return
+          end
+          block = Ast.block?(node)
+          if block && (keywords.key?("partial") || keywords.key?("collection"))
             found("views.render_block", node)
-          elsif first.nil? && !keywords.key?("partial") && !keywords.key?("**")
+          elsif (keywords.keys & %w[partial **]).empty? && !(block && keywords.key?("layout"))
             found("views.render_other", node)
-          elsif first.nil? && (keywords.keys & %w[cached formats variants handlers object]).any?
+          elsif (keywords.keys - T::RENDER_OPTIONS - ["**"]).any? || (%w[object collection] - keywords.keys).empty?
             found("views.render_options", node)
           end
         end

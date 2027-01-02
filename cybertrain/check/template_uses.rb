@@ -80,6 +80,9 @@ module Cybertrain
         at && call.kwarg_values[at]
       end
 
+      # Whether the call has a block, of the template or in braces.
+      def block?(call) = @blocks.include?(call) || !call.call_block.nil?
+
       # The locals the template has given itself where a call stands.
       # @param call [T::Call] one of calls
       # @return [Array<String>]
@@ -148,7 +151,7 @@ module Cybertrain
         when T::Call
           @calls << node
           asked_of(node.recv, node.args.first)
-          @names << Use.new(node.name, node, @blocks.include?(node) || !node.call_block.nil?) if node.recv.nil?
+          @names << Use.new(node.name, node, block?(node)) if node.recv.nil?
         end
       end
 

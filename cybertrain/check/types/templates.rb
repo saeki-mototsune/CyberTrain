@@ -261,6 +261,7 @@ module Cybertrain
 
           own = site.name.nil? || site.records ? local_of(key) : site.as
           return integer_or_unknown(site) if own && name == "#{own}_counter"
+          return UNKNOWN if own && name == "#{own}_iteration"
           return item_of_site(site, key) if own && name == own
           return UNKNOWN if site.ruby? && collection?(site)
 

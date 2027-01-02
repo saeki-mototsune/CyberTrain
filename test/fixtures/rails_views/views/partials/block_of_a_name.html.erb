@@ -1,0 +1,5 @@
+<%= render "box", heading: "H" do %><%= name %> & <%= text %><% end %>
+<%= render("box", { heading: "H" }) { %>braces<% } %>
+<%= render({ layout: "box", locals: { heading: "H" } }) do %>in a Hash<% end %>
+<%= render "twice" do %>x<% end %>
+<%= render "shared/note", text: "no yield" do %>lost<% end %>

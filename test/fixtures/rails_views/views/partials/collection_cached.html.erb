@@ -1,0 +1,4 @@
+<%= render partial: "entry", collection: words, cached: true %>
+<%= render partial: "entry", collection: words, cached: ->(word) { [word, 1] } %>
+<%= render partial: "row", locals: { word: "x" }, cached: true %>
+<%= render partial: "entry", collection: words, cached: false %>

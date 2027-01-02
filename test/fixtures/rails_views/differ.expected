@@ -2,14 +2,3 @@
 Cybertrain::Template::UnknownCall: control/trailing_rescue_of_an_unknown_method.html.erb:1: undefined method 'nowhere' for String
 === hash_keys/group_by
 Cybertrain::Template::UnknownCall: hash_keys/group_by.html.erb:2: undefined method 'odd?' for Integer
-=== local_assigns/keys_in_a_collection
-[:keys, :keys_counter] true␠
-=== partials/collection_iteration
-Cybertrain::Template::RuntimeError: partials/_step.html.erb:1: undefined helper 'word_iteration'
-=== partials/object
-Cybertrain::Template::RuntimeError: partials/_entry_of.html.erb:1: undefined helper 'entry_of'
-=== partials/partial_and_a_layout
-<p>w</p>
-
-=== partials/with_a_block
-Cybertrain::Template::SyntaxError: partials/with_a_block.html.erb:1: a block for a partial ('render ... do') is not supported in templates, only one for 'component:'

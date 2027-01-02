@@ -13,6 +13,7 @@
 require "cybertrain/db"
 require "cybertrain/test"
 require "cybertrain/controller"
+require "cybertrain/cache"
 require_relative "support/rails_views"
 require_relative "fixtures/rails_views/values"
 
@@ -68,13 +69,11 @@ end
 RAILS_VIEWS_DIFFER = {
   "control/trailing_rescue_of_an_unknown_method" =>
     "on purpose: `rescue` does not hide a method that templates do not have",
-  "hash_keys/group_by" => "no method `odd?` yet",
-  "local_assigns/keys_in_a_collection" => "a collection's partial gets no `_iteration`",
-  "partials/collection_iteration" => "a collection's partial gets no `_iteration`",
-  "partials/object" => "no `object:` of render yet",
-  "partials/partial_and_a_layout" => "render ignores `layout:` of a partial",
-  "partials/with_a_block" => "no `render layout:` with a block yet"
+  "hash_keys/group_by" => "no method `odd?` yet"
 }.freeze
+
+# As Rails without a controller: `cached:` renders each time.
+Cybertrain.config.perform_caching = false
 
 RAILS_VIEWS_SOURCES = RailsViews.sources
 RAILS_VIEWS_CASES = RailsViews.cases(RAILS_VIEWS_SOURCES)

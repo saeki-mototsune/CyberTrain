@@ -1,0 +1,11 @@
+<%= render post %>
+<%= render post, note: "n" %>
+<%= render authors %>
+<%= render authors, note: "n" %>
+<%= render partial: post %>
+<%= render partial: authors, locals: { note: "n" } %>
+<%= render partial: authors, spacer_template: "line" %>
+<%= render partial: authors, layout: "posts/heading" %>
+<%= render partial: post, layout: "slot" %>
+<%= render partial: "posts/post", collection: authors, as: :post %>
+<%= render collection: authors, partial: "posts/heading", as: :post %>

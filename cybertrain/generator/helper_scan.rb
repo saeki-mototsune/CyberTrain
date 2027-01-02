@@ -74,7 +74,7 @@ module Cybertrain
       # forbids the same name with another return type), every built-in
       # name helper_call answers before app_helper_call, and the interpreter's
       # `yield`. script/check-reserved-names keeps it complete against
-      # cybertrain/template/helpers.rb, link_helpers.rb, asset_helpers.rb,
+      # cybertrain/template/helpers.rb, render_helpers.rb, link_helpers.rb, asset_helpers.rb,
       # text_helpers.rb, form_tags.rb, form_helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         blob_path rails_blob_path rails_blob_url cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
@@ -131,8 +131,15 @@ module Cybertrain
         turbo_refresh_scroll_tag turbo_exempts_page_from_cache turbo_exempts_page_from_cache_tag
         turbo_exempts_page_from_preview turbo_exempts_page_from_preview_tag turbo_page_requires_reload
         turbo_page_requires_reload_tag turbo_head
-        partial_html render_collection render_records record_expected! record_partial
-        record_partial_local render_items render_item partial_env render_partial_scope route_or_hint
+        partial_html record_expected! record_partial
+        render_options__partials render_value__partials known_options__partials! one_block__partials!
+        as_name__partials spacer_name__partials with_object__partials formats__partials
+        chosen_format__partials found_partial__partials render_named__partials render_locals__partials
+        render_list__partials record_partial_local__partials item_in__partials kept_item__partials
+        lasting_item__partials keep_partials__cache? partial_key__cache read_partial__cache
+        write_partial__cache frame_id__partials frame_words__partials enter_block__partials
+        leave_block__partials
+        record_partial_local render_item partial_env render_partial_scope route_or_hint
         asset_path stylesheet_link_tag javascript_include_tag image_tag javascript_importmap_tags nonce_attr
         t translate l localize translate_helper localize_helper
         phone_to sms_to token_list link_attributes__links nofollow__links link_arity__links! link_address__links
