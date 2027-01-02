@@ -1,0 +1,5 @@
+<% box = capture do %><b><%= name %></b><% end %><%= box %><%= box.html_safe? %>
+<% pair = capture(name, count) do |a, b| %><i><%= a %><%= b %></i><% end %><%= pair %> <%= capture("x<") { |a| a } %> <%= capture(5) { |a| a }.nil? %> <%= capture([1, 2]) { |a| a.size.to_s } %>
+<%= capture { raw("<b>") } %> <%= capture { nothing }.nil? %> <%= capture(1, 2) { |a| a.to_s } %>
+<% outer = capture do %>[<%= capture do %>(<% inner = capture do %>deep<% end %><%= inner %>)<% end %>]<% end %><%= outer %>
+<% content_for :a do %><%= capture do %>in<% end %><% end %><%= yield :a %> <%= tag.p(capture do %>p<% end) %>

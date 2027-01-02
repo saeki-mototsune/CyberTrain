@@ -1166,6 +1166,11 @@ module Cybertrain
           args = []
           args << key
           return call_closure(recv, args, node)
+        # `request.headers["Accept"]`.
+        when HelperObject
+          args = []
+          args << key
+          return object_method(recv, :[], "[]", args, @no_kwargs, nil, Cast.empty_hash, node)
         when nil then undefined(node, "[]", "nil")
         else undefined(node, "[]", type_name(recv))
         end

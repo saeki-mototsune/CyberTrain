@@ -187,7 +187,7 @@ test "a record within a list or a Hash shows its class and its id alone" do
   assert_equal "{#{one} =&gt; {a: [#{one}]}}", hashes_render("<%= { records[0] => { a: [records[0]] } } %>")
   assert_equal "<p>{a: #{one}}</p><p>[[#{one}]]</p>", hashes_render("<%= tag.p({ a: records[0] }) %><%= content_tag :p, [[records[0]]] %>")
   assert_equal "<a href=\"/\">{a: #{one}}</a>{a: #{one}}", hashes_render("<%= link_to({ a: records[0] }, \"/\") %><%= h({ a: records[0] }) %>")
-  assert_equal "[{a: #{one}}]", hashes_render("<%= safe_join([[{ a: records[0] }]]) %>")
+  assert_equal "{a: #{one}}{1 =&gt; [#{one}]}", hashes_render("<%= safe_join([[{ a: records[0] }, [{ 1 => [records[0]] }]]]) %>")
   assert_equal "{&quot;k&quot; =&gt; &quot;k&quot;, &quot;a b&quot;: 1}", hashes_render("<%= { safe => safe, \"a b\": 1 } %>")
 end
 

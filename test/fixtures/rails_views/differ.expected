@@ -1,28 +1,9 @@
-=== blocks/capture
-Cybertrain::Template::UnknownCall: blocks/capture.html.erb:1: undefined helper 'capture'
-=== calls/raw_truncate
-Tea &...
-=== content_for/asking_for_an_empty_one
-true true
-=== content_for/flush
-
-oldnew
-=== content_for/provide
-Cybertrain::Template::UnknownCall: content_for/provide.html.erb:1: undefined helper 'provide'
-=== content_for/reading
-Cybertrain::Template::RuntimeError: content_for/reading.html.erb:1: wrong number of arguments for 'content_for'
 === control/trailing_rescue_of_an_unknown_method
 Cybertrain::Template::UnknownCall: control/trailing_rescue_of_an_unknown_method.html.erb:1: undefined method 'nowhere' for String
 === hash_keys/group_by
 Cybertrain::Template::UnknownCall: hash_keys/group_by.html.erb:2: undefined method 'odd?' for Integer
-=== layout/content_for_with_a_fallback
-Cybertrain::Template::RuntimeError: layouts/layout/content_for_with_a_fallback.html.erb:1: wrong number of arguments for 'content_for'
 === local_assigns/keys_in_a_collection
 [:keys, :keys_counter] true␠
-=== options/options_as_a_hash
-the qui... the quick brown fox
-=== output/safe_join_of_nested_lists
-<b>|[&quot;&lt;i&gt;&quot;, [1, nil]]
 === partials/collection_iteration
 Cybertrain::Template::RuntimeError: partials/_step.html.erb:1: undefined helper 'word_iteration'
 === partials/object

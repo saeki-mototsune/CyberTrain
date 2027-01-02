@@ -544,8 +544,8 @@ def time_env
 end
 
 test "time_tag for Time, Date, text and format:" do
-  assert_equal "<time datetime=\"2026-11-10T12:00:00Z\">Tue, 10 Nov 2026 12:00:00 +0000</time>", render_inline("<%= time_tag t %>", time_env)
-  assert_equal "<time datetime=\"2026-11-10\">2026-11-10</time>", render_inline("<%= time_tag d %>", time_env)
+  assert_equal "<time datetime=\"2026-11-10T12:00:00Z\">November 10, 2026 12:00</time>", render_inline("<%= time_tag t %>", time_env)
+  assert_equal "<time datetime=\"2026-11-10\">November 10, 2026</time>", render_inline("<%= time_tag d %>", time_env)
   # The text is escaped unless it is a SafeString.
   assert_equal "<time datetime=\"2026-11-10T12:00:00Z\">&lt;now&gt;</time>", render_inline("<%= time_tag t, \"<now>\" %>", time_env)
   assert_equal "<time datetime=\"2026-11-10\"><b>day</b></time>", render_inline("<%= time_tag d, raw(\"<b>day</b>\") %>", time_env)
@@ -583,9 +583,9 @@ test "time_tag format: Strings take flags, widths and composites; an unknown dir
   # Multibyte text between directives is copied as it is.
   assert_equal "<time datetime=\"2026-11-05T09:03:07Z\">2026年11月5日 (木曜)</time>", render_inline("<%= time_tag e, format: \"%Y年%-m月%-d日 (木曜)\" %>", env)
   # A Time with an offset: xmlschema with a colon, %z without, %:z with.
-  assert_equal "<time datetime=\"2026-11-05T18:03:07+09:00\">Thu, 05 Nov 2026 18:03:07 +0900</time>", render_inline("<%= time_tag k %>", env)
+  assert_equal "<time datetime=\"2026-11-05T18:03:07+09:00\">November 05, 2026 18:03</time>", render_inline("<%= time_tag k %>", env)
   assert_equal "<time datetime=\"2026-11-05T18:03:07+09:00\">18:03 +0900 +09:00</time>", render_inline("<%= time_tag k, format: \"%R %z %:z\" %>", env)
-  assert_equal "<time datetime=\"2026-11-05T03:33:07-05:30\">Thu, 05 Nov 2026 03:33:07 -0530</time>", render_inline("<%= time_tag w %>", env)
+  assert_equal "<time datetime=\"2026-11-05T03:33:07-05:30\">November 05, 2026 03:33</time>", render_inline("<%= time_tag w %>", env)
   # A Date takes the same directives.
   assert_equal "<time datetime=\"2026-11-10\">Tuesday 10 %</time>", render_inline("<%= time_tag d, format: \"%A %-d %%\" %>", env)
   msg = assert_raises("RuntimeError") { render_inline("<%= time_tag e, format: \"%Y %Q\" %>", env) }
@@ -615,12 +615,12 @@ test "time_tag renders in Time.zone, or once in zone:; a Date as it is" do
   env["day"] = Date.new(2026, 11, 11)
   env["k"] = Time.utc(2026, 11, 5, 9, 3, 7).getlocal("+09:00")
   ZoneSwap.during("Asia/Tokyo") do
-    assert_equal "<time datetime=\"2026-11-12T05:00:00+09:00\">Thu, 12 Nov 2026 05:00:00 +0900</time>", render_inline("<%= time_tag nov %>", env)
+    assert_equal "<time datetime=\"2026-11-12T05:00:00+09:00\">November 12, 2026 05:00</time>", render_inline("<%= time_tag nov %>", env)
     assert_equal "<time datetime=\"2026-11-12T05:00:00+09:00\">05:00 JST +09:00</time>", render_inline("<%= time_tag nov, format: \"%H:%M %Z %:z\" %>", env)
     assert_equal "<time datetime=\"2026-11-12T05:00:00+09:00\">November 12, 2026 05:00</time>", render_inline("<%= time_tag nov, format: :long %>", env)
     assert_equal "<time datetime=\"2026-11-11T15:00:00-05:00\" class=\"at\">15:00 EST</time>",
                  render_inline("<%= time_tag nov, format: \"%H:%M %Z\", zone: \"America/New_York\", class: \"at\" %>", env)
-    assert_equal "<time datetime=\"2026-11-11T15:00:00-05:00\">Wed, 11 Nov 2026 15:00:00 -0500</time>", render_inline("<%= time_tag nov, zone: \"America/New_York\" %>", env)
+    assert_equal "<time datetime=\"2026-11-11T15:00:00-05:00\">November 11, 2026 15:00</time>", render_inline("<%= time_tag nov, zone: \"America/New_York\" %>", env)
     assert_equal "<time datetime=\"2026-11-11T20:00:00Z\">20:00</time>", render_inline("<%= time_tag nov, format: \"%H:%M\", zone: \"UTC\" %>", env)
     # A UTC alias is UTC (Z); a zone at offset 0 that is not UTC writes
     # the offset.
@@ -628,8 +628,8 @@ test "time_tag renders in Time.zone, or once in zone:; a Date as it is" do
     assert_equal "<time datetime=\"2026-11-11T20:00:00Z\">20:00</time>", render_inline("<%= time_tag nov, format: \"%H:%M\", zone: \"Etc/Zulu\" %>", env)
     assert_equal "<time datetime=\"2026-11-11T20:00:00+00:00\">20:00 GMT</time>", render_inline("<%= time_tag nov, format: \"%H:%M %Z\", zone: \"Europe/London\" %>", env)
     # A Date is rendered as it is, in Time.zone or zone:.
-    assert_equal "<time datetime=\"2026-11-11\">2026-11-11</time>", render_inline("<%= time_tag day %>", env)
-    assert_equal "<time datetime=\"2026-11-11\">2026-11-11</time>", render_inline("<%= time_tag day, zone: \"America/New_York\" %>", env)
+    assert_equal "<time datetime=\"2026-11-11\">November 11, 2026</time>", render_inline("<%= time_tag day %>", env)
+    assert_equal "<time datetime=\"2026-11-11\">November 11, 2026</time>", render_inline("<%= time_tag day, zone: \"America/New_York\" %>", env)
     assert_equal "05:00 JST", render_inline("<%= l nov, format: \"%H:%M %Z\" %>", env)
     assert_equal "15:00", render_inline("<%= l nov, format: \"%H:%M\", zone: \"America/New_York\" %>", env)
     # A Time with an offset of its own keeps it.
@@ -829,12 +829,18 @@ test "time_ago_in_words and distance_of_time_in_words in en and ja" do
   env["t"] = Time.now - 485 * 86_400
   assert_equal "over 1 year", render_in(:en, "<%= time_ago_in_words(t) %>", env)
   assert_equal "1年以上", render_in(:ja, "<%= time_ago_in_words(t) %>", env)
-  msg = assert_raises("RuntimeError") { render_inline("<%= distance_of_time_in_words(a) %>", env) }
-  assert_equal "posts/inline:1: wrong number of arguments for 'distance_of_time_in_words' (given 1, expected 2)", msg
+  # Rails' options: the locale and the scope of the texts.
+  env["t2"] = Time.now - 90
+  assert_equal "2分|2 minutes", render_in(:en, "<%= distance_of_time_in_words(a, b, locale: :ja) %>|<%= distance_of_time_in_words(a, b, { locale: 'en' }) %>", env)
+  HelperLocales::TEXTS["en.short.x_minutes.other"] = "%{count}min"
+  assert_equal "2min|2min", render_in(:en, "<%= distance_of_time_in_words(a, b, scope: 'short') %>|<%= time_ago_in_words(t2, scope: :short) %>", env)
+  HelperLocales::TEXTS.clear
+  msg = assert_raises("RuntimeError") { render_inline("<%= distance_of_time_in_words(a, b, b) %>", env) }
+  assert_equal "posts/inline:1: wrong number of arguments for 'distance_of_time_in_words' (given 3, expected 1..2)", msg
   msg = assert_raises("RuntimeError") { render_inline("<%= distance_of_time_in_words(a, 'now') %>", env) }
-  assert_equal "posts/inline:1: 'distance_of_time_in_words' expects a Time", msg
-  msg = assert_raises("RuntimeError") { render_inline("<%= distance_of_time_in_words(a, b, scope: 'x') %>", env) }
-  assert_equal "posts/inline:1: 'distance_of_time_in_words' takes no keyword arguments (given scope)", msg
+  assert_equal "posts/inline:1: 'distance_of_time_in_words' expects a Time, a Date or a number of seconds, got now", msg
+  msg = assert_raises("RuntimeError") { render_inline("<%= distance_of_time_in_words(a, b, seconds: 1) %>", env) }
+  assert_includes msg, "seconds"
 end
 
 test "pluralize leaves a word alone outside English" do
@@ -864,10 +870,10 @@ test "time_tag's format names go through I18n.l: a ja page gets ja dates" do
   I18n.available_locales = [:en, :ja]
   assert_equal "<time datetime=\"2026-11-10\">2026年11月10日(火)</time>", render_in(:ja, "<%= time_tag d, format: :long %>", time_env)
   assert_equal "<time datetime=\"2026-11-10\">11/10</time>", render_in(:ja, "<%= time_tag d, format: :short %>", time_env)
-  assert_equal "<time datetime=\"2026-11-10\">2026/11/10</time>", render_in(:ja, "<%= time_tag d %>", time_env)
+  assert_equal "<time datetime=\"2026-11-10\">2026年11月10日(火)</time>", render_in(:ja, "<%= time_tag d %>", time_env)
   assert_equal "<time datetime=\"2026-11-10T12:00:00Z\">2026/11/10 12:00</time>", render_in(:ja, "<%= time_tag t, format: :long %>", time_env)
   assert_equal "<time datetime=\"2026-11-10T12:00:00Z\">11/10 12:00</time>", render_in(:ja, "<%= time_tag t, format: :short %>", time_env)
-  assert_equal "<time datetime=\"2026-11-10T12:00:00Z\">2026年11月10日(火) 12時00分00秒 +0000</time>", render_in(:ja, "<%= time_tag t %>", time_env)
+  assert_equal "<time datetime=\"2026-11-10T12:00:00Z\">2026/11/10 12:00</time>", render_in(:ja, "<%= time_tag t %>", time_env)
   # A pattern String stays a strftime pattern, as before (strftime's
   # English names; only a format name is looked up).
   assert_equal "<time datetime=\"2026-11-10\">Tue 10</time>", render_in(:ja, "<%= time_tag d, format: '%a %-d' %>", time_env)

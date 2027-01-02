@@ -187,7 +187,7 @@ module Cybertrain
             @bare += 1
           elsif T::BUILT_IN.key?(name) then built_in(node, name)
           elsif T::MISSING.key?(name) then found(T::MISSING[name], node)
-          elsif T::FLASH.include?(name) then nil
+          elsif T::FLASH.include?(name) || T::REQUEST_NAMES.include?(name) then nil
           elsif T::RUBY.include?(name) then nil
           elsif T::KERNEL.include?(name) then found("views.kernel_method", node)
           elsif T::ROUTED_ADDRESSES.include?(name) && !@names.asset_route?(name)
@@ -203,14 +203,14 @@ module Cybertrain
         def request_bound?(node, name)
           return false if T::MISSING.key?(name) || (bare?(node) && local?(name))
 
-          T::REQUEST_BOUND.include?(name)
+          T::REQUEST_BOUND.include?(name) || (bare?(node) && T::REQUEST_NAMES.include?(name))
         end
 
         # Rails' names that are called without arguments; any other bare name
         # is taken for a partial's local.
         def bare_rails_name?(name)
           rule = T::MISSING[name]
-          T::FLASH.include?(name) ||
+          T::FLASH.include?(name) || T::REQUEST_NAMES.include?(name) ||
             %w[views.request_objects views.turbo_tag views.action_cable_meta].include?(rule)
         end
 
@@ -223,10 +223,9 @@ module Cybertrain
         def built_in(node, name)
           return render(node) if name == "render"
           return if name == "tag" && node.arguments && found("views.tag_call", node)
-          return if name == "content_for" && content_for_read(node)
           return if url_options(node, name)
           return found("views.stylesheet", node) if every_file?(node, name)
-          return found("views.helper_options", node) if refused_asset?(node, name)
+          return found("views.helper_options", node) if refused_asset?(node, name) || refused_format?(node, name)
           return found("views.link_block", node) if %w[link_to button_to].include?(name) && Ast.block?(node)
 
           if Ast.block?(node) && !T::TAKES_BLOCK.include?(name)
@@ -275,6 +274,18 @@ module Cybertrain
             (third.nil? || third.is_a?(Prism::HashNode)) && !attributes.key?("type") && !attributes.key?("**")
         end
 
+        # simple_format's options among its attributes, or the other way round.
+        def refused_format?(node, name)
+          return false unless name == "simple_format"
+
+          _, attributes, options = given = Ast.positional(node)
+          return false if given.any?(Prism::SplatNode)
+          return Ast.keywords(node).keys.intersect?(T::FORMAT_OPTIONS) if given.size < 2
+
+          hash_pairs(attributes).keys.intersect?(T::FORMAT_OPTIONS) ||
+            (hash_pairs(options).keys + Ast.keywords(node).keys - T::FORMAT_OPTIONS - ["**"]).any?
+        end
+
         # The options of a call, with or without braces, by their names in
         # lower case.
         def asset_options(node)
@@ -301,12 +312,6 @@ module Cybertrain
           node.is_a?(Prism::HashNode) ? node.elements.grep(Prism::AssocNode).map { |pair| Ast.key(pair.key) } : []
         end
 
-        def content_for_read(node)
-          return false if Ast.block?(node) || node.block || Ast.positional(node).size > 1
-
-          found("views.content_for_read", node)
-        end
-
         # A URL written as `action: "x"` without braces, or `:back`.
         def url_options(node, name)
           return false unless name.match?(/\A(link_to|button_to|url_for|current_page\?)/)
@@ -325,7 +330,11 @@ module Cybertrain
           positional = Ast.positional(node)
           return if positional.any?(Prism::SplatNode)
 
-          unknown = known ? Ast.keywords(node).keys - known : []
+          options = Ast.keywords(node)
+          if T::OPTIONS_IN_BRACES.include?(name) && positional.size > least && positional.last.is_a?(Prism::HashNode)
+            options = options.merge(hash_pairs(positional.pop))
+          end
+          unknown = known ? options.keys - known : []
           unknown.delete("**") # a splat's names are not known
           unknown.delete("only_path") if name == "rails_blob_path" # what it does anyway
           if name.start_with?("link_to") && unknown.delete("method")
@@ -403,11 +412,25 @@ module Cybertrain
           elsif subject == "tag" then tag_element(node, name)
           elsif subject == "turbo_stream" then stream_action(node, name)
           elsif subject == "params" then found("views.params_method", node) unless T::PARAMS.include?(name)
-          elsif subject == "request" && !local?(subject) then nil # said of `request` itself
+          elsif T::REQUEST_METHODS.key?(subject) && !local?(subject) && !@names.helpers.key?(subject)
+            request_method(node, name, subject)
+          elsif format_method?(receiver) then nil
           elsif subject == "flash" && !local?(subject) && T::FLASH.include?(name) then nil
           elsif receiver.is_a?(Prism::CallNode) && receiver.receiver && receiver.name == :errors then errors(node, name)
           else value(node, name)
           end
+        end
+
+        # In a mail the name itself is reported.
+        def request_method(node, name, subject)
+          return if @mail.key?(@path)
+
+          found("views.request_objects", node) unless T::REQUEST_METHODS[subject].include?(name)
+        end
+
+        # `request.format.html?`
+        def format_method?(node)
+          node.is_a?(Prism::CallNode) && node.name == :format && simple_name(node.receiver) == "request"
         end
 
         # The name of a local, or of a call without a receiver and arguments.

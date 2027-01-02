@@ -21,7 +21,8 @@ ok   ranges renders as in Rails
 ok   regexps renders as in Rails
 ok   scope renders as in Rails
 ok   strict_locals renders as in Rails
+ok   text renders as in Rails
 ok   trim renders as in Rails
 ok   two pages are compared without what has no meaning in HTML
 ok   every case listed as different is there, with what it gives
-26 tests, 62 assertions, 0 failures
+27 tests, 64 assertions, 0 failures

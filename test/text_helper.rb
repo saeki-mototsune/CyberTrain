@@ -47,6 +47,27 @@ test "simple_format makes paragraphs and line breaks" do
   assert_equal "<p>a\n<br />b</p>", T.simple_format("a\r\nb\n\n")
 end
 
+test "strip_links writes a bare & as a reference and leaves the others" do
+  assert_equal "a &amp; b &amp; &#38; &#x26; &amp;nope", T.strip_links("a & b &amp; &#38; &#x26; &nope")
+  assert_equal "x &amp;", T.strip_links("<a href='/'>x</a> &")
+end
+
+test "escape_javascript" do
+  assert_equal "a\\\\b \\\"q\\\" \\'s\\' \\`t\\` \\$1", T.escape_javascript("a\\b \"q\" 's' `t` $1")
+  assert_equal "<script>x<\\/script> </ b / c", T.escape_javascript("<script>x</script> < / b / c").sub("< / b", "</ b")
+  assert_equal "1\\n2\\n3\\n\\n4", T.escape_javascript("1\n2\r\n3\r\r4")
+  assert_equal "\u00E9&#x2028;x&#x2029;\u2027\u202A", T.escape_javascript("\u00E9\u2028x\u2029\u2027\u202A")
+  assert_equal "", T.escape_javascript("")
+end
+
+test "simple_format of a text without words, and a cycle's HTML" do
+  assert_equal "<p></p>", T.simple_format("")
+  assert_equal "<div class=\"a\"></div>", T.simple_format(" \n\n ", " class=\"a\"", true, "div")
+  cycle = Cybertrain::TextCycle.new(["a", "b"], [true, false])
+  assert_equal ["a", true, "b", false, "a", true],
+               [cycle.next_value, cycle.marked?, cycle.next_value, cycle.marked?, cycle.next_value, cycle.marked?]
+end
+
 test "highlight, excerpt and word_wrap" do
   assert_equal "You searched for: <mark>rails</mark> and <mark>Rails</mark>", T.highlight("You searched for: rails and Rails", ["rails"])
   assert_equal "<a href=\"/rails\"><mark>rails</mark></a>", T.highlight("<a href=\"/rails\">rails</a>", ["rails"])

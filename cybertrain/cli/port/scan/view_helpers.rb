@@ -96,7 +96,7 @@ module Cybertrain
           return "helpers.controller_method" if @names.of_controllers.key?(name)
           return "helpers.capture" if CAPTURE.include?(name)
           return "helpers.rich_text" if %w[auto_link render_action_text_attachment].include?(name)
-          return "helpers.request_objects" if T::MISSING[name] == "views.request_objects"
+          return "helpers.request_objects" if T::REQUEST_NAMES.include?(name) || T::MISSING[name] == "views.request_objects"
           return if node.variable_call? && !%w[tag turbo_stream].include?(name)
           return "helpers.tag_builder" if T::ELEMENTS.include?(name)
 

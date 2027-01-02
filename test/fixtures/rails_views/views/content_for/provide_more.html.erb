@@ -1,0 +1,1 @@
+<% provide :a, "x<" %><% provide :a, "y" %><% provide(:a) do %><b>z</b><% end %><% provide :b, raw("<i>") %><%= yield :a %> <%= yield :b %> <%= content_for? :a %> [<%= provide :c, "c" %>] <%= content_for :c %>

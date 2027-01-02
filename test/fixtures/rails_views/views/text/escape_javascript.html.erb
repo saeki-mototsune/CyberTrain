@@ -1,0 +1,4 @@
+<%= j "it's \"x\" </script> `a` $b \\ c" %>
+<%= j raw("it's \"x\" </script> `a` $b") %> <%= escape_javascript("a\r\nb\nc\rd") %>
+<%= raw(j("\u2028|\u2029|日本")) %> [<%= j nothing %>] <%= j 5 %> <%= j(:sym) %> <%= j("a").html_safe? %> <%= j(raw("a")).html_safe? %>
+<script>var a = '<%= j tag.p("it's", class: "b") %>';</script>

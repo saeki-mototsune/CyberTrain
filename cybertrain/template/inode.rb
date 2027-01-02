@@ -762,7 +762,7 @@ module Cybertrain
       # read their own by any kind of key, as Rails' do. The links and button_to
       # have link_rule.
       TEXT_KEYWORDS = %w[mail_to phone_to sms_to tag content_tag
-                         time_tag turbo_frame_tag class_names token_list simple_format select_tag label_tag text_field_tag
+                         time_tag turbo_frame_tag class_names token_list select_tag label_tag text_field_tag
                          hidden_field_tag check_box_tag submit_tag image_tag video_tag audio_tag picture_tag
                          favicon_link_tag preload_link_tag csp_meta_tag javascript_tag number_with_delimiter number_with_precision
                          number_to_human number_to_percentage number_to_currency number_to_human_size].freeze
@@ -784,6 +784,8 @@ module Cybertrain
         when "form_with" then return INode::TEXT_FORM
         # Behind a partial's name they are locals.
         when "render" then return args.empty? || splat?(args) ? INode::TEXT_NONE : INode::TEXT_FREE
+        # Behind its attributes they are options.
+        when "simple_format" then return args.size > 1 || splat?(args) ? INode::TEXT_NONE : INode::TEXT_FREE
         end
         return INode::TEXT_ADDRESS if name.end_with?("_path") || name.end_with?("_url")
         return INode::TEXT_ASSET if ASSET_CALLS.include?(name)

@@ -27,14 +27,17 @@ module Cybertrain
           "asset_path" => [1, 1, %w[type extname skip_pipeline host protocol]], "button_to" => [2, 2, %w[method class data]],
           "cache" => [0, 1, %w[expires_in skip_digest]], "cache_if" => [1, 2, %w[expires_in skip_digest]],
           "cache_unless" => [1, 2, %w[expires_in skip_digest]], "check_box_tag" => [1, 3, ANY],
-          "class_names" => [0, 99, ANY], "content_for" => [1, 2, []], "content_for?" => [1, 1, []],
+          "capture" => [0, 99, []], "class_names" => [0, 99, ANY], "concat" => [1, 1, []],
+          "content_for" => [1, 2, %w[flush]], "content_for?" => [1, 1, []],
           "content_security_policy_nonce" => [0, 0, []], "content_tag" => [1, 2, ANY], "csp_meta_tag" => [0, 0, ANY],
           "csrf_meta_tags" => [0, 0, []], "csrf_meta_tag" => [0, 0, []],
           "csrf_token" => [0, 0, []], "current_cycle" => [0, 1, []],
           "current_page?" => [1, 1, []], "cycle" => [1, 99, %w[name]],
-          "distance_of_time_in_words" => [2, 2, []], "dom_id" => [1, 2, []], "escape" => [1, 1, []],
+          "distance_of_time_in_words" => [1, 2, %w[include_seconds scope locale]],
+          "distance_of_time_in_words_to_now" => [1, 1, %w[include_seconds scope locale]], "dom_id" => [1, 2, []], "escape" => [1, 1, []], "escape_javascript" => [1, 1, []],
           "excerpt" => [2, 2, %w[radius omission separator]], "fields_for" => [1, 2, []], "flash" => [0, 0, []],
           "form_with" => [0, 0, %w[model url scope method class data multipart local]], "h" => [1, 1, []],
+          "html_escape" => [1, 1, []], "j" => [1, 1, []],
           "hidden_field_tag" => [1, 2, ANY], "highlight" => [2, 2, %w[highlighter sanitize]],
           "image_tag" => [1, 1, ANY], "javascript_importmap_tags" => [0, 1, []],
           "javascript_include_tag" => [0, 99, ANY], "javascript_tag" => [0, 1, ANY],
@@ -47,20 +50,21 @@ module Cybertrain
           "number_with_delimiter" => [1, 1, %w[delimiter separator minor_units]],
           "number_with_precision" => [1, 1, %w[precision delimiter separator strip_insignificant_zeros minor_units]],
           "options_for_select" => [1, 2, []], "options_from_collection_for_select" => [3, 4, []],
-          "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "phone_to" => [1, 2, ANY], "pluralize" => [2, 3, []],
+          "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "phone_to" => [1, 2, ANY], "pluralize" => [2, 3, %w[plural locale]],
+          "provide" => [1, 2, []],
           "polymorphic_path" => [1, 2, ANY], "polymorphic_url" => [1, 2, ANY],
           "edit_polymorphic_path" => [1, 2, ANY], "edit_polymorphic_url" => [1, 2, ANY],
           "new_polymorphic_path" => [1, 2, ANY], "new_polymorphic_url" => [1, 2, ANY],
           "rails_blob_path" => [1, 1, %w[disposition]], "rails_blob_url" => [1, 1, %w[disposition]],
           "raw" => [1, 1, []], "render" => [0, 99, ANY], "request_path" => [0, 0, []], "reset_cycle" => [0, 1, []],
           "safe_join" => [1, 2, []], "sanitize" => [1, 1, %w[tags attributes]], "select_tag" => [1, 2, ANY],
-          "signed_stream_name" => [0, 99, %w[streams]], "simple_format" => [1, 1, ANY], "sms_to" => [1, 2, ANY],
+          "signed_stream_name" => [0, 99, %w[streams]], "simple_format" => [1, 3, ANY], "sms_to" => [1, 2, ANY],
           "stream_source_path" => [0, 99, %w[streams mode]], "strip_links" => [1, 1, []], "strip_tags" => [1, 1, []],
           "stylesheet_link_tag" => [0, 99, ANY], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
-          "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, []],
+          "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, %w[include_seconds scope locale]],
           "token_list" => [0, 99, ANY],
-          "time_tag" => [1, 2, %w[format zone class id title data datetime]], "translate" => [1, 1, ANY],
-          "truncate" => [1, 1, %w[length omission]], "turbo_frame_tag" => [1, 1, %w[src loading target class data]],
+          "time_tag" => [1, 2, ANY], "translate" => [1, 1, ANY],
+          "truncate" => [1, 1, %w[length omission separator escape]], "turbo_frame_tag" => [1, 1, %w[src loading target class data]],
           "turbo_stream" => [0, 0, []], "turbo_stream_from" => [0, 99, ANY],
           "turbo_stream_action_tag" => [1, 1, ANY], "turbo_stream_refresh_tag" => [0, 0, ANY],
           "turbo_refreshes_with" => [0, 0, %w[method scroll]], "turbo_refresh_method_tag" => [0, 1, []],
@@ -68,6 +72,7 @@ module Cybertrain
           "turbo_exempts_page_from_cache" => [0, 0, []], "turbo_exempts_page_from_cache_tag" => [0, 0, []],
           "turbo_exempts_page_from_preview" => [0, 0, []], "turbo_exempts_page_from_preview_tag" => [0, 0, []],
           "turbo_page_requires_reload" => [0, 0, []], "turbo_page_requires_reload_tag" => [0, 0, []],
+          "u" => [1, 1, []], "url_encode" => [1, 1, []],
           "url_for" => [0, 1, ANY],
           "word_wrap" => [1, 1, %w[line_width break_sequence]],
           "video_tag" => [1, 99, ANY], "audio_tag" => [1, 99, ANY], "picture_tag" => [0, 99, ANY],
@@ -90,7 +95,7 @@ module Cybertrain
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper
           render_given render_helper render_keywords
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper
-          string_url text_arg time_arg to_html yield loop form_record_url partial_html render_collection render_records
+          string_url text_arg to_html yield loop form_record_url partial_html render_collection render_records
           record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render
           named_path__routes request_recall__routes whole_url__routes? action_route_path__routes polymorphic_action__render
           polymorphic_action_path__routes polymorphic_path__render action_path__routes request_base__routes render_items render_item
@@ -107,21 +112,46 @@ module Cybertrain
           media_tag__assets picture_tag__assets picture_content__assets source_tags__assets
           every_stylesheet__assets! favicon_link_tag__assets preload_link_tag__assets directive_nonce__assets
           auto_discovery_link_tag__assets whole_url__assets csp_meta_tag__assets
+          own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text
+          slot__text escape_javascript__text strip_tags__text cycle_items__text distance_helper__text
+          words_between__text request_name__text
         ].freeze
 
         # These raise in a mail.
         REQUEST_BOUND = %w[current_page? csrf_meta_tags csrf_token content_security_policy_nonce
                            javascript_importmap_tags flash params request_path].freeze
 
+        # The names of a request, unless a helper or a local has them, and what
+        # a template can ask of three of them
+        # (cybertrain/template/request_object.rb).
+        REQUEST_NAMES = %w[request response controller controller_name controller_path action_name].freeze
+        REQUEST_METHODS = {
+          "request" => %w[
+            path fullpath original_fullpath url original_url base_url protocol scheme host host_with_port port domain
+            subdomain subdomains query_string query_parameters path_parameters params parameters method request_method
+            method_symbol request_method_symbol get? head? post? put? patch? delete? xhr? xml_http_request? ssl? local?
+            format media_type headers env ip remote_ip user_agent referer referrer origin request_id uuid
+          ],
+          "response" => %w[status code content_type headers],
+          "controller" => %w[controller_name controller_path action_name request response]
+        }.freeze
+
+        # The helpers that read their options from a Hash in braces behind
+        # their arguments too.
+        OPTIONS_IN_BRACES = %w[content_for cycle distance_of_time_in_words distance_of_time_in_words_to_now excerpt
+                               highlight pluralize sanitize time_ago_in_words time_tag truncate].freeze
+
+        # simple_format's own, which come behind the attributes.
+        FORMAT_OPTIONS = %w[sanitize wrapper_tag sanitize_options].freeze
+
         # The helpers that ignore a keyword, or an argument too many, that
         # they do not know; the others raise.
-        IGNORES = %w[button_to content_for content_for? csrf_token current_cycle fields_for flash
-                     form_with link_to link_to_if link_to_unless link_to_unless_current paginate params pluralize
-                     rails_blob_path rails_blob_url request_path reset_cycle
-                     strip_links strip_tags time_ago_in_words truncate].freeze
+        IGNORES = %w[button_to csrf_token fields_for flash
+                     form_with link_to link_to_if link_to_unless link_to_unless_current paginate params
+                     rails_blob_path rails_blob_url request_path].freeze
 
-        TAKES_BLOCK = %w[cache cache_if cache_unless content_for content_tag fields_for form_with javascript_tag picture_tag render
-                         tag time_tag turbo_frame_tag turbo_stream].freeze
+        TAKES_BLOCK = %w[cache cache_if cache_unless capture content_for content_tag fields_for form_with javascript_tag
+                         picture_tag provide render tag time_tag truncate turbo_frame_tag turbo_stream].freeze
 
         # The rule for arguments a helper refuses or ignores, where there is
         # a better one than views.helper_options / views.dropped_options.
@@ -130,7 +160,7 @@ module Cybertrain
           "link_to_unless" => "views.link_options", "link_to_unless_current" => "views.link_options",
           "button_to" => "views.button_options", "form_with" => "views.form_options",
           "turbo_frame_tag" => "views.frame",
-          "distance_of_time_in_words" => "views.duration", "paginate" => "views.paginate"
+          "paginate" => "views.paginate"
         }.freeze
 
         # Rails' helpers that templates do not have => their rule.
@@ -141,14 +171,10 @@ module Cybertrain
                                   date_field_tag time_field_tag datetime_field_tag datetime_local_field_tag
                                   month_field_tag week_field_tag range_field_tag color_field_tag file_field_tag
                                   text_area_tag textarea_tag image_submit_tag field_set_tag fieldset_tag],
-          "views.provide" => %w[provide],
-          "views.capture" => %w[capture concat],
           "views.turbo_tag" => %w[turbo_include_tags],
           "views.action_cable_meta" => %w[action_cable_meta_tag],
-          "views.request_objects" => %w[request session cookies controller controller_name controller_path action_name
-                                        response headers],
-          "views.missing_helper" => %w[debug escape_once escape_javascript j json_escape url_encode u
-                                       distance_of_time_in_words_to_now to_sentence cdata_section
+          "views.request_objects" => %w[session cookies headers],
+          "views.missing_helper" => %w[debug escape_once json_escape to_sentence cdata_section
                                        number_to_phone button_to_if
                                        grouped_options_for_select option_groups_from_collection_for_select
                                        time_zone_options_for_select weekday_options_for_select select_date

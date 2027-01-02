@@ -132,7 +132,30 @@ test "sanitize, strip_tags and simple_format in a template" do
   assert_equal "Kyoto", render("<%= strip_tags '<p>Kyoto</p>' %>", event)
   assert_equal "<p class=\"lead\">One\n<br />two</p>\n\n<p class=\"lead\"><b>three</b></p>",
                render("<%= simple_format body, class: 'lead' %>", event)
-  assert_equal "<div>a</div>", render("<%= simple_format 'a', wrapper_tag: 'div' %>", event)
+  assert_equal "<div>a</div>", render("<%= simple_format 'a', {}, wrapper_tag: 'div' %>", event)
+end
+
+# Each raises in place of leaving the option out.
+test "what the text helpers refuse" do
+  ["truncate body, lenght: 5", "truncate body, { \"length\" => 5 }", "pluralize 2, 'a', many: 'b'", "pluralize 2",
+   "strip_tags body, tags: ['a']", "strip_links body, 1", "sanitize body, scrubber: 1", "simple_format body, wrapper_tag: 'div'",
+   "simple_format body, { sanitize: false }", "simple_format body, {}, class: 'x'", "simple_format body, 'x'",
+   "simple_format body, {}, wrapper_tag: 'p onclick=x'", "simple_format body, {}, sanitize_options: { simple: 1 }",
+   "content_for :a, flush: true", "content_for :a, 'b', fresh: true", "provide", "provide :a, 'b', flush: true", "capture", "concat",
+   "concat 1, 2", "j body, 1", "u body, a: 1", "raw body, a: 1", "h body, a: 1", "cycle", "cycle [], name: 'a'", "cycle 'a', nme: 'b'",
+   "current_cycle 'a', 'b'", "reset_cycle name: 'a'", "distance_of_time_in_words", "distance_of_time_in_words 'x'",
+   "time_ago_in_words 1, 2", "time_ago_in_words 1, seconds: true", "safe_join 'a'"].each do |call|
+    message = ""
+    begin
+      render("<%= #{call} %>", event)
+      message = "#{call} raised nothing"
+    rescue Cybertrain::Template::RuntimeError, Cybertrain::Template::SyntaxError => e
+      # The refusal names the helper, or the option that came as text.
+      said = e.message.include?(call[/\w+/].to_s) || e.message.include?("for 'sanitize'") || e.message.include?("must not come from text")
+      message = said ? "" : "#{call}: #{e.message}"
+    end
+    assert_equal "", message
+  end
 end
 
 test "highlight, excerpt, word_wrap and truncate's neighbours" do

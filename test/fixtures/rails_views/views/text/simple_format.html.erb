@@ -1,0 +1,8 @@
+<%= simple_format "a\nb\n\nc" %>
+<%= simple_format "a <b>b</b>\r\n\r\nc & d", class: "x", data: { n: 1 } %>
+<%= simple_format "a\n\nb", { class: "x" }, wrapper_tag: "div" %>
+<%= simple_format "a <blink>b</blink>", {}, sanitize: false %> <%= simple_format("a", {}, { wrapper_tag: "li" }) %>
+<%= simple_format "<b>a</b> <i class='c'>b</i>", {}, sanitize_options: { tags: ["i"], attributes: [] } %>
+<%= simple_format nothing %> <%= simple_format "" %> <%= simple_format " \n " %> <%= simple_format "", { id: "e" }, wrapper_tag: "div" %>
+<%= simple_format title %> <%= simple_format("a").html_safe? %> <%= simple_format nothing, class: "n" %>
+<%= simple_format "\n\na\n\n\n\nb\n" %>

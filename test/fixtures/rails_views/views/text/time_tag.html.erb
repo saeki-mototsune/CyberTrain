@@ -1,0 +1,4 @@
+<%= time_tag time %> <%= time_tag time, format: :short %> <%= time_tag time, "then<" %> <%= time_tag time, raw("<b>then</b>") %>
+<%= time_tag time, class: "a", data: { x: 1 }, "aria-label": "b", hidden: true %> <%= time_tag time, "now", { class: "c" } %> <%= time_tag time, { format: "%Y" } %>
+<%= time_tag time do %><i>x</i><% end %> <%= time_tag time, "lost", class: "d" do %><i>x</i><% end %> <%= time_tag time, datetime: "2026", itemprop: "on" %>
+<%= time_tag time, format: nil %> <%= time_tag time, nothing, format: :short %> <%= time_tag time, format: "%H:%M <b>" %> <%= time_tag time, pubdate: true %>

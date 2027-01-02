@@ -1,0 +1,3 @@
+<% content_for :x, "old" %><% content_for :x, flush: true do %>new<% end %><%= yield :x %>
+<% content_for :x, { flush: false } do %>+<% end %><%= yield :x %> <% content_for :x, "last", { flush: true } %><%= yield :x %>
+<%= content_for(:x, "z", flush: true).nil? %> <%= yield :x %>

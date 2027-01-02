@@ -1,0 +1,4 @@
+<% words.each do |word| %><%= cycle("odd", "even") %> <%= cycle("a", "b", "c", name: "other") %> <%= cycle(1, nothing, :x, name: "kinds") %>;<% end %>
+<%= cycle(["p", "q"]) %> <%= cycle(["p", "q"]) %> <%= cycle("p", "q") %> <%= current_cycle %> <%= current_cycle("other") %> <%= current_cycle("none").nil? %>
+<% reset_cycle "other" %><%= cycle("a", "b", "c", name: "other") %> <% reset_cycle %><%= cycle("p", "q") %> <%= cycle("p", "r") %>
+<%= cycle("x", "y", { name: "braces" }) %> <%= cycle("x", "y", { name: "braces" }) %> <%= cycle("<", ">") %>

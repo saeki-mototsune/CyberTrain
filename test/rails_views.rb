@@ -17,19 +17,10 @@ require_relative "support/rails_views"
 require_relative "fixtures/rails_views/values"
 
 RAILS_VIEWS_DIFFER = {
-  "blocks/capture" => "no helper `capture` yet",
-  "calls/raw_truncate" => "truncate does not escape the text it answers",
-  "content_for/asking_for_an_empty_one" => "content_for? is true for an empty text",
-  "content_for/flush" => "content_for ignores `flush: true` and appends",
-  "content_for/provide" => "no helper `provide` yet",
-  "content_for/reading" => "content_for with a name alone does not answer the content yet",
   "control/trailing_rescue_of_an_unknown_method" =>
     "on purpose: `rescue` does not hide a method that templates do not have",
   "hash_keys/group_by" => "no method `odd?` yet",
-  "layout/content_for_with_a_fallback" => "content_for with a name alone does not answer the content yet",
   "local_assigns/keys_in_a_collection" => "a collection's partial gets no `_iteration`",
-  "options/options_as_a_hash" => "truncate ignores options given as a Hash in braces",
-  "output/safe_join_of_nested_lists" => "safe_join does not flatten",
   "partials/collection_iteration" => "a collection's partial gets no `_iteration`",
   "partials/object" => "no `object:` of render yet",
   "partials/partial_and_a_layout" => "render ignores `layout:` of a partial",

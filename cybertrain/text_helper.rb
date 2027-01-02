@@ -1,3 +1,5 @@
+require "cybertrain/blank"
+
 module Cybertrain
   # The text helpers of Rails' ActionView::Helpers::TextHelper and
   # SanitizeHelper that templates reach as `sanitize`, `strip_tags`,
@@ -64,7 +66,8 @@ module Cybertrain
     end
 
     # The HTML without its `<a>` and `</a>` tags, everything else as
-    # written: Rails' strip_links.
+    # written but for a `&` that starts no character reference, which is
+    # escaped: Rails' strip_links.
     # @param html [String]
     # @return [String]
     # @api public
@@ -86,7 +89,7 @@ module Cybertrain
             next
           end
         end
-        out << s.byteslice(i, 1)
+        out << (b == 38 && !TextHelper.reference?(s, i) ? "&amp;" : s.byteslice(i, 1))
         i += 1
       end
       out
@@ -104,9 +107,9 @@ module Cybertrain
     # @api public
     def self.simple_format(text, attrs = "", sanitize = true, wrapper_tag = "p")
       body = sanitize ? TextHelper.sanitize(text) : text.to_s
-      paragraphs = TextHelper.paragraphs(body.gsub("\r\n", "\n").gsub("\r", "\n"))
-      return "<#{wrapper_tag}#{attrs}></#{wrapper_tag}>" if paragraphs.empty?
+      return "<#{wrapper_tag}#{attrs}></#{wrapper_tag}>" if Blank.text?(body)
 
+      paragraphs = TextHelper.paragraphs(body.gsub("\r\n", "\n").gsub("\r", "\n"))
       out = +""
       idx = -1
       paragraphs.each do |para|
@@ -298,6 +301,55 @@ module Cybertrain
     # @api private
     def self.blank_char?(c)
       c == " " || c == "\t" || c == "\r" || c == "\f" || c == "\v"
+    end
+
+    # Text for between the quotes of a String of JavaScript, in a `<script>`
+    # too: the quotes, a backslash, a backtick, `$` and a new line escaped,
+    # `</` written `<\/`, and U+2028 and U+2029, which end a line of older
+    # JavaScript, as `&#x2028;` and `&#x2029;`: Rails' escape_javascript.
+    # @param value [String]
+    # @return [String]
+    # @api public
+    def self.escape_javascript(value)
+      s = value.to_s
+      out = +""
+      n = s.bytesize
+      i = 0
+      start = 0
+      while i < n
+        b = s.getbyte(i)
+        size = 1
+        text = ""
+        case b
+        when 92 then text = "\\\\"
+        when 34 then text = "\\\""
+        when 39 then text = "\\'"
+        when 96 then text = "\\`"
+        when 36 then text = "\\$"
+        when 10 then text = "\\n"
+        when 13
+          text = "\\n"
+          size = 2 if s.getbyte(i + 1) == 10
+        when 60
+          if s.getbyte(i + 1) == 47
+            text = "<\\/"
+            size = 2
+          end
+        when 226
+          if s.getbyte(i + 1) == 128 && (s.getbyte(i + 2) == 168 || s.getbyte(i + 2) == 169)
+            text = s.getbyte(i + 2) == 168 ? "&#x2028;" : "&#x2029;"
+            size = 3
+          end
+        end
+        unless text.empty?
+          out << s.byteslice(start, i - start) if i > start
+          out << text
+          start = i + size
+        end
+        i += size
+      end
+      out << s.byteslice(start, n - start) if n > start
+      out
     end
 
     # The value percent-encoded as ERB::Util.url_encode does: everything
@@ -700,8 +752,10 @@ module Cybertrain
   class TextCycle
     attr_reader :cycle_values
 
-    def initialize(values)
+    # marked: which of the values are HTML already.
+    def initialize(values, marked = Array.new(0) { false })
       @cycle_values = values
+      @marked = marked
       @index = 0
       @current = nil
     end
@@ -716,6 +770,12 @@ module Cybertrain
 
     # The value answered last; nil before the first and after reset.
     def current_value = @current
+
+    # Whether the value answered last is HTML.
+    def marked?
+      at = (@index - 1) % @cycle_values.size
+      at < @marked.size && @marked[at]
+    end
 
     def restart
       @index = 0

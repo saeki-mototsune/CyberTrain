@@ -1,0 +1,3 @@
+<%= strip_links "<a href='/x'>Fish</a> and <b>chips</b>" %> <%= raw strip_links("<a href='/x'>Fish</a> <b>and</b> <a>chips</a>") %>
+<%= strip_links("<a>x</a>").html_safe? %> [<%= strip_links nothing %>] [<%= strip_links "" %>] <%= raw strip_links("<abbr>y</abbr> plain") %>
+<%= raw strip_links("a & b <i class=\"c\">d</i> &amp; <A HREF='x'>e</A>") %>

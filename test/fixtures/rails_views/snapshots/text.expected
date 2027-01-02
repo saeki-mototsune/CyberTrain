@@ -1,0 +1,105 @@
+=== text/cycle
+odd a 1;even b ;odd c x;
+p q p p c true
+a p p
+x y &lt;
+=== text/distance_of_time
+0 less than a minute
+29 less than a minute
+30 1 minute
+89 1 minute
+90 2 minutes
+2669 44 minutes
+2670 about 1 hour
+5369 about 1 hour
+5370 about 2 hours
+86369 about 24 hours
+86370 1 day
+151169 1 day
+151170 2 days
+2591969 30 days
+2591970 about 1 month
+5183969 about 2 months
+5183970 2 months
+31535969 12 months
+31535970 about 1 year
+about 1 year, about 1 year
+over 1 year, over 1 year
+almost 2 years, almost 2 years
+about 2 years, about 2 years
+almost 4 years, almost 4 years
+almost 8 years, almost 8 years
+over 12 years, over 12 years
+almost 100 years, about 100 years
+15 minutes about 1 hour about 1 hour less than a minute
+=== text/distance_of_time_in_seconds
+0 less than 5 seconds, less than a minute
+4 less than 5 seconds, less than a minute
+5 less than 10 seconds, less than a minute
+9 less than 10 seconds, less than a minute
+10 less than 20 seconds, less than a minute
+19 less than 20 seconds, less than a minute
+20 half a minute, less than a minute
+39 half a minute, 1 minute
+40 less than a minute, 1 minute
+59 less than a minute, 1 minute
+60 1 minute, 1 minute
+89 1 minute, 1 minute
+90 2 minutes, 2 minutes
+less than 10 seconds less than a minute
+=== text/escape_javascript
+it\&#39;s \&quot;x\&quot; &lt;\/script&gt; \`a\` \$b \\ c
+it\'s \"x\" <\/script> \`a\` \$b a\nb\nc\nd
+&#x2028;|&#x2029;|日本 [] 5 sym false true
+<script>var a = '<p class=\"b\">it&#39;s<\/p>';</script>
+=== text/html_escape
+Tea &amp; &lt;b&gt;cake&lt;/b&gt; <b> | 5 true
+=== text/pluralize
+1 person|2 people|0 people|0 people|1.0 person|1.5 people
+2 users|2 users|1 person|2 people|2 b
+1 person|1.00 person|2 people|1,234 people|-1 people|&lt;2&gt; people
+2 people|2 person|2 Leute|false
+=== text/simple_format
+<p>a
+<br />b</p>
+
+<p>c</p>
+<p class="x" data-n="1">a <b>b</b></p>
+
+<p class="x" data-n="1">c &amp; d</p>
+<div class="x">a</div>
+
+<div class="x">b</div>
+<p>a <blink>b</blink></p> <li>a</li>
+<p>a <i>b</i></p>
+<p></p> <p></p> <p></p> <div id="e"></div>
+<p>Tea &amp; <b>cake</b></p> true <p class="n"></p>
+<p></p>
+
+<p>a</p>
+
+<p>b
+</p>
+=== text/strip_links
+Fish and &lt;b&gt;chips&lt;/b&gt; Fish <b>and</b> chips
+false [] [] <abbr>y</abbr> plain
+a &amp; b <i class="c">d</i> &amp; e
+=== text/strip_tags
+Fish &amp; chips Tea &amp; cake true
+[] [] a &lt; b &amp; c y
+=== text/time_tag
+<time datetime="2026-01-02T03:04:05Z">January 02, 2026 03:04</time> <time datetime="2026-01-02T03:04:05Z">02 Jan 03:04</time> <time datetime="2026-01-02T03:04:05Z">then&lt;</time> <time datetime="2026-01-02T03:04:05Z"><b>then</b></time>
+<time datetime="2026-01-02T03:04:05Z" class="a" data-x="1" aria-label="b" hidden="hidden">January 02, 2026 03:04</time> <time datetime="2026-01-02T03:04:05Z" class="c">now</time> <time datetime="2026-01-02T03:04:05Z">2026</time>
+<time datetime="2026-01-02T03:04:05Z"><i>x</i></time> <time datetime="2026-01-02T03:04:05Z" class="d"><i>x</i></time> <time datetime="2026" itemprop="on">January 02, 2026 03:04</time>
+<time datetime="2026-01-02T03:04:05Z">January 02, 2026 03:04</time> <time datetime="2026-01-02T03:04:05Z">02 Jan 03:04</time> <time datetime="2026-01-02T03:04:05Z">03:04 &lt;b&gt;</time> <time datetime="2026-01-02T03:04:05Z" pubdate="true">January 02, 2026 03:04</time>
+=== text/truncate
+Tea &amp; &lt;b&gt;cake&lt;/b&gt; Tea &amp;... Tea &...
+the quick... the quick&lt;~&gt; the qu...
+<b>x</b> &lt;b&gt;lo... true true
+the qu...more&lt; the qu...<a>more</a> Ann
+the qu...<i>more</i> true 日本語...
+... ... the qu...
+Tea &amp;... <a href="/a">Tea &amp;...</a> Tea &amp; &lt;b&gt;cake&lt;/b&gt; the quick...
+=== text/url_encode
+a%20b%26c%2Fd%3Fe%3Df %E6%97%A5%E6%9C%AC-._~%2A%27 5 [] sym
+<a href="/x?q=Tea%20%26%20%3Cb%3Ecake%3C%2Fb%3E">x</a>

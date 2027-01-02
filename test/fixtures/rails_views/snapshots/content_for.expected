@@ -13,6 +13,10 @@ Tea &amp; &lt;b&gt;cake&lt;/b&gt; <i> Tea &amp; &lt;b&gt;cake&lt;/b&gt;
 === content_for/flush
 
 new
+=== content_for/flush_with_a_block
+new
+new+ last
+true z
 === content_for/in_a_loop
 
 <ul><li>0apple</li><li>1&lt;fig&gt;</li><li>2cherry</li></ul>
@@ -26,5 +30,11 @@ changed gone changedIvar title
 [] [] yz
 === content_for/provide
 P
+=== content_for/provide_more
+x&lt;y<b>z</b> <i> true [] c
 === content_for/reading
 1 true||
+=== content_for/reading_more
+[a&lt;<b>Ann</b>] true
+true false default a&lt;<b>Ann</b>
+5 false Tea &amp; &lt;b&gt;cake&lt;/b&gt;

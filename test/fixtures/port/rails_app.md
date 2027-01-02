@@ -45,7 +45,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | `import "@hotwired/turbo-rails"` | app/javascript/application.js:2 | `import "@hotwired/turbo"`. **Silent**: the browser stops at this line | S |
 | jbuilder ×3 | app/views/articles/_article.json.jbuilder:1; app/views/articles/index.json.jbuilder:1; app/views/articles/show.json.jbuilder:1 | `respond_to` in the action and `render json: @article.as_json(only: [...])`, which prints times as JSON does | M |
 | `form.textarea` | app/views/articles/_form.html.erb:21 | `form.text_area` | S |
-| `content_for(:title)` read | app/views/layouts/application.html.erb:4 | `yield(:title)`; with a default, `content_for?(:title)` in an `if` around it | S |
 | `:app` or `:all` in `stylesheet_link_tag`, or in `javascript_include_tag` with no such file | app/views/layouts/application.html.erb:22 | `stylesheet_link_tag "application", "print"`, each by its name | S |
 | `pwa/` templates ×2 | app/views/pwa/manifest.json.erb:1; app/views/pwa/service-worker.js:1 | delete: no route draws them | S |
 | import map pins to files of a gem ×3 | config/importmap.rb:4, 5, 6 | `cybertrain importmap pin NAME`, which needs the network, or the gem's file in vendor/javascript; `stimulus-loading.js` is in the stimulus-rails gem only | S |
@@ -76,11 +75,11 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-21 edits in 15 files: 16 S, 5 M, 0 L.
+20 edits in 15 files: 15 S, 5 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
-| 1 | shared | 14 | 12 | 5 | 9 | 0 | 0 | 0 |  |
+| 1 | shared | 14 | 11 | 5 | 9 | 0 | 0 | 0 |  |
 | 2 | articles | 15 | 9 | 9 | 6 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.

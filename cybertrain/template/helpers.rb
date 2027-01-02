@@ -40,14 +40,8 @@ module Cybertrain
       # number.human.storage_units.units.* after the byte, as
       # NumberHelper::SIZE_UNITS lists them.
       STORAGE_UNIT_KEYS = ["kb", "mb", "gb", "tb", "pb", "eb"].freeze
-      MINUTES_IN_YEAR = 525_600
-      MINUTES_IN_QUARTER_YEAR = 131_400
-      MINUTES_IN_THREE_QUARTERS_YEAR = 394_200
-      # The keywords turbo_frame_tag and time_tag take.
+      # The keywords turbo_frame_tag takes.
       TURBO_FRAME_KEYWORDS = %w[src loading target class data]
-      TIME_TAG_KEYWORDS = %w[format zone class id title data datetime]
-      # Those of them that are not attributes.
-      TIME_TAG_OWN_KEYWORDS = %w[format zone]
       # The elements of SVG that `tag.path` and the like close at once when
       # they have no content, as Action View's TagBuilder does.
       SELF_CLOSING = %w[animate animateMotion animateTransform circle ellipse line path polygon polyline rect set stop
@@ -174,7 +168,8 @@ module Cybertrain
         link_to_unless_current fields_for csrf_meta_tag video_tag audio_tag picture_tag favicon_link_tag
         preload_link_tag auto_discovery_link_tag path_to_asset path_to_image path_to_javascript
         path_to_stylesheet path_to_font path_to_audio path_to_video url_to_asset url_to_image
-        url_to_javascript url_to_stylesheet url_to_font url_to_audio url_to_video
+        url_to_javascript url_to_stylesheet url_to_font url_to_audio url_to_video html_escape
+        distance_of_time_in_words_to_now capture concat provide j escape_javascript u url_encode
       ].freeze
 
       # Whether an address of an asset is the answer to the name, unless a
@@ -208,7 +203,7 @@ module Cybertrain
         100.times { surplus << nil }
         missing = HelperBase.undefined_helper(name, env)
         begin
-          if name.end_with?("_path") || name.end_with?("_url")
+          if name != "controller_path" && (name.end_with?("_path") || name.end_with?("_url"))
             missing = "unknown route helper '#{name}'"
             route(name, surplus, Cast.empty_hash)
           else
@@ -240,27 +235,30 @@ module Cybertrain
         when "submit_tag" then submit_tag(args, kwargs)
         when "render"
           render_given(args, kwargs, block, interp, env)
-        when "h", "escape"
+        when "h", "escape", "html_escape"
           helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
           SafeString.of(html_arg(args, 0, name))
         when "raw"
           helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
           SafeString.of(text_arg(args, 0, name))
-        when "pluralize" then pluralize(args)
-        when "truncate" then truncate(args, kwargs)
+        when "pluralize" then pluralize(args, kwargs)
+        when "truncate" then truncate(args, kwargs, block, interp, env)
         when "number_with_delimiter" then number_with_delimiter(args, kwargs)
         when "number_with_precision" then number_with_precision(args, kwargs)
         when "number_to_human" then number_to_human(args, kwargs)
         when "number_to_percentage" then number_to_percentage(args, kwargs)
         when "number_to_currency" then number_to_currency(args, kwargs)
         when "number_to_human_size" then number_to_human_size(args, kwargs)
-        when "time_ago_in_words" then distance_of_time_in_words(time_arg(args, 0, name), Clock.now)
-        when "distance_of_time_in_words"
-          helper_arity!(name, args, 2, 2)
-          helper_no_keywords!(name, kwargs)
-          distance_of_time_in_words(time_arg(args, 0, name), time_arg(args, 1, name))
-        when "content_for" then content_for(args, block, interp, env)
-        when "content_for?" then !env["__content_#{text_arg(args, 0, name)}"].nil?
+        when "time_ago_in_words", "distance_of_time_in_words_to_now"
+          distance_helper__text(name, args, kwargs, true)
+        when "distance_of_time_in_words" then distance_helper__text(name, args, kwargs, false)
+        when "content_for" then content_for(args, kwargs, block, interp, env)
+        when "content_for?"
+          helper_arity!("content_for?", args, 1, 1)
+          helper_no_keywords!("content_for?", kwargs)
+          !slot__text(slot_key__text(args[0]), env).nil?
         when "csrf_meta_tags", "csrf_meta_tag"
           helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
@@ -320,21 +318,23 @@ module Cybertrain
         when "current_page?" then current_page?(args, kwargs)
         when "sanitize" then sanitize_helper(args, kwargs)
         when "strip_tags"
-          helper_arity!(name, args, 1, 1)
-          SafeString.of(TextHelper.strip_tags(FormBuilder.value_text(args[0])))
+          helper_arity!("strip_tags", args, 1, 1)
+          helper_no_keywords!("strip_tags", kwargs)
+          strip_tags__text(args[0])
         when "strip_links"
-          helper_arity!(name, args, 1, 1)
+          helper_arity!("strip_links", args, 1, 1)
+          helper_no_keywords!("strip_links", kwargs)
           TextHelper.strip_links(FormBuilder.value_text(args[0]))
         when "simple_format" then simple_format_helper(args, kwargs)
-        when "highlight" then highlight_helper(args, kwargs)
+        when "highlight" then highlight_helper(args, kwargs, block)
         when "excerpt" then excerpt_helper(args, kwargs)
         when "word_wrap" then word_wrap_helper(args, kwargs)
         when "mail_to" then mail_to_helper(args, kwargs, block, interp, env)
         when "phone_to" then phone_to__links(args, kwargs, block, interp, env)
         when "sms_to" then sms_to__links(args, kwargs, block, interp, env)
         when "cycle" then cycle_helper(args, kwargs)
-        when "current_cycle" then current_cycle_helper(args)
-        when "reset_cycle" then reset_cycle_helper(args)
+        when "current_cycle" then current_cycle_helper(args, kwargs)
+        when "reset_cycle" then reset_cycle_helper(args, kwargs)
         when "link_to_if" then link_to_condition(name, args, kwargs, true, block, interp, env)
         when "link_to_unless" then link_to_condition(name, args, kwargs, false, block, interp, env)
         when "link_to_unless_current" then link_to_unless_current(args, kwargs, block, interp, env)
@@ -349,6 +349,17 @@ module Cybertrain
              "path_to_audio", "path_to_video", "url_to_asset", "url_to_image", "url_to_javascript",
              "url_to_stylesheet", "url_to_font", "url_to_audio", "url_to_video"
           asset_address__assets(name, args, kwargs)
+        when "capture" then capture__text(args, kwargs, block, interp, env)
+        when "concat" then concat__text(args, kwargs, interp)
+        when "provide" then provide__text(args, kwargs, block, interp, env)
+        when "j", "escape_javascript"
+          helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
+          escape_javascript__text(args[0])
+        when "u", "url_encode"
+          helper_arity!(name, args, 1, 1)
+          helper_no_keywords!(name, kwargs)
+          TextHelper.url_encode(FormBuilder.value_text(args[0]))
         else
           # A loaded subsystem's helpers (Feature#feature_helper: with
           # cybertrain-hotwire, turbo_stream_from, turbo_stream,
@@ -379,6 +390,7 @@ module Cybertrain
           # A `*_url` needs no request either: it starts with
           # Cybertrain.url_root, so a mail's view can write one.
           if name.end_with?("_path") || name.end_with?("_url")
+            return app_helper_call(name, args, kwargs, block, interp, env) if name == "controller_path"
             return asset_or_route__assets(name, args, kwargs, env) if Helpers.asset_address?(name)
 
             return route_or_hint(name, args, kwargs, env)
@@ -393,14 +405,19 @@ module Cybertrain
       # scanned and calls super for the rest, which ends here.
       #
       # `notice` and `alert`, Rails' names of `flash[:notice]` and
-      # `flash[:alert]`, come last, so that a helper of the application by
-      # that name goes on answering.
+      # `flash[:alert]`, come last, as do `request`, `controller_name` and the
+      # like, so that a helper of the application by that name goes on
+      # answering.
       def app_helper_call(name, args, kwargs, block, interp, env)
         case "#{name}"
         when "notice", "alert"
           helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
           return flash_messages["#{name}"]
+        when "request", "response", "controller", "controller_name", "controller_path", "action_name"
+          helper_arity!(name, args, 0, 0)
+          helper_no_keywords!(name, kwargs)
+          return request_name__text("#{name}")
         end
         controller = @controller
         if !controller.nil? && controller.flash_type__redirect?("#{name}")
@@ -583,40 +600,14 @@ module Cybertrain
 
           content = interp.capture(block, env)
           recv.helper_object_call_with_block(name_sym, args, kwargs, content)
+        when MimeType
+          raise CallSyntaxError, "#{name_str} takes no block" unless block.nil?
+
+          helper_arity!(name_str, args, 0, 0)
+          helper_no_keywords!(name_str, kwargs)
+          Helpers.format_reader__text(recv, name_sym)
         else super(recv, name_sym, name_str, args, kwargs, block, interp, env)
         end
-      end
-
-      # Rails' distance_of_time_in_words without seconds (and without the
-      # leap-year correction for spans of years), in the current locale:
-      # datetime.distance_in_words.<key> with count: ("2 minutes").
-      def distance_of_time_in_words(from, to)
-        seconds = (to - from).abs
-        minutes = (seconds / 60.0).round
-        if minutes < 1 then Helpers.distance_words("less_than_x_minutes", 1)
-        elsif minutes < 45 then Helpers.distance_words("x_minutes", minutes)
-        elsif minutes < 90 then Helpers.distance_words("about_x_hours", 1)
-        elsif minutes < 1440 then Helpers.distance_words("about_x_hours", (minutes / 60.0).round)
-        elsif minutes < 2520 then Helpers.distance_words("x_days", 1)
-        elsif minutes < 43_200 then Helpers.distance_words("x_days", (minutes / 1440.0).round)
-        elsif minutes < 86_400 then Helpers.distance_words("about_x_months", 1)
-        elsif minutes < MINUTES_IN_YEAR then Helpers.distance_words("x_months", (minutes / 43_200.0).round)
-        else
-          years = minutes / MINUTES_IN_YEAR
-          rest = minutes % MINUTES_IN_YEAR
-          if rest < MINUTES_IN_QUARTER_YEAR then Helpers.distance_words("about_x_years", years)
-          elsif rest < MINUTES_IN_THREE_QUARTERS_YEAR then Helpers.distance_words("over_x_years", years)
-          else Helpers.distance_words("almost_x_years", years + 1)
-          end
-        end
-      end
-
-      # datetime.distance_in_words.<key> with count: n.
-      # @param key [String]
-      # @param n [Integer]
-      # @return [String]
-      def self.distance_words(key, n)
-        I18n.t("datetime.distance_in_words.#{key}", { count: n })
       end
 
       # Refuses a local that would be an instance variable, or a name of the
@@ -1457,7 +1448,7 @@ module Cybertrain
         end
       end
 
-      # --- tag, content_tag, safe_join, dom_id --------------------------------
+      # --- tag, content_tag, dom_id --------------------------------
 
       # tag.div(class: "c"), tag.span("text"), tag.my_widget (<my-widget>),
       # tag.div do ... end: the method name is the element, the keyword
@@ -1577,16 +1568,6 @@ module Cybertrain
         raise CallSyntaxError, "#{name} takes no keyword arguments (got #{given.join(", ")})"
       end
 
-      # safe_join(items, sep = ""): Html.safe_join.
-      def safe_join(args)
-        items = arg(args, 0, "safe_join")
-        sep = args.size > 1 ? args[1] : ""
-        case items
-        when Array then return Html.safe_join(items, sep)
-        end
-        raise ArgumentError, "safe_join expects an Array, got #{FormBuilder.value_text(items)}"
-      end
-
       # dom_id(record) / dom_id(record, "edit"): Html.dom_id.
       def dom_id(args)
         record = arg(args, 0, "dom_id")
@@ -1602,7 +1583,7 @@ module Cybertrain
         raise ArgumentError, "dom_id expects a record, got #{FormBuilder.value_text(record)}"
       end
 
-      # --- partials and content_for ----------------------------------------
+      # --- partials ----------------------------------------
 
       # `render` in any of its forms.
       def render_given(args, kwargs, block, interp, env)
@@ -1870,22 +1851,6 @@ module Cybertrain
         end
       end
 
-      # content_for :title do ... end  or  content_for :title, "text";
-      # the layout reads it back with <%= yield :title %>.
-      def content_for(args, block, interp, env)
-        key = "__content_#{text_arg(args, 0, "content_for")}"
-        piece = ""
-        if block.nil?
-          piece = to_html(arg(args, 1, "content_for"))
-        else
-          piece = interp.capture(block, env)
-          return "" if interp.left_block?
-        end
-        before = env[key]
-        env[key] = SafeString.of(before.nil? ? piece : "#{FormBuilder.value_text(before)}#{piece}")
-        ""
-      end
-
       # --- i18n (docs/design.md D79) -----------------------------------------
 
       # t(key, **options), as Rails' view helper: I18n.t, with a key
@@ -2035,38 +2000,7 @@ module Cybertrain
         out.join(" ")
       end
 
-      # --- text --------------------------------------------------------------
-
-      # pluralize(2, "post") -> "2 posts" in English; the word as it is
-      # outside English; a third argument is the plural.
-      def pluralize(args)
-        count = arg(args, 0, "pluralize")
-        word = text_arg(args, 1, "pluralize")
-        n = 0
-        case count
-        when Integer then n = count
-        else n = int_text(count)
-        end
-        return "#{n} #{word}" if n == 1
-        return "#{n} #{text_arg(args, 2, "pluralize")}" if args.size > 2
-        # The English inflector only in English; Rails has no rules
-        # for other languages either, so the word stays as it is.
-        return "#{n} #{word}" unless I18n.base_language(I18n.locale.name) == "en"
-
-        "#{n} #{Inflector.pluralize(word)}"
-      end
-
-      # truncate(text, length: 30, omission: "...").
-      def truncate(args, kwargs)
-        text = text_arg(args, 0, "truncate")
-        length = kwargs["length"].nil? ? 30 : int_text(kwargs["length"])
-        omission = kwargs["omission"].nil? ? "..." : FormBuilder.value_text(kwargs["omission"])
-        return text if text.length <= length
-
-        keep = length - omission.length
-        keep = 0 if keep < 0
-        "#{text[0, keep]}#{omission}"
-      end
+      # --- numbers -----------------------------------------------------------
 
       # The number helpers are Cybertrain::NumberHelper's, with Rails'
       # keywords: 1234567 -> "1,234,567"; 1234.5 -> "1,234.5". A keyword not
@@ -2299,115 +2233,6 @@ module Cybertrain
         SafeString.of(out)
       end
 
-      # time_tag(time, text = nil, format: nil): `<time datetime="...">text
-      # </time>`. A Time's datetime is its xmlschema
-      # (`2026-11-10T12:00:00Z`), a Date's `2026-11-10`. The text is `text`
-      # (escaped unless a SafeString), else the block's output, else the
-      # value in `format:`: a format name (:short, :long, or any other
-      # time.formats / date.formats key) formatted by I18n.l in the current
-      # locale, as Rails does (`format: :long` on a Date: en
-      # `November 10, 2026`), or a strftime String.
-      # Without `format:` it is the :default format (en
-      # `Tue, 10 Nov 2026 12:00:00 +0000` for a Time, `2026-11-10` for a
-      # Date). class:, id:, title: and data: are attributes.
-      #
-      # A Time is rendered in Time.zone (docs/design.md D81): the datetime is
-      # ISO 8601 at the zone's offset (`2026-11-12T05:00:00+09:00`, `Z`
-      # only when the zone is UTC) and the text's fields, `%z` and `%Z` are
-      # the zone's. `zone: "America/New_York"` renders this one call in
-      # another zone. A Time that carries an offset of its own
-      # (`getlocal("+09:00")`) keeps it unless `zone:` is given. A Date is
-      # rendered as it is.
-      def time_tag(args, kwargs, block, interp, env)
-        helper_arity!("time_tag", args, 1, block.nil? ? 2 : 1)
-        helper_keywords!("time_tag", kwargs, TIME_TAG_KEYWORDS, 0)
-        value = args[0]
-        format = kwargs["format"]
-        zone_option = kwargs["zone"]
-        given = !zone_option.nil?
-        zone = given ? ZonedTime.zone_from(zone_option) : Time.zone
-        datetime = ""
-        text = ""
-        case value
-        when Time
-          # zone: renders this call in that zone whatever offset the Time has.
-          instant = given ? value.getutc : value
-          shown = Strftime.zoned_time(instant, zone)
-          # xmlschema: "Z" for UTC, else the offset with a colon ("+09:00"),
-          # which strftime's %z does not write.
-          offset = shown.utc_offset
-          stamp = shown.strftime("%Y-%m-%dT%H:%M:%S")
-          datetime = offset == 0 && Strftime.utc_zone?(zone, instant.to_i) ? "#{stamp}Z" : "#{stamp}#{Helpers.offset_text(offset, ":")}"
-          text = Helpers.time_tag_text(instant, format, zone, given) if args.size < 2 && block.nil?
-        when Date
-          datetime = value.strftime("%Y-%m-%d")
-          text = Helpers.time_tag_text(value, format, zone, given) if args.size < 2 && block.nil?
-        else
-          msg = "time_tag expects a Time or a Date, got #{FormBuilder.value_text(value)}"
-          raise ArgumentError, msg
-        end
-        out = +"<time"
-        out << Html.tag_attributes_over({ "datetime" => datetime }, kwargs, TIME_TAG_OWN_KEYWORDS)
-        out << ">"
-        if args.size > 1
-          out << to_html(args[1])
-        elsif !block.nil?
-          out << interp.capture(block, env)
-        else
-          out << Html.escape(text)
-        end
-        out << "</time>"
-        SafeString.of(out)
-      end
-
-      # strftime of a pattern that is not a literal: Cybertrain::Strftime.walk
-      # (spikes/NOTES.md rule 96), which formats one directive at a time with
-      # literal patterns; its refusals read "time_tag format: ...".
-      # I18n.l formats its dictionary patterns through the same walk. A
-      # Time at offset 0 is rendered in zone: its fields, `%z` and `%Z`
-      # are the zone's (Strftime.walk); a Date as it is.
-      # @param time [Time, Date]
-      # @param pattern [String]
-      # @param zone [TimeZone]
-      # @return [String]
-      def self.time_tag_strftime(time, pattern, zone = Time.zone) = Strftime.walk(time, pattern,
-                                                                                  "time_tag format", zone)
-
-      # The text of time_tag's value in format, in zone: a format name
-      # (nil: the :default one) through I18n.l in the current locale,
-      # which raises I18n::MissingTranslationData for a name no dictionary
-      # holds; a pattern String through time_tag_strftime. given says the
-      # call named the zone (`zone:`); I18n.l is then handed it, else it
-      # reads Time.zone itself.
-      # @param value [Time, Date]
-      # @param format [Symbol, String, SafeString, nil]
-      # @param zone [TimeZone]
-      # @param given [Boolean]
-      # @return [String]
-      def self.time_tag_text(value, format, zone, given)
-        case format
-        when nil
-          return given ? I18n.l(value, { format: :default, zone: zone.zone_name }) : I18n.l(value, { format: :default })
-        when Symbol
-          return given ? I18n.l(value, { format: format, zone: zone.zone_name }) : I18n.l(value, { format: format })
-        when SafeString then return Helpers.time_tag_strftime(value, "#{format.to_s}", zone)
-        when String then return Helpers.time_tag_strftime(value, "#{format}", zone)
-        end
-        msg = "time_tag format: must be a format name (:short, :long, ...) or a strftime String, got #{FormBuilder.value_text(format)}"
-        raise ArgumentError, msg
-      end
-
-      # "+0900" / "-05:30" for an offset in seconds.
-      def self.offset_text(seconds, sep)
-        sign = seconds < 0 ? "-" : "+"
-        abs = seconds.abs
-        hours = abs / 3600
-        minutes = (abs % 3600) / 60
-        hh = hours < 10 ? "0#{hours}" : "#{hours}"
-        mm = minutes < 10 ? "0#{minutes}" : "#{minutes}"
-        "#{sign}#{hh}#{sep}#{mm}"
-      end
-
       # current_page?("/articles"): whether this GET or HEAD request is for
       # that path (a trailing slash aside); with a query in the argument
       # ("/articles?page=2") the query must match too. A record or an Array
@@ -2435,92 +2260,6 @@ module Cybertrain
 
         query = url[q + 1, url.size - q - 1].to_s
         query == req.query_string.to_s
-      end
-
-      # --- text helpers (D150) ------------------------------------------------
-
-      # sanitize(html, tags: [...], attributes: [...]): TextHelper.sanitize,
-      # the allowlists Rails' defaults unless given.
-      def sanitize_helper(args, kwargs)
-        helper_arity!("sanitize", args, 1, 1)
-        helper_keywords!("sanitize", kwargs, ["tags", "attributes"], 0)
-        tags = kwargs["tags"].nil? ? TextHelper::ALLOWED_TAGS : FormBuilder.text_list(kwargs["tags"])
-        attrs = kwargs["attributes"].nil? ? TextHelper::ALLOWED_ATTRIBUTES : FormBuilder.text_list(kwargs["attributes"])
-        SafeString.of(TextHelper.sanitize(FormBuilder.value_text(args[0]), tags, attrs))
-      end
-
-      # simple_format(text, sanitize: true, wrapper_tag: "p", **attributes):
-      # the keywords other than those two are the wrapper's attributes.
-      def simple_format_helper(args, kwargs)
-        helper_arity!("simple_format", args, 1, 1)
-        sanitize = kwargs["sanitize"] != false
-        tag = kwargs["wrapper_tag"].nil? ? "p" : FormBuilder.value_text(kwargs["wrapper_tag"])
-        attrs = Html.tag_attributes_without(kwargs, SIMPLE_FORMAT_KEYS, "")
-        SafeString.of(TextHelper.simple_format(FormBuilder.value_text(args[0]), attrs, sanitize, Html.escape(tag)))
-      end
-
-      SIMPLE_FORMAT_KEYS = %w[sanitize wrapper_tag].freeze
-
-      # highlight(text, phrase_or_phrases, highlighter:, sanitize: true).
-      def highlight_helper(args, kwargs)
-        helper_arity!("highlight", args, 2, 2)
-        helper_keywords!("highlight", kwargs, ["highlighter", "sanitize"], 0)
-        text = FormBuilder.value_text(args[0])
-        text = TextHelper.sanitize(text) unless kwargs["sanitize"] == false
-        marker = kwargs["highlighter"].nil? ? "<mark>\\1</mark>" : FormBuilder.value_text(kwargs["highlighter"])
-        SafeString.of(TextHelper.highlight(text, FormBuilder.text_list(args[1]), marker))
-      end
-
-      # excerpt(text, phrase, radius: 100, omission: "...", separator: "").
-      def excerpt_helper(args, kwargs)
-        helper_arity!("excerpt", args, 2, 2)
-        helper_keywords!("excerpt", kwargs, ["radius", "omission", "separator"], 0)
-        radius = kwargs["radius"].nil? ? 100 : int_text(kwargs["radius"])
-        omission = kwargs["omission"].nil? ? "..." : FormBuilder.value_text(kwargs["omission"])
-        separator = kwargs["separator"].nil? ? "" : FormBuilder.value_text(kwargs["separator"])
-        text = FormBuilder.value_text(args[0])
-        TextHelper.excerpt(text, FormBuilder.value_text(args[1]), radius, omission, separator)
-      end
-
-      # word_wrap(text, line_width: 80, break_sequence: "\n").
-      def word_wrap_helper(args, kwargs)
-        helper_arity!("word_wrap", args, 1, 1)
-        helper_keywords!("word_wrap", kwargs, ["line_width", "break_sequence"], 0)
-        width = kwargs["line_width"].nil? ? 80 : int_text(kwargs["line_width"])
-        brk = kwargs["break_sequence"].nil? ? "\n" : FormBuilder.value_text(kwargs["break_sequence"])
-        TextHelper.word_wrap(FormBuilder.value_text(args[0]), width, brk)
-      end
-
-      # cycle("odd", "even", name: "default"): the next value of the named
-      # cycle, which starts again when called with other values.
-      def cycle_helper(args, kwargs)
-        helper_keywords!("cycle", kwargs, ["name"], 0)
-        raise ArgumentError, "cycle needs at least one value" if args.empty?
-
-        values = Array.new(0) { "" }
-        args.each { |a| values << FormBuilder.value_text(a) }
-        name = kwargs["name"].nil? ? "default" : FormBuilder.value_text(kwargs["name"])
-        c = @cycles[name]
-        if c.nil? || c.cycle_values != values
-          c = TextCycle.new(values)
-          @cycles[name] = c
-        end
-        c.next_value
-      end
-
-      # The value the named cycle answered last (nil before the first).
-      def current_cycle_helper(args)
-        helper_arity!("current_cycle", args, 0, 1)
-        c = @cycles[args.empty? ? "default" : FormBuilder.value_text(args[0])]
-        c.nil? ? nil : c.current_value
-      end
-
-      # Starts the named cycle again.
-      def reset_cycle_helper(args)
-        helper_arity!("reset_cycle", args, 0, 1)
-        c = @cycles[args.empty? ? "default" : FormBuilder.value_text(args[0])]
-        c.restart unless c.nil?
-        nil
       end
 
       # fields_for(:person, @person) { |f| ... } outside a form: a builder
@@ -2648,13 +2387,6 @@ module Cybertrain
         to_html(arg(args, i, name))
       end
 
-      def time_arg(args, i, name)
-        t = arg(args, i, name)
-        case t
-        when Time then return t
-        end
-        raise ArgumentError, "'#{name}' expects a Time"
-      end
     end
   end
 end
@@ -2662,3 +2394,4 @@ end
 # They reopen the class above.
 require "cybertrain/template/link_helpers"
 require "cybertrain/template/asset_helpers"
+require "cybertrain/template/text_helpers"

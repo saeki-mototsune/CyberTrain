@@ -74,7 +74,8 @@ module Cybertrain
       # forbids the same name with another return type), every built-in
       # name helper_call answers before app_helper_call, and the interpreter's
       # `yield`. script/check-reserved-names keeps it complete against
-      # cybertrain/template/helpers.rb, link_helpers.rb, asset_helpers.rb and interpreter.rb.
+      # cybertrain/template/helpers.rb, link_helpers.rb, asset_helpers.rb,
+      # text_helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         blob_path rails_blob_path rails_blob_url cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
         record_name__render record_path__render records_html__render polymorphic_path__render action_path__routes request_base__routes polymorphic_path polymorphic_url
@@ -101,7 +102,7 @@ module Cybertrain
         render_component_helper render_given render_helper render_keywords request_bound! request_path
         request_query_string route route_key_of safe_join session_csrf_token
         signed_stream_name stream_source_path streams_helper string_url tag text_arg
-        time_ago_in_words time_arg to_html truncate turbo_stream_from
+        time_ago_in_words to_html truncate turbo_stream_from
         url_for yield loop local_assigns
         select_tag options_for_select options_from_collection_for_select label_tag
         text_field_tag hidden_field_tag check_box_tag submit_tag
@@ -128,6 +129,10 @@ module Cybertrain
         media_tag__assets picture_tag__assets picture_content__assets source_tags__assets
         every_stylesheet__assets! favicon_link_tag__assets preload_link_tag__assets directive_nonce__assets
         auto_discovery_link_tag__assets whole_url__assets csp_meta_tag__assets
+        html_escape j escape_javascript u url_encode capture concat provide distance_of_time_in_words_to_now
+        own_options__text capture__text concat__text provide__text slot_key__text fill_slot__text slot__text
+        escape_javascript__text strip_tags__text cycle_items__text distance_helper__text words_between__text
+        request_name__text
       ]
 
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:;|\z|#)/

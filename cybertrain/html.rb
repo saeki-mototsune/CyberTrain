@@ -745,8 +745,9 @@ module Cybertrain
       true
     end
 
-    # Joins items into HTML, escaping every item (and the separator) that
-    # is not a SafeString: `safe_join([tag.b("a"), "<"], " ")`.
+    # Joins items into HTML, those of a list among them one by one, escaping
+    # every item (and the separator) that is not a SafeString:
+    # `safe_join([tag.b("a"), "<"], " ")`.
     # @param items [Array]
     # @param sep [String, SafeString]
     # @return [SafeString]
@@ -754,9 +755,21 @@ module Cybertrain
     def self.safe_join(items, sep = "")
       glue = content_html(sep)
       parts = Array.new(0) { "" }
-      items.each { |item| parts << content_html(item) }
+      add_joined(parts, items)
       joined = parts.join(glue)
       SafeString.of(joined)
+    end
+
+    # @api private
+    def self.add_joined(parts, items)
+      items.each do |item|
+        case item
+        when Time then parts << content_html(item)
+        when Array then add_joined(parts, item)
+        else parts << content_html(item)
+        end
+      end
+      nil
     end
 
     # Rails' class_names / token_list: the words of Strings and Symbols, of

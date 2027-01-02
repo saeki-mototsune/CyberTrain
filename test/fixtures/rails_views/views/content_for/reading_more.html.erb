@@ -1,0 +1,3 @@
+<% content_for :x, "a<" %><% content_for :x do %><b><%= name %></b><% end %>[<%= content_for :x %>] <%= content_for(:x).html_safe? %>
+<% content_for :blank, "  " %><%= content_for(:blank).nil? %> <%= content_for?(:blank) %> <%= content_for(:none) || "default" %> <%= content_for(:x, nothing) %>
+<% content_for :n, 5 %><%= content_for :n %> <% content_for(:e) { } %><%= content_for?(:e) %> <% content_for :m, title %><%= content_for :m %>

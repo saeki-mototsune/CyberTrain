@@ -3,6 +3,9 @@ ok   sanitize drops URL attributes with other schemes
 ok   sanitize escapes stray markup and closes what is left open
 ok   strip_tags and strip_links
 ok   simple_format makes paragraphs and line breaks
+ok   strip_links writes a bare & as a reference and leaves the others
+ok   escape_javascript
+ok   simple_format of a text without words, and a cycle's HTML
 ok   highlight, excerpt and word_wrap
 ok   url_encode and cycle
-7 tests, 45 assertions, 0 failures
+10 tests, 55 assertions, 0 failures

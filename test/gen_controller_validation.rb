@@ -92,6 +92,16 @@ test "a clean application generates" do
   assert File.exist?("#{ROOT}/public/assets/.manifest")
 end
 
+test "a route named like an asset's address is known to the helpers gen writes" do
+  Cybertrain::Routes.draw { get "/pictures", to: "pictures#index", as: "image" }
+  assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, [])
+  helpers = File.read("#{ROOT}/gen/helpers.rb")
+  Cybertrain::Routes.reset!
+  assert_includes helpers, "def asset_route__routes?(name) = [\"image_path\", \"image_url\"].include?(name)"
+  assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, [])
+  refute File.read("#{ROOT}/gen/helpers.rb").include?("asset_route__routes?")
+end
+
 test "a helper_method gen cannot dispatch stops it at its line, nothing written" do
   file = "app/controllers/posts_controller.rb"
   head = "class PostsController < ApplicationController\n\n  helper_method "

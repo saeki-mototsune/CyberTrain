@@ -28,6 +28,8 @@ def scan(files)
 end
 
 # path => the ids of its rules, sorted.
+def texts_of(findings, rule) = findings.select { |found| found.rule.id == rule }.map(&:text)
+
 def rules_of(findings) = findings.group_by(&:path).transform_values { |found| found.map { |f| f.rule.id }.sort }
 
 # Lines a template holds as they are.
@@ -140,18 +142,14 @@ HITS = {
   "views.url_options" => "<%= link_to \"x\", action: \"index\" %>",
   "views.stylesheet" => "<%= stylesheet_link_tag :app %>",
   "views.frame" => "<%= turbo_frame_tag @article, :edit do %>x<% end %>",
-  "views.duration" => "<%= distance_of_time_in_words(@seconds) %>",
   "views.helper_options" => "<%= sanitize @article.body, scrubber: @scrubber %>",
-  "views.dropped_options" => "<%= truncate @article.title, separator: \" \" %>",
+  "views.dropped_options" => "<%= rails_blob_path @article.image, as: \"x\" %>",
   "views.dropped_block" => "<%= label_tag \"x\" do %>y<% end %>",
   "views.translate_scope" => "<%= t(\"x\", scope: \"y\") %>",
   "views.tag_call" => "<%= tag(:meta, name: \"x\") %>",
   "views.tag_attributes" => "<p <%= tag.attributes(id: 1) %>>x</p>",
   "views.data_array" => "<%= tag.div data: { ids: [1, 2] } %>",
-  "views.content_for_read" => "<%= content_for(:title) %>",
-  "views.provide" => "<% provide :title, \"x\" %>",
-  "views.capture" => "<% x = capture do %>y<% end %>",
-  "views.request_objects" => "<%= request.path %>",
+  "views.request_objects" => "<%= session[:a] %>",
   "views.field_tag" => "<%= button_tag \"x\" %>",
   "views.turbo_tag" => "<%= turbo_include_tags %>",
   "views.missing_helper" => "<%= cdata_section(\"a\") %>",
@@ -476,8 +474,8 @@ test "the columns come from schema.rb, structure.sql or the migrations; without 
 end
 
 test "the line and the text of a finding are the template's own" do
-  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @x.y = [1,\n2] %>\n<%= x %>\n<%= link_to \"x\",\n  request.path %>")
-  assert_equal [["views.syntax", 3, "@x.y = [1,"], ["views.request_objects", 7, "request"]],
+  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @x.y = [1,\n2] %>\n<%= x %>\n<%= link_to \"x\",\n  session[:a] %>")
+  assert_equal [["views.syntax", 3, "@x.y = [1,"], ["views.request_objects", 7, "session"]],
                found.map { |finding| [finding.rule.id, finding.line, finding.text] }
 end
 
@@ -495,6 +493,49 @@ test "notice and alert are read from the flash" do
   assert_equal 0, facts[:names_to_check][:bare]
 end
 
+test "the names of a request are read, and a method they do not have is reported" do
+  found, facts, = scan("app/views/a/b.html.erb" => "<%= request.path %><%= request.format.html? %><%= controller_name %>" \
+                                                   "<%= request.headers[\"X\"] %><%= controller.action_name %>" \
+                                                   "<%= request.cookie_jar %><%= controller.helpers %><%= response.body %>",
+                       "app/views/a/_row.html.erb" => "<%= request.title %>",
+                       "app/views/a/c.html.erb" => "<%= render \"row\", request: @request %>")
+  assert_equal ["request.cookie_jar", "controller.helpers", "response.body"], texts_of(found, "views.request_objects")
+  assert_equal 1, facts[:names_to_check][:bare]
+end
+
+test "the names of a request in a mail, and in app/helpers" do
+  found, = scan("app/mailers/a_mailer.rb" => "class AMailer < ApplicationMailer\nend\n",
+                "app/views/a_mailer/b.html.erb" => "<%= request.host %><%= controller_name %>",
+                "app/helpers/a_helper.rb" => "module AHelper\n  def here = request.path\n  def name = controller_name\nend\n")
+  assert_equal %w[request controller_name], texts_of(found, "views.mail_url")
+  assert_equal %w[request controller_name], texts_of(found, "helpers.request_objects")
+end
+
+test "the methods of a request's names are those they answer" do
+  source = File.read("cybertrain/template/request_object.rb")
+  { "request" => "RequestObject", "response" => "ResponseObject", "controller" => "ControllerObject" }.each do |name, type|
+    arms = source[/class #{type} .*?\n    end\n/m].scan(/when ((?::\w+\??(?:, )?)+) then/).flat_map { |(names)| names.scan(/\w+\??/) }
+    assert_equal [name, arms.sort], [name, TABLES::REQUEST_METHODS.fetch(name).sort]
+  end
+end
+
+test "the options of the text and time helpers" do
+  known = "<%= truncate @a, length: 5, separator: \" \", escape: false %><%= truncate @a, { omission: \"-\" } %>" \
+          "<%= pluralize 2, \"ox\", plural: \"oxen\" %><%= pluralize 2, \"ox\", \"oxen\" %><%= time_tag @a, rel: \"x\" %>" \
+          "<%= distance_of_time_in_words @a, include_seconds: true %><% content_for :a, \"x\", { flush: true } %>" \
+          "<%= content_for :a %><% provide :a, \"x\" %><% x = capture do %>y<% end %><% concat x %><%= j x %>" \
+          "<%= simple_format @a, class: \"x\" %><%= simple_format @a, {}, wrapper_tag: \"div\" %>" \
+          "<%= simple_format @a, { id: 1 }, { sanitize: false } %><%= simple_format @a, {}, **@b %>"
+  assert_equal [], scan("app/views/a/b.html.erb" => known).first.map(&:text)
+  refused = ["truncate @a, size: 5", "truncate @a, { size: 5 }", "pluralize 2", "strip_tags @a, 1", "j", "provide :a, 1, 2",
+             "distance_of_time_in_words 1, 2, 3", "simple_format @a, wrapper_tag: \"div\"", "simple_format @a, { sanitize: false }",
+             "simple_format @a, {}, id: 1", "simple_format @a, {}, { id: 1 }", "content_for :a, \"x\", flash: true"]
+  refused.each do |call|
+    found, = scan("app/views/a/b.html.erb" => "<%= #{call} %>")
+    assert_equal [call, ["views.helper_options"]], [call, found.map { |finding| finding.rule.id }]
+  end
+end
+
 test "a file field in a partial needs multipart: on the form that renders it" do
   found, = scan("app/views/a/new.html.erb" => "<%= form_with model: @a do |form| %>\n<%= render \"image\", form: form %>\n<% end %>",
                 "app/views/a/_image.html.erb" => "<%= form.file_field :image %>")
@@ -510,7 +551,7 @@ end
 test "a file that cannot be read is named, and the others are scanned" do
   assert_equal({}, UNREAD)
   found, _, unread = scan("app/views/a/bad.html.erb" => "<% if %>", "app/views/a/latin.html.erb" => "caf\xE9".b,
-                          "app/views/a/good.html.erb" => "<%= request.path %>", "app/helpers/bad.rb" => "def (",
+                          "app/views/a/good.html.erb" => "<%= cookies[:a] %>", "app/helpers/bad.rb" => "def (",
                           "config/locales/en.yml" => "en: [", "package.json" => "{")
   assert_equal %w[app/helpers/bad.rb app/views/a/bad.html.erb app/views/a/latin.html.erb config/locales/en.yml
                   package.json], unread.keys.sort
@@ -552,7 +593,7 @@ end
 test "tags that only a method or a loop can hold are read, whatever Prism says" do
   found, _, unread = scan("app/views/layouts/a.html.erb" => "<head><%= csrf_meta_tags %></head>\n<%= yield %>\n" \
                                                             "<%= yield :b %>\n<% next if @a %>\n<% break %>\n" \
-                                                            "<%= yield # c %>\n<%= @a.each { it } %>\n<%= request.path %>\n")
+                                                            "<%= yield # c %>\n<%= @a.each { it } %>\n<%= cookies[:a] %>\n")
   assert_equal({}, unread)
   places = found.map { |finding| [finding.line, finding.rule.id] }.reject { |line, _| line == 7 }
   # The parser stops at the first tag it refuses.
@@ -571,7 +612,7 @@ end
 # file; the bound is far above what they take.
 test "large files take time in proportion" do
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  found, _, unread = scan("app/views/a/b.html.erb" => "\u00E9 <%= request.path %>\n" * 20_000,
+  found, _, unread = scan("app/views/a/b.html.erb" => "\u00E9 <%= cookies[:a] %>\n" * 20_000,
                           "app/javascript/a.js" => "import a from \"lexxy\" // \u00E9\n" * 20_000,
                           "config/locales/en.yml" => "en:\n#{(1..20_000).map { |n| "  k#{n}: v\n" }.join}  k7: w\n")
   assert_equal({}, unread)
@@ -603,10 +644,10 @@ end
 
 # The Turbo Streams' helpers and builder are held to these tables by the
 # package cybertrain-hotwire, which has their sources.
-SOURCE = %w[helpers asset_helpers cache_helpers form_builder interpreter rare_values].to_h do |name|
+SOURCE = %w[helpers asset_helpers text_helpers cache_helpers form_builder interpreter rare_values].to_h do |name|
   [name, File.read("cybertrain/template/#{name}.rb")]
 end
-HELPER_CALLS = SOURCE.values_at("helpers", "asset_helpers", "cache_helpers")
+HELPER_CALLS = SOURCE.values_at("helpers", "asset_helpers", "text_helpers", "cache_helpers")
                      .flat_map { |text| Ast.calls(Prism.parse(text).value) }
 
 # The literal calls `check!("helper", ...)`: name => its arguments.
@@ -619,7 +660,7 @@ end
 def names_in(node)
   return node.elements.map { |element| Ast.literal(element) } if node.is_a?(Prism::ArrayNode)
 
-  list = SOURCE["helpers"][/^\s*#{node.slice} = (%w\[.*?\]|\[.*?\])/m, 1]
+  list = SOURCE.values_at("helpers", "text_helpers").join[/^\s*#{node.slice} = (%w\[.*?\]|\[.*?\])/m, 1]
   Prism.parse(list).value.statements.body.first.elements.map { |element| Ast.literal(element) }
 end
 
@@ -636,12 +677,14 @@ end
 
 test "the helpers' keywords are those they check" do
   checks(:helper_keywords!).each do |name, (_, _, known)|
-    assert_equal [name, names_in(known).sort], [name, TABLES::BUILT_IN.fetch(name)[2].sort]
+    # simple_format's keywords are attributes but behind those.
+    table = name == "simple_format" ? TABLES::FORMAT_OPTIONS : TABLES::BUILT_IN.fetch(name)[2]
+    assert_equal [name, names_in(known).sort], [name, table.sort]
   end
 end
 
 test "the keywords of the helpers that check none are those they read" do
-  { "form_with" => %w[local], "truncate" => [] }.each do |name, special|
+  { "form_with" => %w[local] }.each do |name, special|
     body = SOURCE["helpers"][/^      def #{name}\(.*?^      end/m]
     read = body.scan(/kwargs\["(\w+)"\]|kwarg_attr\(kwargs, "(\w+)"/).flatten.compact.uniq
     known = TABLES::BUILT_IN.fetch(name)[2]
@@ -670,7 +713,7 @@ test "the values' methods are those the interpreter answers" do
 end
 
 test "the helpers that need a request are those that ask for one" do
-  bound = SOURCE.values_at("helpers", "asset_helpers").join.scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
+  bound = SOURCE.values_at("helpers", "asset_helpers", "text_helpers").join.scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
   assert_equal bound.sort, TABLES::REQUEST_BOUND.sort
 end
 

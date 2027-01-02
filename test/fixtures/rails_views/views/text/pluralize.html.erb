@@ -1,0 +1,4 @@
+<%= pluralize 1, "person" %>|<%= pluralize 2, "person" %>|<%= pluralize 0, "person" %>|<%= pluralize nothing, "person" %>|<%= pluralize 1.0, "person" %>|<%= pluralize 1.5, "person" %>
+<%= pluralize 2, "person", plural: "users" %>|<%= pluralize 2, "person", "users" %>|<%= pluralize 1, "person", plural: "users" %>|<%= pluralize 2, "person", plural: nil %>|<%= pluralize 2, "person", "a", plural: "b" %>
+<%= pluralize "1", "person" %>|<%= pluralize "1.00", "person" %>|<%= pluralize "2", "person" %>|<%= pluralize "1,234", "person" %>|<%= pluralize(-1, "person") %>|<%= pluralize "<2>", "person" %>
+<%= pluralize 2, "person", locale: :en %>|<%= pluralize 2, "person", locale: :de %>|<%= pluralize 2, "person", plural: "Leute", locale: :de %>|<%= pluralize(2, "<b>").html_safe? %>

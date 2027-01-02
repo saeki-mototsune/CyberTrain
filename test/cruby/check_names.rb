@@ -191,12 +191,12 @@ end
 # --- template-ignored-argument ----------------------------------------------------------
 
 test "an option the helper does not read" do
-  app = show("<%= truncate(\"All of them\", lenght: 5) %>")
+  app = show("<%= rails_blob_path(nil, dispositon: \"inline\") %>")
   assert_equal ["#{SHOW}:1 warning template-ignored-argument"], app.findings.map { |found| found[/\A.*?ignored-argument/] }
-  assert_includes app.report.findings.first.message, "truncate ignores lenght: (it takes length:,"
-  assert_equal ["length"], app.report.findings.first.did_you_mean
+  assert_includes app.report.findings.first.message, "rails_blob_path ignores dispositon: (it takes disposition:"
+  assert_equal ["disposition"], app.report.findings.first.did_you_mean
   assert_silent app.repair
-  assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= truncate(\"x\", plural: \"y\") %>")
+  assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= rails_blob_path(nil, plural: \"y\") %>")
 end
 
 test "the host of an address, under a key written as text" do
@@ -209,17 +209,17 @@ test "the host of an address, under a key written as text" do
 end
 
 test "what is said of an option holds where it runs" do
-  source = "<p id=\"p\"><%= truncate(\"x\", lenght: 5, omission: \"y\") %><%= pluralize(2, \"ox\", plural: \"oxen\") %></p>"
+  source = "<p id=\"p\"><%= rails_blob_path(nil, as: 5, disposition: \"y\") %><%= csrf_token(id: \"x\") %></p>"
   app = show(source)
-  assert_equal ["pluralize ignores plural:", "truncate ignores lenght:"],
+  assert_equal ["csrf_token ignores id:", "rails_blob_path ignores as:"],
                app.report.findings.map { |found| found.message[/\A[^(]*/].strip }.sort
 end
 
 test "silent: the options helpers do read, nil, and any attribute of a tag" do
   assert_silent show("<%= link_to \"All\", articles_path, class: \"a\", id: \"b\", title: \"c\", data: { turbo: false } %>" \
-                     "<%= link_to \"All\", articles_path, rel: \"x\", method: :put %><%= truncate(\"x\", lenght: nil) %>" \
+                     "<%= link_to \"All\", articles_path, rel: \"x\", method: :put %><%= rails_blob_path(\"x\", as: nil) %>" \
                      "<%= text_field_tag :from, \"\", placeholder: \"x\", maxlength: 3, form: \"none\" %>" \
-                     "<%= truncate(\"abc\", length: 2, omission: \"-\") %>" \
+                     "<%= truncate(\"abc\", length: 2, omission: \"-\") %><%= pluralize(2, \"ox\", plural: \"oxen\") %>" \
                      "<%= button_to \"x\", articles_path, method: :get, data: { turbo: false }, class: \"b\" %>")
 end
 

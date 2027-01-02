@@ -65,16 +65,13 @@ module Cybertrain
         define "views.frame", :rewrite, :S, doc: template,
           found: "`turbo_frame_tag` with a suffix or other attributes",
           write: "`turbo_frame_tag dom_id(record, :suffix)`; `<turbo-frame id=...>` by hand for other attributes"
-        define "views.duration", :rewrite, :S, doc: template,
-          found: "`distance_of_time_in_words` of one duration, or with options",
-          write: "two Times, or the text from the controller"
         define "views.helper_options", :rewrite, :S, doc: template,
           found: "arguments that the built-in helper refuses",
           write: "the signature in the helper table of the template guide; `tag.x` takes any attribute"
         define "views.dropped_options", :rewrite, :S, doc: helpers,
           found: "options that the built-in helper ignores",
           write: "the signature in the helper table of the template guide",
-          silent: "the option does nothing (`truncate ..., separator:`, `pluralize ..., plural:`)"
+          silent: "the option does nothing (`fields_for :a, @a, builder:`)"
         define "views.dropped_block", :rewrite, :S, doc: helpers,
           found: "a block given to a helper that takes none (`label_tag`, `mail_to`, `link_to_if`)",
           write: "`tag.label for: ... do`, `tag.a href: \"mailto:...\" do`, or an `if`",
@@ -95,18 +92,9 @@ module Cybertrain
           found: "an Array or a Hash as a `data:` value",
           write: "its JSON text from a helper",
           silent: "an Array is joined with spaces, not written as JSON; a Hash raises"
-        define "views.content_for_read", :rewrite, :S, doc: template,
-          found: "`content_for(:title)` read",
-          write: "`yield(:title)`; with a default, `content_for?(:title)` in an `if` around it"
-        define "views.provide", :rewrite, :S, doc: template,
-          found: "`provide`",
-          write: "`content_for`"
-        define "views.capture", :rewrite, :M, doc: template,
-          found: "`capture` or `concat` in a view",
-          write: "a partial, or a component whose `content` is the block's output"
         define "views.request_objects", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request`, `session`, `cookies`, `controller_name` in a view",
-          write: "a `helper_method` of the controller; `request_path` for `request.path`"
+          found: "`session`, `cookies` or `headers` in a view, or a method of `request` and `controller` that it has not",
+          write: "a `helper_method` of the controller"
         define "views.field_tag", :rewrite, :S, doc: template,
           found: "`button_tag`, `radio_button_tag`, `email_field_tag` and the like",
           write: "`tag.button type: \"submit\" do`, `tag.input type: \"radio\", name: ...`"
@@ -115,8 +103,7 @@ module Cybertrain
           write: "drop it: `import \"@hotwired/turbo\"` in app/javascript/application.js"
         define "views.missing_helper", :rewrite, :M, doc: template,
           found: "a Rails helper that templates do not have",
-          write: "an application helper of that kind in app/helpers; `time_ago_in_words` for " \
-                 "`distance_of_time_in_words_to_now`"
+          write: "an application helper of that kind in app/helpers"
         define "views.unknown_helper", :check, :M, doc: template,
           found: "a helper that neither app/helpers nor a `helper_method` defines",
           write: "a gem's helper is written again as an application helper"
@@ -316,7 +303,7 @@ module Cybertrain
         define "helpers.template_helper", :rewrite, :S, doc: template,
           found: "`dom_id`, `safe_join`, `t`, `pluralize` and others called in helpers",
           write: "the Ruby form: `Cybertrain::Html.dom_id`, `Cybertrain::Html.safe_join`, `I18n.t`, " \
-                 "`Cybertrain::NumberHelper`, `asset_path(\"logo.svg\")`"
+                 "`Cybertrain::NumberHelper`, `Cybertrain::TextHelper`, `asset_path(\"logo.svg\")`"
         define "helpers.parameters", :rewrite, :M, doc: template,
           found: "a helper with `*`, `**`, `&` without a name, or more than three optional parameters",
           write: "name every parameter (`&block`); the attributes it needs become keywords"

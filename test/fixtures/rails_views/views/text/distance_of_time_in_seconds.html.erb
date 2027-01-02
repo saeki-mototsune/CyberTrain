@@ -1,0 +1,3 @@
+<% [0, 4, 5, 9, 10, 19, 20, 39, 40, 59, 60, 89, 90].each do |s| %><%= s %> <%= distance_of_time_in_words(0, s, include_seconds: true) %>, <%= distance_of_time_in_words(0, s, { include_seconds: false }) %>
+<% end %>
+<%= distance_of_time_in_words 0, 7, include_seconds: true, locale: :en %> <%= distance_of_time_in_words 0, 7, scope: "datetime.distance_in_words", locale: "en" %>

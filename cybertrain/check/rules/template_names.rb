@@ -72,19 +72,13 @@ module Cybertrain
           fixes = []
           replaces = close && span.from != span.to && !call.kwarg_names.include?(close)
           fixes << Fix.replace("use #{close}:", span, close) if replaces
-          fixes << Fix.hint(instead(call.name, known))
+          fixes << Fix.hint(known.empty? ? "drop it" : "drop it, or write the tag itself")
           takes = known.empty? ? "it takes none" : "it takes #{known.sort.map { |each| "#{each}:" }.join(", ")}"
           findings.add("template-ignored-argument", span, "#{call.name} ignores #{name}: (#{takes})",
                        did_you_mean: near, fixes: fixes)
         end
 
-        def self.instead(helper, known)
-          case helper
-          when "pluralize" then "write the plural as the third argument: pluralize(count, \"person\", \"people\")"
-          else known.empty? ? "drop it" : "drop it, or write the tag itself"
-          end
-        end
-        private_class_method :options, :address, :ignored, :instead
+        private_class_method :options, :address, :ignored
 
         # template-unassigned-ivar, in one template.
         class Unassigned

@@ -15,6 +15,31 @@ wrote gen/console.rb
 wrote gen/public.rb
 wrote gen/app.rb
 ok   a clean application generates
+wrote gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+wrote gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+wrote gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+wrote gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   a route named like an asset's address is known to the helpers gen writes
 ok   a helper_method gen cannot dispatch stops it at its line, nothing written
 ok   a concern's helper_method is refused at the concern's line, after an earlier included block too
 ok   a rate_limit naming an undefined method stops gen at its line, nothing written
@@ -23,4 +48,4 @@ ok   a layout or a block: method that comes from where gen has not looked is not
 ok   a cycle of concerns stops gen at the include that closes it, one no class includes too
 ok   a model concern's class method the model already has stops gen at its line, nothing written
 ok   an asset name public/assets cannot hold stops gen, nothing written
-11 tests, 106 assertions, 0 failures
+12 tests, 110 assertions, 0 failures

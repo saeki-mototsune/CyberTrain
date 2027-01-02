@@ -81,7 +81,8 @@ module Cybertrain
         fields_for csrf_meta_tag video_tag audio_tag picture_tag favicon_link_tag preload_link_tag auto_discovery_link_tag
         path_to_asset path_to_image path_to_javascript path_to_stylesheet path_to_font path_to_audio
         path_to_video url_to_asset url_to_image url_to_javascript url_to_stylesheet url_to_font url_to_audio
-        url_to_video
+        url_to_video html_escape j escape_javascript u url_encode capture concat provide
+        distance_of_time_in_words_to_now
       ].freeze
       # `attr_reader :title, :tone`, with its visibility before it or not.
       READERS = /\A(?:(?:private|protected|public)[ (]+)?(attr_(?:reader|accessor))\b[ (]*(.*)\z/

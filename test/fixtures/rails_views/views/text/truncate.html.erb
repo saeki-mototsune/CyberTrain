@@ -1,0 +1,7 @@
+<%= truncate title %> <%= truncate title, length: 8 %> <%= truncate title, length: 8, escape: false %>
+<%= truncate text, length: 12, separator: " " %> <%= truncate text, length: 12, omission: "<~>" %> <%= truncate(text, { length: 12, separator: /[aeiou]/ }) %>
+<%= truncate raw("<b>x</b>") %> <%= truncate raw("<b>longer</b>"), length: 8 %> <%= truncate(nothing).nil? %> <%= truncate("").empty? %>
+<%= truncate(text, length: 9) { "more<" } %> <%= truncate(text, length: 9) { tag.a("more") } %> <%= truncate(name) { "more" } %>
+<%= truncate(text, length: 9) do %><i>more</i><% end %> <%= truncate(title).html_safe? %> <%= truncate "日本語の文章です", length: 6 %>
+<%= truncate text, length: 2 %> <%= truncate text, length: 0 %> <%= truncate text, omission: nil, length: 9 %>
+<%= raw(truncate(title, length: 8)) %> <%= link_to truncate(title, length: 8), "/a" %> <%= truncate title, escape: nil %> <%= truncate text, length: 12, separator: nil %>
